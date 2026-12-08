@@ -166,6 +166,8 @@
     { id: "back", label: "Voltar", icon: "back", kbd: "Alt+←", run: () => send("back") },
     { id: "forward", label: "Avançar", icon: "forward", kbd: "Alt+→", run: () => send("forward") },
     { id: "find", label: "Localizar na página", icon: "search", kbd: "Ctrl+F", alt: ["F3"], run: () => T.findbar.open() },
+    { id: "print", label: "Imprimir", icon: "download", kbd: "Ctrl+P", run: () => send("print") },
+    { id: "save-pdf", label: "Salvar página como PDF", icon: "download", run: () => send("save_pdf") },
     { id: "reader", label: "Modo leitura", icon: "reader", kbd: "F9", run: () => T.reader.toggle() },
     { id: "capture-page", label: "Capturar a página", icon: "camera", kbd: "Ctrl+Shift+S", run: () => T.capture.page() },
     { id: "capture-area", label: "Capturar uma área", icon: "camera", kbd: "Ctrl+Shift+A", run: () => T.capture.area() },

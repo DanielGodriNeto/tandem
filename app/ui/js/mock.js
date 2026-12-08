@@ -184,6 +184,11 @@
 
   const H = {
     ready() {},
+    print() { if (!active() || active().engine !== "chromium") T.toast.show("Imprimir só funciona em abas Chromium abertas. Troque o motor da aba."); },
+    save_pdf() {
+      const t = active();
+      T.toast.show(t && t.engine === "chromium" ? "PDF salvo em Downloads: " + (t.title || "pagina") + ".pdf" : "Imprimir só funciona em abas Chromium abertas. Troque o motor da aba.");
+    },
     capture(m) {
       const t = active();
       if (!t || t.engine !== "chromium") return T.toast.show("A captura só funciona em abas Chromium abertas. Troque o motor da aba.");
