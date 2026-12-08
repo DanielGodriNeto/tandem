@@ -134,12 +134,24 @@ pub fn keep_native(name: &str) -> bool {
     )
 }
 
-/// The final menu: custom entries first, then the kept native ones. `native` lists each
-/// original entry as `(name, is_separator)`. Separators never lead, trail or repeat.
+/// Spell-check entries (the suggestions for a misspelled word, "add to dictionary"). WebView2
+/// names them `spellCheck` in its docs; the match is by prefix and case-insensitive so a nearby
+/// spelling still counts. They go first, as in Chromium, and only exist for a misspelled word.
+pub fn is_spell_entry(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    name.starts_with("spellcheck") || name.starts_with("spellingsuggestion") || name.starts_with("addtodictionary")
+}
+
+/// The final menu: spell-check entries, then custom entries, then the kept native ones. `native`
+/// lists each original entry as `(name, is_separator)`. Separators never lead, trail or repeat.
 pub fn layout(native: &[(String, bool)], custom_count: usize) -> Vec<Slot> {
-    let mut slots: Vec<Slot> = (0..custom_count).map(Slot::Custom).collect();
+    let mut slots: Vec<Slot> = native.iter().enumerate().filter(|(_, (name, separator))| !separator && is_spell_entry(name)).map(|(i, _)| Slot::Native(i)).collect();
+    if !slots.is_empty() && custom_count > 0 {
+        slots.push(Slot::Separator);
+    }
+    slots.extend((0..custom_count).map(Slot::Custom));
     for (index, (name, separator)) in native.iter().enumerate() {
-        if *separator || keep_native(name) {
+        if *separator || (keep_native(name) && !is_spell_entry(name)) {
             let slot = if *separator { Slot::Separator } else { Slot::Native(index) };
             push_tidy(&mut slots, slot, custom_count);
         }
@@ -258,6 +270,19 @@ mod tests {
         for dropped in ["openLinkInNewWindow", "share", "webCapture", "inspectElement", "saveAs", "copyLinkLocation", ""] {
             assert!(!keep_native(dropped), "{dropped}");
         }
+    }
+
+    #[test]
+    fn spell_check_entries_lead_the_menu_and_are_kept() {
+        assert!(is_spell_entry("spellCheck") && is_spell_entry("addToDictionary") && is_spell_entry("SpellingSuggestion0"));
+        assert!(!is_spell_entry("copy") && !is_spell_entry(""));
+        let native = n(&[("spellCheck", false), ("spellCheck", false), ("addToDictionary", false), ("", true), ("cut", false), ("paste", false)]);
+        assert_eq!(
+            layout(&native, 1),
+            vec![Slot::Native(0), Slot::Native(1), Slot::Native(2), Slot::Separator, Slot::Custom(0), Slot::Separator, Slot::Native(4), Slot::Native(5)]
+        );
+        assert_eq!(layout(&native, 0), vec![Slot::Native(0), Slot::Native(1), Slot::Native(2), Slot::Separator, Slot::Native(4), Slot::Native(5)]);
+        assert_eq!(layout(&n(&[("spellCheck", false)]), 0), vec![Slot::Native(0)]);
     }
 
     #[test]
