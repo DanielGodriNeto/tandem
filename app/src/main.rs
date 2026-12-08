@@ -26,6 +26,7 @@ mod saved_sessions;
 mod servo_engine;
 mod session;
 mod settings;
+mod shortcut_keys;
 mod state;
 mod store;
 mod tab_meta;
