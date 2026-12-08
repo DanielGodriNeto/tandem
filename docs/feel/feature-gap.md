@@ -12,13 +12,13 @@ Status: done / partial / missing. Effort: S (under a day), M (1-3 days), L (a we
 | Accordion / two-level stack bar | done | | no | Setting `stackStyle`: flat, accordion (collapse by chip), two-level (second row with the active stack's tabs). |
 | Tab tiling (several pages side by side) | missing | L | yes | Needs multiple engine views in one content rect. |
 | Hibernate tabs | done | | yes | Core `hibernate.rs`. |
-| Tab cycler (Ctrl+Tab list with previews) | partial | M | yes | Recent-order list while Ctrl is held. No page thumbnails: needs core capture. |
-| Tab hover preview | partial | S | yes | Title and URL card done; page thumbnail skipped: wry has no capture API and the agent screenshot reports no page capture. |
+| Tab cycler (Ctrl+Tab list with previews) | done | | yes | Recent-order list with page thumbnails (Chromium tabs; others show the favicon tile). |
+| Tab hover preview | done | | yes | Title, URL and page thumbnail. Thumbnails come from WebView2 `CapturePreview`, are kept in memory only (40 at most) and never saved. |
 | Duplicate tab, close tabs to the right, close duplicates | done | | no | Tab context menu and the quick-command list. |
-| Mute tab / audio indicator | missing | M | yes | Needs engine audio state. |
+| Mute tab / audio indicator | done | | yes | Speaker on the tab (click to mute) and a context-menu item. Chromium only (`ICoreWebView2_8`); Servo has no mute API. The mute lasts until the engine is replaced (swap or hibernate). |
 | Tab bar position (top/bottom/left/right) | done | | no | Hover card follows the bar side. |
 | Workspaces | done | | yes | |
-| Sessions (named, save/open) | missing | M | yes | Only restore-last. |
+| Sessions (named, save/open) | done | | yes | Window panel: save all tabs or one workspace, open next to the current tabs, delete. File `sessions.json`. |
 | Tab trash / reopen closed | done | | yes | |
 
 ## Address bar
@@ -68,12 +68,12 @@ Status: done / partial / missing. Effort: S (under a day), M (1-3 days), L (a we
 | Feature | Godri | Effort | Core | Notes |
 |---|---|---|---|---|
 | Ad and tracker blocker | missing | L | yes | Needs request interception in both engines. |
-| Reader view | missing | L | yes | Needs DOM access. |
-| Capture (page/area screenshot) | missing | M | yes | |
+| Reader view | done | | yes | F9 or the toolbar button. Own extraction script (not Readability), Godri typography, A-/A+ and serif/sans. Chromium only; text drawn with `textContent`, https images only. |
+| Capture (page/area screenshot) | partial | M | yes | Page capture through WebView2 for thumbnails and the agent `screenshot` command (also for hidden agent tabs). No user-facing capture button and no area capture. |
 | Translate page | missing | L | yes | Own model or API; privacy decision. |
 | Notes on pages | partial | S | no | Notes panel done, no page-linked highlights. |
 | Page context menu | missing | M | yes | Native menu from the engine. |
-| Find in page (Ctrl+F) | partial | S | yes | Find bar with counts, Enter/Shift+Enter, Esc. Chromium tabs only (script via `Engine::eval`); Servo missing. |
+| Find in page (Ctrl+F) | partial | S | yes | Find bar with counts, Enter/Shift+Enter, Esc. Chromium tabs only (script via `Engine::eval`); Servo missing: servo 0.8 has no find API, so Servo tabs keep the hint to switch engine. |
 | Print / save as PDF | missing | M | yes | |
 | Status bar | done | | no | Zoom, memory, clock. |
 | Context menus (tabs, groups) | done | | no | |
@@ -87,11 +87,11 @@ Batch 1 (UI only, verified headless against the mock at 1400x880, no console err
 
 Batch 2 (verified headless against the mock at 1400x880, no console errors; `cargo test` 115 passed): two-level and accordion stacks, typed-history ranking, custom engines and nicknames, find in page (core `find.rs`, Chromium only), tab bar bottom/right, start-page bookmark and history widgets. Skipped: page thumbnails (no capture API in the engine layer) and reader view (needs a DOM extract plus an internal reader page; own batch).
 
+Batch 3 (core features; verified headless against the mock at 1400x880, no console errors; `cargo test` 165 passed): page capture (thumbnails, `screenshot`), reader view, tab audio and mute, named sessions. Servo find skipped: no API in servo 0.8.
+
 ## Next batch
 
-1. Page capture API in core, then thumbnails for hover card and cycler, and page/area screenshot (M-L, core).
-2. Reader view: DOM extract through `Engine::eval` plus a `tandem://reader` page (M, core).
-3. Find in page for Servo tabs (M, core).
-4. Mute tab and audio indicator (M, core).
-5. Named sessions: save and open (M, core).
-6. Tiling and web panels (L, core).
+1. User-facing page and area screenshot (S-M, UI over the capture API).
+2. Find in page for Servo tabs once Servo ships a find API (M, core).
+3. Tiling and web panels (L, core).
+4. Mouse gestures (L, core).
