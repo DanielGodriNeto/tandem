@@ -10,7 +10,7 @@ Status: done / partial / missing. Effort: S (under a day), M (1-3 days), L (a we
 | Tab strip, pinned tabs, drag reorder | done | | no | |
 | Tab stacks (group of tabs) | done (basic) | | no | Groups act as stacks, collapse by chip. Dropping a tab on the middle of a loose tab creates a stack. |
 | Accordion / two-level stack bar | done | | no | Setting `stackStyle`: flat, accordion (collapse by chip), two-level (second row with the active stack's tabs). |
-| Tab tiling (several pages side by side) | missing | L | yes | Needs multiple engine views in one content rect. |
+| Tab tiling (several pages side by side) | done | | yes | 2 to 4 Chromium tabs (columns, or 2x2 for four). Ctrl+click tabs, then "Organizar lado a lado" in the tab menu or palette. The active tab (tab bar) owns the address bar; clicking inside a tile does not change it. Servo tabs cannot tile (one Servo window). Draggable dividers and frames missing. |
 | Hibernate tabs | done | | yes | Core `hibernate.rs`. |
 | Tab cycler (Ctrl+Tab list with previews) | done | | yes | Recent-order list with page thumbnails (Chromium tabs; others show the favicon tile). |
 | Tab hover preview | done | | yes | Title, URL and page thumbnail. Thumbnails come from WebView2 `CapturePreview`, are kept in memory only (40 at most) and never saved. |
@@ -39,7 +39,7 @@ Status: done / partial / missing. Effort: S (under a day), M (1-3 days), L (a we
 | Feature | Godri | Effort | Core | Notes |
 |---|---|---|---|---|
 | Bookmarks, history, downloads, notes, reading list, window | done | | partly | Folders in bookmarks panel done. |
-| Web panels (site in the side panel) | missing | L | yes | Needs an engine view in the panel rect. |
+| Web panels (site in the side panel) | done | | yes | Any http(s) site, 12 at most, in a Chromium view over the panel body. Rail button per panel, list in the "+" panel. Panels share the default WebView2 profile (logins are shared with tabs). Mobile user agent and per-panel zoom missing. |
 | Panel resize | done | | no | |
 | Calendar/mail/feeds panels | missing | L | yes | Out of scope for now. |
 
@@ -60,7 +60,7 @@ Status: done / partial / missing. Effort: S (under a day), M (1-3 days), L (a we
 | Theme scheduler (time-based) | done | | no | Light/dark at set times; sunrise/sunset missing. |
 | Full theme editor / theme sharing | missing | M | no | |
 | Keyboard shortcut editor | done | | no | Per-action rebind, conflict check, reset. Chords and mouse bindings missing. |
-| Mouse gestures | missing | L | yes | Needs gesture capture over the engine view. |
+| Mouse gestures | partial | | yes | Right-drag in Chromium tabs: left back, right forward, up new tab, down then right close tab. On by default, toggle in Settings > Motores. A script injected in each page tracks the drag; the context menu is suppressed only after a recognized gesture. Servo tabs have no gestures (no script injection). Not in iframes. Custom gestures and rocker gestures missing. |
 | Settings breadth | partial | M | partly | General, appearance, tabs, panels, start page, search, engines, privacy, shortcuts. Missing: downloads dir, languages, per-site, proxy, passwords, sync. |
 
 ## Page features
@@ -69,7 +69,7 @@ Status: done / partial / missing. Effort: S (under a day), M (1-3 days), L (a we
 |---|---|---|---|---|
 | Ad and tracker blocker | missing | L | yes | Needs request interception in both engines. |
 | Reader view | done | | yes | F9 or the toolbar button. Own extraction script (not Readability), Godri typography, A-/A+ and serif/sans. Chromium only; text drawn with `textContent`, https images only. |
-| Capture (page/area screenshot) | partial | M | yes | Page capture through WebView2 for thumbnails and the agent `screenshot` command (also for hidden agent tabs). No user-facing capture button and no area capture. |
+| Capture (page/area screenshot) | partial | | yes | Toolbar button, Ctrl+Shift+S (page) and Ctrl+Shift+A (area), both in the palette and rebindable. Saved as PNG in `Pictures\Godri`. Chromium tabs only; Servo capture needs a PNG encoder dependency (skipped). Full-page scroll capture, copy to clipboard and annotation missing. |
 | Translate page | missing | L | yes | Own model or API; privacy decision. |
 | Notes on pages | partial | S | no | Notes panel done, no page-linked highlights. |
 | Page context menu | missing | M | yes | Native menu from the engine. |
@@ -89,9 +89,12 @@ Batch 2 (verified headless against the mock at 1400x880, no console errors; `car
 
 Batch 3 (core features; verified headless against the mock at 1400x880, no console errors; `cargo test` 165 passed): page capture (thumbnails, `screenshot`), reader view, tab audio and mute, named sessions. Servo find skipped: no API in servo 0.8.
 
+Batch 4 (core and UI; `cargo test` 192 passed; checked in the running app over CDP): page and area capture, tiling, web panels, mouse gestures. Also fixed in this batch: shortcuts were dead while a Chromium page had the keyboard; the core now forwards Godri-owned combinations to the UI (`shortcut_keys.rs`). Only that fixed list is forwarded, so a user rebinding outside it still needs the UI focused.
+
 ## Next batch
 
-1. User-facing page and area screenshot (S-M, UI over the capture API).
-2. Find in page for Servo tabs once Servo ships a find API (M, core).
-3. Tiling and web panels (L, core).
-4. Mouse gestures (L, core).
+1. Find in page for Servo tabs once Servo ships a find API (M, core).
+2. Servo capture and gestures (needs a PNG encoder and script injection in Servo).
+3. Tiling polish: dividers, focus follows click, saved tile layouts (M, core).
+4. Capture extras: full-page, clipboard, annotate (M).
+5. Web panel polish: per-panel zoom, mobile user agent, notification badge (M).
