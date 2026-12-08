@@ -20,7 +20,9 @@ $root = Split-Path $PSScriptRoot -Parent
 $exe = Join-Path $root 'target\release\tandem.exe'
 if (-not (Test-Path $exe)) { throw "Build missing: $exe. Run the release build first." }
 
-Get-Process Godri -ErrorAction SilentlyContinue | Stop-Process -Force
+$running = Get-Process Godri -ErrorAction SilentlyContinue
+$running | Stop-Process -Force
+$running | ForEach-Object { $_.WaitForExit(10000) | Out-Null }  # Windows frees the exe only after exit
 New-Item -ItemType Directory -Force $dest | Out-Null
 Copy-Item $exe (Join-Path $dest 'Godri.exe') -Force
 Copy-Item (Join-Path $root 'app\assets\godri.ico') (Join-Path $dest 'godri.ico') -Force
