@@ -75,6 +75,7 @@ impl Model {
             settings: self.settings.value(),
             web_panels: self.webpanels.items(),
             web_panel: self.tabs.panel_id(),
+            panel_unread: self.tabs.panel_unread().into_iter().collect(),
             tile: self.tabs.tile_view(),
             tile_layouts: self.tile_layouts.views(),
             agent: AgentView { enabled: self.settings.agent_mode() && self.agent.is_some(), active: self.agent.as_ref().is_some_and(|a| a.active()) },

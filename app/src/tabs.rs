@@ -88,8 +88,11 @@ pub struct Tabs {
     model: GroupModel,
     /// Tabs shown side by side while one of them is active.
     tile: Tile,
-    /// The open web panel's view.
-    panel: Option<PanelView>,
+    /// Web panel views opened this session; they stay alive in the background so
+    /// their titles (unread counts) keep updating.
+    panels: Vec<PanelView>,
+    /// The panel shown in the side panel.
+    panel_open: Option<u32>,
     /// Where the UI put the panel body; `None` until it reports.
     panel_rect: Option<Bounds>,
 }
@@ -113,7 +116,8 @@ impl Tabs {
             workspaces: vec![DEFAULT_WORKSPACE.to_string()],
             model: grouping::load(),
             tile: Tile::default(),
-            panel: None,
+            panels: Vec::new(),
+            panel_open: None,
             panel_rect: None,
         }
     }
@@ -370,34 +374,86 @@ impl Tabs {
 
     /// Shows the web panel view in the rect the UI reported, or hides it.
     fn sync_panel(&self) {
-        let Some(panel) = &self.panel else { return };
-        match self.panel_rect.filter(|r| r.width >= 1.0 && r.height >= 1.0) {
-            Some(rect) => {
-                panel.engine.set_bounds(rect);
-                panel.engine.set_visible(true);
+        let rect = self.panel_rect.filter(|r| r.width >= 1.0 && r.height >= 1.0);
+        for panel in &self.panels {
+            match rect.filter(|_| self.panel_open == Some(panel.id)) {
+                Some(rect) => {
+                    panel.engine.set_bounds(rect);
+                    panel.engine.set_visible(true);
+                }
+                None => panel.engine.set_visible(false),
             }
-            None => panel.engine.set_visible(false),
         }
     }
 
-    /// Opens `url` in the web panel view, replacing the one open. False when
-    /// the view could not be created.
-    pub fn open_panel(&mut self, id: u32, url: &str) -> bool {
-        let Ok(engine) = self.factory.create(EngineKind::Chromium, url, &[], ViewRole::Panel) else { return false };
-        engine.set_visible(false);
-        self.panel = Some(PanelView { id, engine });
+    /// Shows web panel `id` in the side panel, creating its view the first time
+    /// (on `url`, with its saved zoom and phone layout). False when the view
+    /// could not be created.
+    pub fn open_panel(&mut self, id: u32, url: &str, zoom: f64, mobile: bool) -> bool {
+        if !self.panels.iter().any(|p| p.id == id) {
+            let Ok(engine) = self.factory.create(EngineKind::Chromium, url, &[], ViewRole::Panel) else { return false };
+            engine.set_visible(false);
+            Self::style_panel(engine.as_ref(), zoom, mobile);
+            self.panels.push(PanelView { id, engine });
+        }
+        self.panel_open = Some(id);
         self.sync_panel();
         true
     }
 
-    pub fn close_panel(&mut self) {
-        self.panel = None;
-        self.panel_rect = None;
+    /// Applies a panel's saved zoom and phone layout to a fresh view.
+    fn style_panel(engine: &dyn Engine, zoom: f64, mobile: bool) {
+        if zoom != 1.0 {
+            engine.set_zoom(zoom);
+        }
+        if mobile && engine.set_mobile(true) {
+            engine.reload();
+        }
     }
 
-    /// Id of the open web panel.
+    /// Hides the side panel's page; its view keeps running in the background.
+    pub fn close_panel(&mut self) {
+        self.panel_open = None;
+        self.panel_rect = None;
+        self.sync_panel();
+    }
+
+    /// Ends panel `id`'s view for good (the panel was removed).
+    pub fn drop_panel(&mut self, id: u32) {
+        self.panels.retain(|p| p.id != id);
+        if self.panel_open == Some(id) {
+            self.close_panel();
+        }
+    }
+
+    /// Id of the web panel shown in the side panel.
     pub fn panel_id(&self) -> Option<u32> {
-        self.panel.as_ref().map(|p| p.id)
+        self.panel_open
+    }
+
+    /// Changes the zoom of panel `id`'s live view, if it has one.
+    pub fn set_panel_zoom(&self, id: u32, level: f64) {
+        if let Some(panel) = self.panels.iter().find(|p| p.id == id) {
+            panel.engine.set_zoom(level);
+        }
+    }
+
+    /// Switches panel `id`'s live view to the phone (or desktop) layout and reloads it.
+    pub fn set_panel_mobile(&self, id: u32, mobile: bool) {
+        if let Some(panel) = self.panels.iter().find(|p| p.id == id) {
+            if panel.engine.set_mobile(mobile) {
+                panel.engine.reload();
+            }
+        }
+    }
+
+    /// Unread count of each live panel that has one, from its page title.
+    pub fn panel_unread(&self) -> Vec<(u32, u32)> {
+        self.panels
+            .iter()
+            .filter_map(|p| p.engine.snapshot().1.map(|title| (p.id, crate::webpanels::unread_count(&title))))
+            .filter(|(_, n)| *n > 0)
+            .collect()
     }
 
     /// The UI reports where the panel body is (height 0 while overlays are open).

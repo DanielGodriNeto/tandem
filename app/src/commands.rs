@@ -53,6 +53,10 @@ pub enum UiCommand {
     /// Shows web panel `id` in the side panel.
     WebpanelOpen { id: u32 },
     WebpanelClose,
+    /// Sets web panel `id`'s page zoom (1.0 = 100%).
+    WebpanelZoom { id: u32, level: f64 },
+    /// Turns web panel `id`'s phone layout on or off.
+    WebpanelMobile { id: u32, mobile: bool },
     /// Where the UI put the web panel body; height 0 hides the view.
     PanelLayout { x: f64, y: f64, width: f64, height: f64 },
     Untile,
@@ -124,6 +128,8 @@ impl Model {
             C::WebpanelRemove { id } => self.remove_webpanel(id),
             C::WebpanelOpen { id } => return self.open_webpanel(id),
             C::WebpanelClose => self.tabs.close_panel(),
+            C::WebpanelZoom { id, level } => self.zoom_webpanel(id, level),
+            C::WebpanelMobile { id, mobile } => self.mobile_webpanel(id, mobile),
             C::PanelLayout { x, y, width, height } => self.tabs.set_panel_rect(Bounds { x, y, width, height }),
             C::Capture { area, full, copy } => return self.capture(full.unwrap_or(false), area.unwrap_or(false), copy.unwrap_or(false)),
             C::CaptureSave { png } => return Some(saved_capture_message(crate::capture::save_user_capture(&png))),
@@ -235,17 +241,30 @@ impl Model {
     }
 
     fn remove_webpanel(&mut self, id: u32) {
-        if self.tabs.panel_id() == Some(id) {
-            self.tabs.close_panel();
-        }
+        self.tabs.drop_panel(id);
         if self.webpanels.remove(id) {
             crate::webpanels::save(&self.webpanels);
         }
     }
 
+    fn zoom_webpanel(&mut self, id: u32, level: f64) {
+        if let Some(kept) = self.webpanels.set_zoom(id, level) {
+            crate::webpanels::save(&self.webpanels);
+            self.tabs.set_panel_zoom(id, kept);
+        }
+    }
+
+    fn mobile_webpanel(&mut self, id: u32, mobile: bool) {
+        if self.webpanels.set_mobile(id, mobile) {
+            crate::webpanels::save(&self.webpanels);
+            self.tabs.set_panel_mobile(id, mobile);
+        }
+    }
+
     fn open_webpanel(&mut self, id: u32) -> Option<String> {
-        let url = self.webpanels.get(id)?.url.clone();
-        if self.tabs.open_panel(id, &url) {
+        let panel = self.webpanels.get(id)?;
+        let (url, zoom, mobile) = (panel.url.clone(), panel.zoom, panel.mobile);
+        if self.tabs.open_panel(id, &url, zoom, mobile) {
             return None;
         }
         Some("Não foi possível abrir o painel web.".into())
@@ -407,6 +426,9 @@ mod tests {
         assert!(matches!(parse(r#"{"cmd":"webpanel_add","url":"https://a.com"}"#), Some(UiCommand::WebpanelAdd { title: None, .. })));
         assert!(matches!(parse(r#"{"cmd":"webpanel_open","id":2}"#), Some(UiCommand::WebpanelOpen { id: 2 })));
         assert!(matches!(parse(r#"{"cmd":"webpanel_close"}"#), Some(UiCommand::WebpanelClose)));
+        assert!(matches!(parse(r#"{"cmd":"webpanel_zoom","id":2,"level":1.25}"#), Some(UiCommand::WebpanelZoom { id: 2, .. })));
+        assert!(matches!(parse(r#"{"cmd":"webpanel_mobile","id":2,"mobile":true}"#), Some(UiCommand::WebpanelMobile { id: 2, mobile: true })));
+        assert!(parse(r#"{"cmd":"webpanel_zoom","id":2}"#).is_none());
         assert!(parse(r#"{"cmd":"panel_layout","x":1,"y":2,"width":3,"height":0}"#).unwrap().is_silent());
         assert!(parse(r#"{"cmd":"mute","id":2}"#).is_none());
         assert!(matches!(parse(r#"{"cmd":"session_save","name":"a"}"#), Some(UiCommand::SessionSave { workspace: None, .. })));

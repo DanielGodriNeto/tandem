@@ -96,6 +96,8 @@ pub struct State<'a> {
     pub web_panels: &'a [WebPanel],
     /// Id of the web panel open in the side panel.
     pub web_panel: Option<u32>,
+    /// Panel id to unread count, for panels whose page title starts with a count.
+    pub panel_unread: std::collections::BTreeMap<u32, u32>,
     /// The tiles on screen; null when the active tab is not in a tile set.
     pub tile: Option<TileView>,
     /// Saved tile layouts, all workspaces.
