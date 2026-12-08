@@ -3,6 +3,7 @@
 
 use serde_json::Value;
 
+use crate::print::{Margins, PdfOptions};
 use crate::store;
 
 const FILE: &str = "settings.json";
@@ -73,6 +74,18 @@ impl Settings {
             Some("chromium") => EnginePolicy::Chromium,
             _ => EnginePolicy::Auto,
         }
+    }
+
+    /// Layout of a page saved as PDF. Unknown values mean the defaults: portrait, normal
+    /// margins, no backgrounds.
+    pub fn pdf_options(&self) -> PdfOptions {
+        let text = |key: &str| self.0.get(key).and_then(Value::as_str);
+        let margins = match text("pdfMargins") {
+            Some("small") => Margins::Small,
+            Some("none") => Margins::None,
+            _ => Margins::Normal,
+        };
+        PdfOptions { landscape: text("pdfOrientation") == Some("landscape"), margins, backgrounds: self.0.get("pdfBackgrounds").and_then(Value::as_bool).unwrap_or(false) }
     }
 
     /// Idle minutes before a tab is unloaded; 0 means never.
@@ -179,6 +192,16 @@ mod tests {
         hosts.sort();
         assert_eq!(hosts, ["a.b-c.org", "example.com"]);
         assert!(Settings::default().adblock_allow().is_empty());
+    }
+
+    #[test]
+    fn pdf_options_read_the_three_settings_and_default_when_unknown() {
+        assert_eq!(Settings::default().pdf_options(), PdfOptions::default());
+        let s = settings(json!({"pdfOrientation": "landscape", "pdfMargins": "none", "pdfBackgrounds": true}));
+        assert_eq!(s.pdf_options(), PdfOptions { landscape: true, margins: Margins::None, backgrounds: true });
+        let s = settings(json!({"pdfOrientation": "sideways", "pdfMargins": "huge", "pdfBackgrounds": "yes"}));
+        assert_eq!(s.pdf_options(), PdfOptions::default());
+        assert_eq!(settings(json!({"pdfMargins": "small"})).pdf_options().margins, Margins::Small);
     }
 
     #[test]

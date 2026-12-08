@@ -755,13 +755,13 @@ impl Tabs {
     /// Saves the active tab as a PDF in `dir`, under a name made from its title that no
     /// existing file has. The result arrives later as `UserEvent::PdfSaved`. `Err` says why
     /// it could not start; nothing is left behind then.
-    pub fn save_pdf_active(&self, dir: &std::path::Path) -> Result<(), crate::print::Refusal> {
+    pub fn save_pdf_active(&self, dir: &std::path::Path, options: crate::print::PdfOptions) -> Result<(), crate::print::Refusal> {
         use crate::print::Refusal;
         let tab = self.tabs.get(self.active).filter(|t| t.agent.is_none() && t.reader.is_none()).ok_or(Refusal::Engine)?;
         let engine = tab.engine.as_ref().ok_or(Refusal::Engine)?;
         let path = crate::print::reserve_pdf(dir, &tab.title).ok_or(Refusal::Folder)?;
         let (proxy, saved_path) = (self.factory.proxy.clone(), path.clone());
-        let started = engine.save_pdf(&path, Box::new(move |ok| {
+        let started = engine.save_pdf(&path, options, Box::new(move |ok| {
             if !ok {
                 let _ = std::fs::remove_file(&saved_path);
             }

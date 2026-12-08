@@ -260,7 +260,7 @@ impl Model {
 
     fn save_pdf(&mut self) -> Option<String> {
         let dir = crate::downloads::downloads_dir(std::path::Path::new(""));
-        match self.tabs.save_pdf_active(&dir) {
+        match self.tabs.save_pdf_active(&dir, self.settings.pdf_options()) {
             Ok(()) => None,
             Err(crate::print::Refusal::Engine) => Some(UNPRINTABLE.into()),
             Err(crate::print::Refusal::Folder) => Some("Não foi possível criar o PDF na pasta Downloads.".into()),

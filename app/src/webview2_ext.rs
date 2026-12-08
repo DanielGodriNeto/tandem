@@ -4,7 +4,7 @@
 use std::ffi::c_void;
 
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    ICoreWebView2_11, ICoreWebView2_16, ICoreWebView2_2, ICoreWebView2_7, ICoreWebView2_8, ICoreWebView2PrintSettings, COREWEBVIEW2_PRINT_DIALOG_KIND_BROWSER, ICoreWebView2ContextMenuItem, ICoreWebView2ContextMenuRequestedEventArgs, ICoreWebView2ContextMenuTarget,
+    ICoreWebView2_11, ICoreWebView2_16, ICoreWebView2Environment6, COREWEBVIEW2_PRINT_ORIENTATION_LANDSCAPE, COREWEBVIEW2_PRINT_ORIENTATION_PORTRAIT, ICoreWebView2_2, ICoreWebView2_7, ICoreWebView2_8, ICoreWebView2PrintSettings, COREWEBVIEW2_PRINT_DIALOG_KIND_BROWSER, ICoreWebView2ContextMenuItem, ICoreWebView2ContextMenuRequestedEventArgs, ICoreWebView2ContextMenuTarget,
     ICoreWebView2Environment9, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_COMMAND, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_SEPARATOR, COREWEBVIEW2_WEB_RESOURCE_CONTEXT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT,
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA,
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST, ICoreWebView2Settings2, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG,
@@ -566,16 +566,35 @@ pub fn print_ui(view: &wry::WebView) -> bool {
     unsafe { core.ShowPrintUI(COREWEBVIEW2_PRINT_DIALOG_KIND_BROWSER) }.is_ok()
 }
 
-/// Prints the page to the PDF file `path` with the default print settings. `done` gets
+/// Print settings for `options`; `None` when WebView2 cannot make them (the defaults apply then).
+fn print_settings(core: &ICoreWebView2_7, options: crate::print::PdfOptions) -> Option<ICoreWebView2PrintSettings> {
+    // SAFETY: plain calls on WebView2 objects owned by this view.
+    unsafe {
+        let environment = core.cast::<ICoreWebView2_2>().ok()?.Environment().ok()?.cast::<ICoreWebView2Environment6>().ok()?;
+        let settings = environment.CreatePrintSettings().ok()?;
+        let orientation = if options.landscape { COREWEBVIEW2_PRINT_ORIENTATION_LANDSCAPE } else { COREWEBVIEW2_PRINT_ORIENTATION_PORTRAIT };
+        let margin = options.margins.inches();
+        settings.SetOrientation(orientation).ok()?;
+        settings.SetMarginTop(margin).ok()?;
+        settings.SetMarginBottom(margin).ok()?;
+        settings.SetMarginLeft(margin).ok()?;
+        settings.SetMarginRight(margin).ok()?;
+        settings.SetShouldPrintBackgrounds(options.backgrounds).ok()?;
+        Some(settings)
+    }
+}
+
+/// Prints the page to the PDF file `path` laid out as `options` says. `done` gets
 /// whether the file was written. Runs on the event-loop thread. False when it could not start.
-pub fn print_to_pdf(view: &wry::WebView, path: &std::path::Path, done: Box<dyn FnOnce(bool)>) -> bool {
+pub fn print_to_pdf(view: &wry::WebView, path: &std::path::Path, options: crate::print::PdfOptions, done: Box<dyn FnOnce(bool)>) -> bool {
     let Ok(core) = view.webview().cast::<ICoreWebView2_7>() else { return false };
+    let settings = print_settings(&core, options);
     let handler = PrintToPdfCompletedHandler::create(Box::new(move |result, ok| {
         done(result.is_ok() && ok);
         Ok(())
     }));
     // SAFETY: the path string and handler outlive the call; WebView2 holds its own references.
-    unsafe { core.PrintToPdf(&HSTRING::from(path.as_os_str()), None::<&ICoreWebView2PrintSettings>, &handler) }.is_ok()
+    unsafe { core.PrintToPdf(&HSTRING::from(path.as_os_str()), settings.as_ref(), &handler) }.is_ok()
 }
 
 /// True while the virtual key `vk` is held down.

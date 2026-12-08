@@ -5,6 +5,43 @@ use std::fs::OpenOptions;
 use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
 
+/// Page margins for a saved PDF.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Margins {
+    /// About one centimetre, the usual browser default.
+    Normal,
+    /// Half of that.
+    Small,
+    /// Edge to edge.
+    None,
+}
+
+impl Margins {
+    /// Each margin in inches, the unit WebView2 takes.
+    pub fn inches(self) -> f64 {
+        match self {
+            Self::Normal => 0.4,
+            Self::Small => 0.2,
+            Self::None => 0.0,
+        }
+    }
+}
+
+/// How a page is laid out when saved as PDF.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct PdfOptions {
+    pub landscape: bool,
+    pub margins: Margins,
+    /// Print background colours and images.
+    pub backgrounds: bool,
+}
+
+impl Default for PdfOptions {
+    fn default() -> Self {
+        Self { landscape: false, margins: Margins::Normal, backgrounds: false }
+    }
+}
+
 /// Longest page title kept in a file name, in characters.
 const MAX_NAME_CHARS: usize = 80;
 const FALLBACK_NAME: &str = "pagina";
@@ -96,6 +133,13 @@ mod tests {
             assert_eq!(pdf_name(title), "pagina.pdf", "{title}");
         }
         assert_eq!(pdf_name("console"), "console.pdf");
+    }
+
+    #[test]
+    fn margins_are_in_inches_and_shrink() {
+        assert!(Margins::Normal.inches() > Margins::Small.inches() && Margins::Small.inches() > Margins::None.inches());
+        assert_eq!(Margins::None.inches(), 0.0);
+        assert!(!PdfOptions::default().landscape && !PdfOptions::default().backgrounds);
     }
 
     #[test]

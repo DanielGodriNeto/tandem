@@ -281,8 +281,8 @@ impl Engine for ChromiumEngine {
         crate::webview2_ext::print_ui(&self.view)
     }
 
-    fn save_pdf(&self, path: &std::path::Path, done: Box<dyn FnOnce(bool)>) -> bool {
-        crate::webview2_ext::print_to_pdf(&self.view, path, done)
+    fn save_pdf(&self, path: &std::path::Path, options: crate::print::PdfOptions, done: Box<dyn FnOnce(bool)>) -> bool {
+        crate::webview2_ext::print_to_pdf(&self.view, path, options, done)
     }
 
     fn view_id(&self) -> Option<u64> {

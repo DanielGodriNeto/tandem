@@ -70,9 +70,10 @@ pub trait Engine {
     fn print(&self) -> bool {
         false
     }
-    /// Prints the page to a PDF at `path` (an empty file the caller reserved); `done` gets
-    /// whether it worked, later, on the event-loop thread. False when it could not start.
-    fn save_pdf(&self, _path: &std::path::Path, _done: Box<dyn FnOnce(bool)>) -> bool {
+    /// Prints the page to a PDF at `path` (an empty file the caller reserved) laid out as
+    /// `options` says; `done` gets whether it worked, later, on the event-loop thread. False
+    /// when it could not start.
+    fn save_pdf(&self, _path: &std::path::Path, _options: crate::print::PdfOptions, _done: Box<dyn FnOnce(bool)>) -> bool {
         false
     }
     /// Id that this view's gesture messages carry (Chromium tabs only).
