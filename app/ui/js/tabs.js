@@ -9,7 +9,10 @@
   const entering = new Map(); // id -> start time of the grow animation
   const closing = new Map(); // id -> start time of the shrink animation
 
-  const isVertical = () => S.settings().tabPosition === "left";
+  const isVertical = () => /^(left|right)$/.test(S.settings().tabPosition);
+  const twoLevel = () => S.settings().stackStyle === "two";
+  const openStacks = new Set(); /* accordion: stacks the user opened by hand */
+  const lastInStack = new Map(); /* stack name -> last active tab id */
 
   /* ---------- tab element ---------- */
   function favFor(t) {
@@ -110,21 +113,38 @@
 
   /* ---------- groups ---------- */
   function groupMenu(name, x, y) {
-    const collapsed = S.ui.collapsed.has(name);
+    const vertical = isVertical();
+    const accordion = vertical && twoLevel();
+    const collapsed = accordion ? !openStacks.has(name) && !S.wsTabs().some((t) => t.active && t.group === name) : S.ui.collapsed.has(name);
+    const flat = twoLevel() && !vertical;
     T.menus.show([
-      { label: collapsed ? "Expandir grupo" : "Recolher grupo", icon: collapsed ? "chevD" : "chevR", onClick: () => { S.toggleCollapsed(name); render(); } },
+      { label: collapsed ? "Expandir grupo" : "Recolher grupo", icon: collapsed ? "chevD" : "chevR", disabled: flat, onClick: () => toggleStack({ name }, vertical) },
       { label: "Renomear grupo…", icon: "edit", onClick: () => T.actions.renameGroup(name) },
       { sep: true },
       { label: "Desagrupar abas", icon: "close", onClick: () => T.actions.ungroup(name) },
     ], x, y);
   }
 
+  const hasActive = (g) => g.tabs.some((t) => t.active);
+
+  /* Accordion (vertical, two-level): only the stack holding the active tab, or one the user opened, is expanded. */
+  function stackCollapsed(g, vertical) {
+    if (vertical && twoLevel()) return !hasActive(g) && !openStacks.has(g.name);
+    return S.ui.collapsed.has(g.name);
+  }
+
+  function toggleStack(g, vertical) {
+    if (vertical && twoLevel()) { if (!openStacks.delete(g.name)) openStacks.add(g.name); } else S.toggleCollapsed(g.name);
+    render();
+  }
+
   function stackEl(g, vertical) {
+    if (twoLevel() && !vertical) return stackHead(g);
     const color = S.groupInfo(g.name).color;
-    const collapsed = S.ui.collapsed.has(g.name);
+    const collapsed = stackCollapsed(g, vertical);
     const sugg = g.tabs.every((t) => t.groupSuggested);
     const chip = h("button", { class: "gchip", "aria-expanded": String(!collapsed), title: (sugg ? "Grupo sugerido: " : "Grupo: ") + g.name + " · clique para " + (collapsed ? "expandir" : "recolher"),
-      onClick: () => { S.toggleCollapsed(g.name); render(); },
+      onClick: () => toggleStack(g, vertical),
       onContextMenu: (e) => { e.preventDefault(); groupMenu(g.name, e.clientX, e.clientY); } },
       h("span", { class: "ellipsis" }, (sugg ? "? " : "") + g.name), collapsed ? h("span", { class: "n" }, g.tabs.length) : null);
     wireChipDrop(chip, g.name);
@@ -135,6 +155,41 @@
       chip, all, h("div", { class: "stack-tabs" }, g.tabs.map((t) => tabEl(t, vertical))));
   }
 
+  /* Two-level bar, level 1: one tab stands for the whole stack; its tabs show in the second row. */
+  function stackHead(g) {
+    const color = S.groupInfo(g.name).color;
+    const on = hasActive(g);
+    const el = h("div", { class: "tab stack-head" + (on ? " active" : ""), role: "tab", tabindex: 0, "aria-selected": String(on), "aria-label": "Pilha " + g.name + ", " + g.tabs.length + " abas", style: { "--gc": color }, dataset: { group: g.name } },
+      h("span", { class: "sh-dot" }), h("span", { class: "tt" }, g.name), h("span", { class: "n" }, g.tabs.length));
+    const open = () => {
+      const last = g.tabs.find((t) => t.id === lastInStack.get(g.name)) || g.tabs[0];
+      if (!on) T.actions.selectTab(last.id);
+    };
+    el.addEventListener("click", open);
+    el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
+    el.addEventListener("contextmenu", (e) => { e.preventDefault(); groupMenu(g.name, e.clientX, e.clientY); });
+    wireChipDrop(el, g.name);
+    return el;
+  }
+
+  /* Level 2: the tabs of the stack that holds the active tab. */
+  function renderSubstrip(tabs) {
+    const bar = document.getElementById("stackbar");
+    const act = tabs.find((t) => t.active);
+    const name = twoLevel() && !isVertical() && act && !act.pinned ? act.group : null;
+    const g = name ? { name, tabs: tabs.filter((t) => !t.pinned && t.group === name) } : null;
+    if (g) lastInStack.set(name, act.id);
+    const open = !!g;
+    if (g) {
+      const chip = h("button", { class: "gchip", title: "Grupo: " + g.name + ". Clique para renomear", onClick: () => T.actions.renameGroup(g.name), onContextMenu: (e) => { e.preventDefault(); groupMenu(g.name, e.clientX, e.clientY); } }, h("span", { class: "ellipsis" }, g.name));
+      wireChipDrop(chip, g.name);
+      const inner = h("div", { class: "sb-in" }, h("div", { class: "sb-row", style: { "--gc": S.groupInfo(g.name).color } }, chip, h("div", { class: "stack-tabs sb-tabs" }, g.tabs.map((t) => tabEl(t, false)))));
+      mount(bar, inner);
+    }
+    bar.classList.toggle("open", open);
+    bar.setAttribute("aria-hidden", String(!open));
+    if (!open && !bar.classList.contains("closing")) { bar.classList.add("closing"); setTimeout(() => { if (!bar.classList.contains("open")) { bar.classList.remove("closing"); bar.textContent = ""; } }, 80); }
+  }
   function wireChipDrop(chip, name) {
     chip.addEventListener("dragover", (e) => { if (!drag) return; e.preventDefault(); clearMarks(); chip.classList.add("dropt"); });
     chip.addEventListener("dragleave", () => chip.classList.remove("dropt"));
@@ -250,6 +305,7 @@
     const spacer = h("div", { class: "tabs-spacer" });
     wireStripDrop(spacer);
     const listBtn = h("button", { class: "ibtn", title: "Todas as abas", "aria-label": "Todas as abas", onClick: () => T.palette.open({ scope: "tabs" }) }, T.icon("chevD", 16));
+    renderSubstrip(tabs);
     mount(bar, workspaceButton(), pins, wrap, h("div", { class: "tabs-end" }, newBtn()), spacer, h("div", { class: "tabs-end" }, listBtn));
     scroll.scrollLeft = keep;
     scroll.addEventListener("scroll", () => updateOverflow(wrap, scroll), { passive: true });
@@ -306,7 +362,7 @@
   }
 
   function render() {
-    if (isVertical()) { renderSide(); known = new Set(S.get().tabs.map((t) => t.id)); } else renderTop();
+    if (isVertical()) { renderSubstrip([]); renderSide(); known = new Set(S.get().tabs.map((t) => t.id)); } else renderTop();
     T.layout.sync();
   }
 

@@ -200,6 +200,7 @@
     ] },
     { id: "abas", title: "Abas", icon: "tabs", lead: "Posição, hibernação e agrupamento automático.", rows: [
       R({ label: "Posição das abas", desc: "No topo ou em lista vertical à esquerda.", type: "seg", path: "tabPosition", options: [["top", "Topo"], ["left", "Esquerda"]] }),
+      R({ label: "Pilhas de abas", desc: "Em linha mostra todas as abas da pilha na barra. Dois níveis põe uma aba por pilha e as abas dela numa segunda linha; na lista vertical vira sanfona (só a pilha ativa fica aberta).", type: "seg", path: "stackStyle", options: [["flat", "Em linha"], ["two", "Dois níveis"]] }),
       R({ label: "Hibernar abas inativas", desc: "Descarrega o motor depois deste tempo sem uso. 0 = nunca.", type: "slider", path: "hibernateMinutes", min: 0, max: 120, step: 5, fmt: (v) => (v === 0 ? "Nunca" : v + " min") }),
       R({ label: "Agrupar abas automaticamente", desc: "O Godri sugere grupos; você aceita ou recusa.", type: "toggle", path: "autoGroup" }),
       R({ label: "Grupos de abas", desc: "Renomeie os grupos existentes.", type: "custom", col: true, kw: "grupo rename renomear", render: groupsCtl }),
