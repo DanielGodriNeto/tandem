@@ -1,0 +1,159 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<title>Tandem — mockup</title>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#16130f;--chrome:#1e1a15;--panel:#24201a;--line:#342d24;--text:#ece4d8;--dim:#9a8f80;
+  --rust:#e8743b;--chromium:#4fa3a5;--ok:#8fb36a;
+  font-family:"IBM Plex Sans",system-ui,sans-serif;
+}
+*{box-sizing:border-box;margin:0}
+body{background:#0d0b09;color:var(--text);height:100vh;display:grid;place-items:center;font-size:13px}
+.win{width:min(1280px,96vw);height:min(780px,92vh);background:var(--bg);border:1px solid var(--line);border-radius:10px;display:grid;grid-template-columns:44px 230px 1fr 270px;grid-template-rows:42px 1fr 26px;overflow:hidden}
+/* rail */
+.rail{grid-row:1/4;background:var(--chrome);border-right:1px solid var(--line);display:flex;flex-direction:column;align-items:center;gap:6px;padding:10px 0}
+.rail .logo{width:26px;height:26px;border-radius:7px;background:linear-gradient(135deg,var(--rust) 50%,var(--chromium) 50%);margin-bottom:10px}
+.rail button{width:32px;height:32px;border:0;border-radius:7px;background:none;color:var(--dim);cursor:pointer;font-size:15px}
+.rail button:hover,.rail button.on{background:var(--panel);color:var(--text)}
+/* top bar */
+.top{grid-column:2/5;background:var(--chrome);border-bottom:1px solid var(--line);display:flex;align-items:center;gap:8px;padding:0 10px}
+.nav{background:none;border:0;color:var(--dim);font-size:15px;cursor:pointer;width:26px}
+.url{flex:1;height:28px;background:var(--bg);border:1px solid var(--line);border-radius:7px;display:flex;align-items:center;gap:8px;padding:0 6px 0 10px;font-family:"IBM Plex Mono",monospace;font-size:12px}
+.url .host{color:var(--text)} .url .path{color:var(--dim)}
+.badge{margin-left:auto;border:0;border-radius:5px;padding:3px 8px;font:500 11px "IBM Plex Mono",monospace;cursor:pointer;color:#16130f;transition:background .2s}
+.badge.servo{background:var(--rust)} .badge.chromium{background:var(--chromium)}
+.shield{color:var(--ok);font-size:11px;font-family:"IBM Plex Mono",monospace}
+/* tabs */
+.tabs{grid-row:2/3;background:var(--chrome);border-right:1px solid var(--line);padding:10px 8px;overflow:auto}
+.tabs h4{font-size:10px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin:6px 6px 6px;font-weight:500}
+.tab{display:flex;align-items:center;gap:8px;padding:7px 8px;border-radius:7px;cursor:pointer;margin-bottom:2px}
+.tab:hover{background:var(--panel)} .tab.active{background:var(--panel);box-shadow:inset 2px 0 0 var(--rust)}
+.tab .fav{width:16px;height:16px;border-radius:4px;flex:none;display:grid;place-items:center;font-size:9px;font-weight:600;color:#16130f}
+.tab .t{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.tab .e{width:6px;height:6px;border-radius:50%}
+.tab.sleep{opacity:.45} .tab.sleep .t::after{content:" · dormindo";color:var(--dim);font-size:11px}
+/* page */
+.page{grid-row:2/3;overflow:hidden;position:relative;background:#f4efe6;color:#2a241c}
+.page .inner{padding:44px 56px;max-width:720px}
+.page h1{font-size:30px;font-weight:600;margin-bottom:12px;letter-spacing:-.01em}
+.page p{line-height:1.6;color:#5a5046;margin-bottom:14px}
+.page .bar{height:10px;border-radius:5px;background:#e2d8c8;margin:10px 0}
+.toast{position:absolute;bottom:16px;left:50%;transform:translateX(-50%) translateY(20px);opacity:0;background:var(--chrome);color:var(--text);border:1px solid var(--line);padding:8px 14px;border-radius:8px;font-size:12px;transition:.25s ease-out;white-space:nowrap}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+/* side panel */
+.side{grid-row:2/3;background:var(--chrome);border-left:1px solid var(--line);padding:14px;overflow:auto}
+.side h3{font-size:13px;font-weight:600;margin-bottom:12px}
+.row{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--line);gap:10px}
+.row small{color:var(--dim);display:block;font-size:11px}
+.meter{height:6px;background:var(--bg);border-radius:3px;overflow:hidden;margin:6px 0 14px;display:flex}
+.meter span{display:block;height:100%}
+.big{font:500 26px "IBM Plex Mono",monospace}
+.tog{width:30px;height:16px;border-radius:8px;background:var(--line);position:relative;cursor:pointer;flex:none}
+.tog.on{background:var(--ok)} .tog::after{content:"";position:absolute;top:2px;left:2px;width:12px;height:12px;border-radius:50%;background:var(--text);transition:.15s}
+.tog.on::after{left:16px}
+/* status */
+.status{grid-column:2/5;background:var(--chrome);border-top:1px solid var(--line);display:flex;gap:18px;align-items:center;padding:0 12px;font:11px "IBM Plex Mono",monospace;color:var(--dim)}
+.status b{color:var(--text);font-weight:500}
+</style>
+</head>
+<body>
+<div class="win">
+  <nav class="rail">
+    <div class="logo" title="Tandem"></div>
+    <button data-p="mem" class="on" title="Memória">◔</button>
+    <button data-p="dl" title="Downloads">↓</button>
+    <button data-p="ext" title="Extensões">⧉</button>
+    <button data-p="rules" title="Regras de motor">⇄</button>
+  </nav>
+
+  <header class="top">
+    <button class="nav">‹</button><button class="nav">›</button><button class="nav">↻</button>
+    <div class="url"><span class="host" id="host">doc.rust-lang.org</span><span class="path" id="path">/book/ch04-01</span>
+      <span class="shield">⛨ 14 bloqueados</span>
+      <button class="badge servo" id="badge" title="Clique para trocar de motor">SERVO</button>
+    </div>
+  </header>
+
+  <aside class="tabs" id="tabs"></aside>
+
+  <main class="page">
+    <div class="inner">
+      <h1 id="ptitle">Entendendo ownership</h1>
+      <p id="pdesc">Esta aba roda no Servo, o motor em Rust. Ela gasta pouca memória e abre na hora.</p>
+      <div class="bar" style="width:92%"></div><div class="bar" style="width:78%"></div><div class="bar" style="width:85%"></div><div class="bar" style="width:60%"></div>
+    </div>
+    <div class="toast" id="toast"></div>
+  </main>
+
+  <aside class="side" id="side"></aside>
+
+  <footer class="status">
+    <span>Servo <b id="sCount">0</b></span><span>Chromium <b id="cCount">0</b></span><span>Dormindo <b id="zCount">0</b></span><span style="margin-left:auto">RAM <b id="ram">0</b></span>
+  </footer>
+</div>
+
+<script>
+const tabs=[
+ {t:"Rust Book — Ownership",h:"doc.rust-lang.org",p:"/book/ch04-01",e:"servo",c:"#e8743b",mb:48},
+ {t:"Hacker News",h:"news.ycombinator.com",p:"/",e:"servo",c:"#ff8a3d",mb:22},
+ {t:"Wikipedia — Servo",h:"pt.wikipedia.org",p:"/wiki/Servo",e:"servo",c:"#cfc6b8",mb:31},
+ {t:"WhatsApp",h:"web.whatsapp.com",p:"/",e:"chromium",c:"#5fbf7a",mb:310,pin:1},
+ {t:"Google Docs — Plano",h:"docs.google.com",p:"/document/d/…",e:"chromium",c:"#5b8def",mb:240},
+ {t:"YouTube",h:"youtube.com",p:"/watch",e:"chromium",c:"#e05a4f",mb:0,z:1},
+ {t:"GitHub — servo/servo",h:"github.com",p:"/servo/servo",e:"servo",c:"#bdb3a5",mb:0,z:1},
+ {t:"Steam — Mercado",h:"steamcommunity.com",p:"/market",e:"chromium",c:"#6b8fb0",mb:0,z:1},
+];
+let cur=0,panel="mem";
+const $=id=>document.getElementById(id);
+
+function renderTabs(){
+  const grp=(label,f)=>`<h4>${label}</h4>`+tabs.map((x,i)=>f(x)?`<div class="tab ${i===cur?'active':''} ${x.z?'sleep':''}" data-i="${i}">
+    <span class="fav" style="background:${x.c}">${x.t[0]}</span><span class="t">${x.t}</span>
+    <span class="e" style="background:var(--${x.e})" title="${x.e}"></span></div>`:"").join("");
+  $("tabs").innerHTML=grp("Fixadas",x=>x.pin)+grp("Trabalho",x=>!x.pin&&!x.z)+grp("Dormindo",x=>x.z&&!x.pin);
+  document.querySelectorAll(".tab").forEach(el=>el.onclick=()=>select(+el.dataset.i));
+}
+function select(i){
+  cur=i;const x=tabs[i];
+  if(x.z){x.z=0;x.mb=x.e==="servo"?35:180;toast(`Acordando aba no ${x.e==="servo"?"Servo":"Chromium"}…`)}
+  $("host").textContent=x.h;$("path").textContent=x.p;$("ptitle").textContent=x.t;
+  $("pdesc").textContent=x.e==="servo"?"Esta aba roda no Servo, o motor em Rust. Ela gasta pouca memória e abre na hora.":"Este site precisa de recursos que só o Chromium tem, então o Tandem trocou sozinho. Extensões funcionam aqui.";
+  renderAll();
+}
+function swap(){
+  const x=tabs[cur];x.e=x.e==="servo"?"chromium":"servo";x.mb=x.e==="servo"?40:200;
+  toast(`Motor trocado para ${x.e==="servo"?"Servo":"Chromium"} · regra salva para ${x.h}`);select(cur);
+}
+function toast(m){const t=$("toast");t.textContent=m;t.classList.add("show");clearTimeout(t._h);t._h=setTimeout(()=>t.classList.remove("show"),2200)}
+function stats(){
+  const s=tabs.filter(x=>x.e==="servo"&&!x.z),c=tabs.filter(x=>x.e==="chromium"&&!x.z);
+  const sm=s.reduce((a,x)=>a+x.mb,0),cm=c.reduce((a,x)=>a+x.mb,0)+(c.length?120:0);
+  return{s,c,sm,cm,z:tabs.filter(x=>x.z).length,total:sm+cm+90};
+}
+const panels={
+ mem(){const st=stats();return `<h3>Memória</h3><div class="big">${(st.total/1024).toFixed(2)} GB</div>
+  <small style="color:var(--dim)">Vivaldi com as mesmas abas: ~3,1 GB</small>
+  <div class="meter"><span style="width:${st.sm/st.total*100}%;background:var(--rust)"></span><span style="width:${st.cm/st.total*100}%;background:var(--chromium)"></span></div>
+  ${tabs.filter(x=>!x.z).sort((a,b)=>b.mb-a.mb).map(x=>`<div class="row"><div>${x.t}<small>${x.e}</small></div><span>${x.mb} MB</span></div>`).join("")}
+  <div class="row"><div>Hibernar após<small>abas paradas</small></div><span>10 min</span></div>`},
+ dl(){return `<h3>Downloads</h3>${[["servo-nightly.zip","182 MB · concluído"],["relatorio-q4.pdf","2,4 MB · concluído"],["rustup-init.exe","9 MB · 64%"]].map(d=>`<div class="row"><div>${d[0]}<small>${d[1]}</small></div><span>⋯</span></div>`).join("")}`},
+ ext(){return `<h3>Extensões</h3><small style="color:var(--dim)">Rodam nas abas Chromium. O bloqueador nativo vale para os dois motores.</small><br><br>
+  ${[["Bloqueador nativo (Rust)",1,"Servo + Chromium"],["Tampermonkey",1,"Chromium"],["SponsorBlock",1,"Chromium"],["Proton VPN",0,"Chromium"]].map(e=>`<div class="row"><div>${e[0]}<small>${e[2]}</small></div><span class="tog ${e[1]?'on':''}"></span></div>`).join("")}`},
+ rules(){return `<h3>Regras de motor</h3>${[["docs.google.com","Chromium","aprendido"],["web.whatsapp.com","Chromium","lista"],["netflix.com","Chromium","DRM"],["*.wikipedia.org","Servo","padrão"],["github.com","Servo","testado"]].map(r=>`<div class="row"><div>${r[0]}<small>${r[2]}</small></div><span style="color:var(--${r[1].toLowerCase()})">${r[1]}</span></div>`).join("")}
+  <div class="row"><div>Troca automática<small>erro de JS, tela branca, DRM</small></div><span class="tog on"></span></div>`},
+};
+function renderAll(){
+  renderTabs();$("side").innerHTML=panels[panel]();
+  document.querySelectorAll(".tog").forEach(t=>t.onclick=()=>t.classList.toggle("on"));
+  const b=$("badge"),x=tabs[cur];b.className="badge "+x.e;b.textContent=x.e.toUpperCase();
+  const st=stats();$("sCount").textContent=st.s.length;$("cCount").textContent=st.c.length;$("zCount").textContent=st.z;$("ram").textContent=(st.total/1024).toFixed(2)+" GB";
+}
+$("badge").onclick=swap;
+document.querySelectorAll(".rail button").forEach(b=>b.onclick=()=>{panel=b.dataset.p;document.querySelectorAll(".rail button").forEach(o=>o.classList.toggle("on",o===b));renderAll()});
+select(0);
+</script>
+</body>
+</html>
