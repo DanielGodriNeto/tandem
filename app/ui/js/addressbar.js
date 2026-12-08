@@ -38,6 +38,7 @@
   }
 
   function focus() {
+    el.omni.classList.add("focus"); /* the input is display:none until .focus, so reveal it first */
     el.input.focus();
     el.input.select();
   }
