@@ -25,6 +25,8 @@ pub struct TabView {
     pub zoom: f64,
     /// Created for an AI agent (workspace "Agentes").
     pub agent: bool,
+    /// Shown as an article (reader view); the text arrives with `onReader`.
+    pub reader: bool,
     /// Why the agent is waiting for the human, when it is.
     pub agent_waiting: Option<String>,
     /// Who wrote that reason: `ai` (the agent, unverified) or `godri` (detected by the browser).
@@ -98,6 +100,7 @@ mod tests {
             workspace: "Geral".into(),
             zoom: 1.0,
             agent: false,
+            reader: false,
             agent_waiting: None,
             agent_waiting_by: None,
         };

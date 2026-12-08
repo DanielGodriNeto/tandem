@@ -8,6 +8,7 @@ use crate::closed::{ClosedStack, ClosedTab};
 use crate::engine::{Bounds, Engine, EngineKind};
 use crate::factory::EngineFactory;
 use crate::hibernate::{self, Candidate};
+use crate::reader::{self, Article};
 use crate::router::{pick_engine, to_url};
 use crate::rules::{self, Rules};
 use crate::servo_engine::ServoHost;
@@ -52,6 +53,8 @@ struct Tab {
     last_thumb: Option<Instant>,
     /// Set only on tabs the browser created for an AI agent.
     agent: Option<AgentTab>,
+    /// The article shown in place of the page (reader view), if on.
+    reader: Option<Article>,
 }
 
 /// What a page did, for the history.
@@ -185,6 +188,7 @@ impl Tabs {
             last_active: Instant::now(),
             last_thumb: None,
             agent: None,
+            reader: None,
         };
         self.next_id += 1;
         self.tabs.push(tab);
@@ -270,11 +274,11 @@ impl Tabs {
     fn sync_views(&self) {
         for (i, tab) in self.tabs.iter().enumerate() {
             let Some(engine) = &tab.engine else { continue };
-            if i != self.active || self.layout.is_none() {
+            if i != self.active || self.layout.is_none() || tab.reader.is_some() {
                 engine.set_visible(false);
             }
         }
-        let shown = self.tabs.get(self.active).and_then(|t| t.engine.as_ref()).zip(self.layout);
+        let shown = self.tabs.get(self.active).filter(|t| t.reader.is_none()).and_then(|t| t.engine.as_ref()).zip(self.layout);
         let Some((engine, bounds)) = shown else {
             self.factory.servo.window.set_visible(false);
             return;
@@ -384,6 +388,46 @@ impl Tabs {
             );
         });
         started
+    }
+
+    /// Starts reading the active tab's page for the reader view. False when
+    /// it cannot (Servo, hibernated, internal or agent tabs). The article
+    /// reaches the event loop later as `UserEvent::Reader`.
+    pub fn start_reader(&self) -> bool {
+        let Some(tab) = self.tabs.get(self.active).filter(|t| t.agent.is_none() && t.reader.is_none()) else { return false };
+        let Some(engine) = tab.engine.as_ref() else { return false };
+        let (proxy, id, url) = (self.factory.proxy.clone(), tab.id, tab.url.clone());
+        engine.eval(
+            reader::SCRIPT,
+            Box::new(move |json| {
+                let _ = proxy.send_event(crate::UserEvent::Reader(id, url.clone(), json));
+            }),
+        )
+    }
+
+    /// Puts the article the page returned in place of tab `id`'s page and
+    /// returns its JSON for the UI. `None` when there is no article, or the
+    /// tab moved on to another page meanwhile.
+    pub fn open_reader(&mut self, id: u32, url: &str, json: &str) -> Option<String> {
+        let article = reader::parse(json)?;
+        let text = serde_json::to_string(&article).ok()?;
+        let tab = self.tabs.iter_mut().find(|t| t.id == id && t.url == url && t.agent.is_none())?;
+        tab.reader = Some(article);
+        self.sync_views();
+        Some(text)
+    }
+
+    /// Leaves the reader view of the active tab. False when it was not on.
+    pub fn close_reader(&mut self) -> bool {
+        let Some(tab) = self.tabs.get_mut(self.active).filter(|t| t.reader.is_some()) else { return false };
+        tab.reader = None;
+        self.sync_views();
+        true
+    }
+
+    /// True while the active tab is in reader view.
+    pub fn reader_active(&self) -> bool {
+        self.tabs.get(self.active).is_some_and(|t| t.reader.is_some())
     }
 
     /// Sets the page zoom of the active tab, clamped to 25%–500%.
@@ -533,8 +577,12 @@ impl Tabs {
     /// Pulls URL, title and loading state from every engine.
     pub fn refresh(&mut self) -> Refresh {
         let mut out = Refresh::default();
+        let in_reader = self.tabs.iter().filter(|t| t.reader.is_some()).count();
         for tab in &mut self.tabs {
             refresh_tab(tab, &mut out);
+        }
+        if self.tabs.iter().filter(|t| t.reader.is_some()).count() != in_reader {
+            self.sync_views();
         }
         for id in out.loaded.clone() {
             self.schedule_thumb(id);
@@ -562,6 +610,7 @@ impl Tabs {
                 workspace: t.workspace.clone(),
                 zoom: t.zoom,
                 agent: t.agent.is_some(),
+                reader: t.reader.is_some(),
                 agent_waiting: t.agent.as_ref().and_then(|a| a.waiting.as_ref()).map(|w| w.text.clone()),
                 agent_waiting_by: t.agent.as_ref().and_then(|a| a.waiting.as_ref()).map(|w| if w.by_agent { "ai" } else { "godri" }),
             })
@@ -664,6 +713,9 @@ fn refresh_tab(tab: &mut Tab, out: &mut Refresh) {
         return;
     }
     let url_changed = new_url.is_some();
+    if url_changed {
+        tab.reader = None;
+    }
     tab.url = new_url.unwrap_or_else(|| tab.url.clone());
     tab.title = new_title.unwrap_or_else(|| tab.title.clone());
     out.changed = true;

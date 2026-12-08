@@ -69,6 +69,8 @@ pub enum UserEvent {
     CaptureDue(u32),
     /// A page thumbnail (JPEG bytes) for tab `id`.
     Thumb(u32, Vec<u8>),
+    /// A page's answer to the reader-view script: tab id, the page URL asked, JSON text.
+    Reader(u32, String, String),
     /// A command from an AI agent on the pipe (docs/AI-MODE.md).
     Agent(agent::AgentJob),
 }
@@ -195,6 +197,17 @@ impl Browser {
         let _ = self.ui.evaluate_script(&script);
     }
 
+    /// An article arrived for tab `id`: show it, or say there is none.
+    fn reader_ready(&mut self, id: u32, url: &str, json: &str) {
+        let Some(article) = self.model.tabs.open_reader(id, url, json) else {
+            self.toast("Não encontrei um artigo nesta página.");
+            return;
+        };
+        self.push_state();
+        let script = format!("window.tandem && window.tandem.onReader && window.tandem.onReader({id},{article})");
+        let _ = self.ui.evaluate_script(&script);
+    }
+
     fn find_result(&self, json: &str) {
         let script = format!("window.tandem && window.tandem.onFind && window.tandem.onFind({json})");
         let _ = self.ui.evaluate_script(&script);
@@ -289,6 +302,7 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::FindResult(json) => b.find_result(&json),
             UserEvent::CaptureDue(id) => b.model.tabs.capture_thumb(id),
             UserEvent::Thumb(id, jpeg) => b.thumb(id, &jpeg),
+            UserEvent::Reader(id, url, json) => b.reader_ready(id, &url, &json),
             UserEvent::Agent(job) => {
                 let effects = agent::execute(&mut b.model.tabs, &mut b.model.settings, job, unix_now());
                 if effects.changed {
