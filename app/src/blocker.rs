@@ -1,0 +1,274 @@
+//! Ad and tracker blocker: decides whether a page request is dropped. Pure
+//! decision logic; the engines ask it and the filter lists feed it
+//! (`filter_lists.rs`). The rules come from Brave's `adblock` crate (MPL-2.0).
+
+use std::collections::HashSet;
+use std::sync::RwLock;
+
+use adblock::lists::{FilterSet, ParseOptions, RuleTypes};
+use adblock::request::Request;
+use adblock::Engine;
+
+/// What the user chose in Settings.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Mode {
+    Off,
+    /// Tracking and analytics hosts only.
+    Trackers,
+    /// Trackers and advertising.
+    Ads,
+}
+
+impl Mode {
+    /// `off`, `trackers` or `ads`; anything else is off.
+    pub fn parse(text: &str) -> Self {
+        match text {
+            "trackers" => Self::Trackers,
+            "ads" => Self::Ads,
+            _ => Self::Off,
+        }
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Off => "off",
+            Self::Trackers => "trackers",
+            Self::Ads => "ads",
+        }
+    }
+}
+
+/// The kind of resource a request loads, in the words the rules use.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Script,
+    Style,
+    Image,
+    Media,
+    Font,
+    Xhr,
+    Subdocument,
+    Other,
+}
+
+impl Kind {
+    fn rule_type(self) -> &'static str {
+        match self {
+            Self::Script => "script",
+            Self::Style => "stylesheet",
+            Self::Image => "image",
+            Self::Media => "media",
+            Self::Font => "font",
+            Self::Xhr => "xmlhttprequest",
+            Self::Subdocument => "sub_frame",
+            Self::Other => "other",
+        }
+    }
+}
+
+/// Filter list texts one engine is built from.
+#[derive(Default)]
+pub struct Lists {
+    /// Advertising rules (EasyList); used in `Ads` mode only.
+    pub ads: Option<String>,
+    /// Tracking rules (EasyPrivacy).
+    pub privacy: Option<String>,
+    /// Own small list, used when a downloaded one is missing.
+    pub fallback: String,
+}
+
+/// Compiles the rules the mode needs. Slow for full lists: call it off the UI thread.
+/// `None` for `Off`.
+pub fn build_engine(mode: Mode, lists: &Lists) -> Option<Engine> {
+    let mut set = FilterSet::new(false);
+    let options = ParseOptions { rule_types: RuleTypes::NetworkOnly, ..ParseOptions::default() };
+    let mut add = |text: &str| {
+        set.add_filter_list(text.to_string(), options.clone());
+    };
+    match mode {
+        Mode::Off => return None,
+        Mode::Trackers => add(lists.privacy.as_deref().unwrap_or(&lists.fallback)),
+        Mode::Ads => {
+            add(lists.ads.as_deref().unwrap_or(&lists.fallback));
+            if let Some(privacy) = lists.privacy.as_deref() {
+                add(privacy);
+            }
+        }
+    }
+    Some(Engine::new_with_filter_set(set))
+}
+
+struct Inner {
+    mode: Mode,
+    /// Hosts where the blocker is off (the host and its subdomains).
+    allow: HashSet<String>,
+    /// Compiled rules and the mode they were built for.
+    engine: Option<(Mode, Engine)>,
+}
+
+/// Shared decision point. Until rules for the current mode are loaded it blocks nothing.
+pub struct Blocker {
+    inner: RwLock<Inner>,
+}
+
+impl Default for Blocker {
+    fn default() -> Self {
+        Self { inner: RwLock::new(Inner { mode: Mode::Off, allow: HashSet::new(), engine: None }) }
+    }
+}
+
+/// Lowercase host of an http or https URL.
+pub fn host_of(url: &str) -> Option<String> {
+    let parsed = url::Url::parse(url).ok()?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return None;
+    }
+    parsed.host_str().map(str::to_ascii_lowercase)
+}
+
+fn is_allowed(allow: &HashSet<String>, host: &str) -> bool {
+    host.split('.').enumerate().any(|(i, _)| allow.contains(&host.split('.').skip(i).collect::<Vec<_>>().join(".")))
+}
+
+impl Blocker {
+    pub fn mode(&self) -> Mode {
+        self.inner.read().map_or(Mode::Off, |i| i.mode)
+    }
+
+    /// Applies the user's mode and exception hosts. Returns true when the
+    /// compiled rules no longer match the mode (the caller must rebuild them).
+    pub fn configure(&self, mode: Mode, allow: HashSet<String>) -> bool {
+        let Ok(mut inner) = self.inner.write() else { return false };
+        inner.mode = mode;
+        inner.allow = allow;
+        mode != Mode::Off && inner.engine.as_ref().map(|(built, _)| *built) != Some(mode)
+    }
+
+    /// Installs rules built for `mode`; ignored when the user changed the mode meanwhile.
+    pub fn install(&self, mode: Mode, engine: Engine) {
+        if let Ok(mut inner) = self.inner.write() {
+            if inner.mode == mode {
+                inner.engine = Some((mode, engine));
+            }
+        }
+    }
+
+    /// Whether the rules for the current mode are loaded.
+    pub fn ready(&self) -> bool {
+        self.inner.read().is_ok_and(|i| i.mode != Mode::Off && i.engine.as_ref().is_some_and(|(m, _)| *m == i.mode))
+    }
+
+    /// True when the request for `url`, made by the page at `page`, must be dropped.
+    /// Never true for the page's own navigation: callers skip main-frame loads.
+    pub fn blocks(&self, url: &str, page: &str, kind: Kind) -> bool {
+        let Ok(inner) = self.inner.read() else { return false };
+        let Some((built, engine)) = inner.engine.as_ref() else { return false };
+        if inner.mode == Mode::Off || *built != inner.mode {
+            return false;
+        }
+        if host_of(page).is_some_and(|host| is_allowed(&inner.allow, &host)) {
+            return false;
+        }
+        let Ok(request) = Request::new(url, page, kind.rule_type(), "GET") else { return false };
+        engine.check_network_request(&request).should_block()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const ADS: &str = "||ads.example.com^\n||cdn.example.net/banner.js\n";
+    const PRIVACY: &str = "||track.example.org^$third-party\n";
+
+    fn lists() -> Lists {
+        Lists { ads: Some(ADS.into()), privacy: Some(PRIVACY.into()), fallback: "||fallback.example^\n".into() }
+    }
+
+    fn blocker(mode: Mode, allow: &[&str]) -> Blocker {
+        let b = Blocker::default();
+        b.configure(mode, allow.iter().map(|h| (*h).to_string()).collect());
+        b.install(mode, build_engine(mode, &lists()).unwrap());
+        b
+    }
+
+    #[test]
+    fn modes_parse_and_fall_back_to_off() {
+        assert_eq!(Mode::parse("ads"), Mode::Ads);
+        assert_eq!(Mode::parse("trackers"), Mode::Trackers);
+        assert_eq!(Mode::parse("x"), Mode::Off);
+        assert_eq!(Mode::parse(Mode::Ads.name()), Mode::Ads);
+    }
+
+    #[test]
+    fn trackers_mode_ignores_ad_rules() {
+        let b = blocker(Mode::Trackers, &[]);
+        assert!(b.blocks("https://track.example.org/p.gif", "https://site.com/", Kind::Image));
+        assert!(!b.blocks("https://ads.example.com/a.js", "https://site.com/", Kind::Script));
+    }
+
+    #[test]
+    fn ads_mode_blocks_both_lists() {
+        let b = blocker(Mode::Ads, &[]);
+        assert!(b.blocks("https://ads.example.com/a.js", "https://site.com/", Kind::Script));
+        assert!(b.blocks("https://track.example.org/p.gif", "https://site.com/", Kind::Image));
+        assert!(!b.blocks("https://site.com/app.js", "https://site.com/", Kind::Script));
+    }
+
+    #[test]
+    fn third_party_rule_spares_the_same_site() {
+        let b = blocker(Mode::Trackers, &[]);
+        assert!(!b.blocks("https://track.example.org/p.gif", "https://track.example.org/", Kind::Image));
+    }
+
+    #[test]
+    fn exception_covers_the_host_and_its_subdomains() {
+        let b = blocker(Mode::Ads, &["site.com"]);
+        assert!(!b.blocks("https://ads.example.com/a.js", "https://site.com/", Kind::Script));
+        assert!(!b.blocks("https://ads.example.com/a.js", "https://www.site.com/x", Kind::Script));
+        assert!(b.blocks("https://ads.example.com/a.js", "https://notsite.com/", Kind::Script));
+    }
+
+    #[test]
+    fn nothing_is_blocked_while_off_or_not_loaded() {
+        let b = Blocker::default();
+        assert!(!b.blocks("https://ads.example.com/a.js", "https://site.com/", Kind::Script));
+        assert!(b.configure(Mode::Ads, HashSet::new()), "rules must be built for a new mode");
+        assert!(!b.ready());
+        assert!(!b.blocks("https://ads.example.com/a.js", "https://site.com/", Kind::Script));
+        assert!(build_engine(Mode::Off, &lists()).is_none());
+    }
+
+    #[test]
+    fn rules_built_for_another_mode_are_not_used() {
+        let b = blocker(Mode::Ads, &[]);
+        assert!(!b.configure(Mode::Ads, HashSet::new()));
+        assert!(b.configure(Mode::Trackers, HashSet::new()), "mode change needs a rebuild");
+        assert!(!b.blocks("https://ads.example.com/a.js", "https://site.com/", Kind::Script));
+    }
+
+    #[test]
+    fn a_stale_build_is_not_installed() {
+        let b = Blocker::default();
+        b.configure(Mode::Trackers, HashSet::new());
+        b.install(Mode::Ads, build_engine(Mode::Ads, &lists()).unwrap());
+        assert!(!b.ready());
+    }
+
+    #[test]
+    fn missing_downloads_fall_back_to_the_bundled_list() {
+        let none = Lists { fallback: "||fallback.example^\n".into(), ..Lists::default() };
+        let b = Blocker::default();
+        b.configure(Mode::Ads, HashSet::new());
+        b.install(Mode::Ads, build_engine(Mode::Ads, &none).unwrap());
+        assert!(b.blocks("https://fallback.example/x.js", "https://site.com/", Kind::Script));
+    }
+
+    #[test]
+    fn non_web_pages_and_bad_urls_are_not_blocked() {
+        let b = blocker(Mode::Ads, &[]);
+        assert!(!b.blocks("not a url", "https://site.com/", Kind::Other));
+        assert_eq!(host_of("ftp://a.com/"), None);
+        assert_eq!(host_of("https://A.Com/x").as_deref(), Some("a.com"));
+    }
+}
