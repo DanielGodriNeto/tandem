@@ -98,12 +98,13 @@
     },
     window: {
       title: "Janela", icon: "window", search: "Buscar abas",
+      actions: () => [act("plus", "Salvar todas as abas como sessão", () => saveSession(null))],
       list(q) {
         const out = [];
         S.allWorkspaces().forEach((ws) => {
           const tabs = S.wsTabs(ws).filter((t) => pass(q, t.title, t.url));
           if (!tabs.length && q) return;
-          out.push(h("div", { class: "tree-ws" }, T.icon("layers", 14), ws, h("span", { class: "chip num" }, tabs.length)));
+          out.push(h("div", { class: "tree-ws" }, T.icon("layers", 14), ws, h("span", { class: "chip num" }, tabs.length), act("plus", "Salvar o espaço \"" + ws + "\" como sessão", () => saveSession(ws))));
           const seen = new Set();
           tabs.forEach((t) => {
             if (t.group && !seen.has(t.group)) { seen.add(t.group); out.push(h("div", { class: "tree-g" }, h("i", { style: { background: S.groupInfo(t.group).color } }), t.group)); }
@@ -111,7 +112,7 @@
           });
           if (!tabs.length) out.push(h("div", { class: "p-group" }, "Sem abas"));
         });
-        return out;
+        return out.concat(sessionList(q));
       },
     },
     memory: { title: "Memória", icon: "memory", search: "Buscar abas", tools: memoryTools, list: memoryList },
@@ -121,6 +122,32 @@
         h("h3", null, "Em breve"), h("span", null, "Painéis web vão deixar fixar um site, como chat, tradutor ou calendário, na lateral do navegador."), h("span", null, "Por enquanto, use as abas fixadas.")),
     },
   };
+
+  /* ---------- saved sessions ---------- */
+  async function saveSession(ws) {
+    const r = await T.dialog.ask({
+      title: ws ? "Salvar o espaço \"" + ws + "\"" : "Salvar sessão",
+      text: "Guarda as abas e os espaços para abrir depois. Uma sessão com o mesmo nome é substituída.",
+      fields: [{ key: "name", label: "Nome da sessão", placeholder: ws || "Ex.: Pesquisa da faculdade" }], ok: "Salvar",
+    });
+    if (r) send("session_save", { name: r.name, workspace: ws });
+  }
+
+  async function deleteSession(s) {
+    if (await T.dialog.confirm({ title: "Excluir sessão", text: "Excluir a sessão \"" + s.name + "\"? As abas abertas não mudam.", ok: "Excluir" })) send("session_delete", { id: s.id });
+  }
+
+  function sessionList(q) {
+    const items = S.get().sessions.filter((s) => pass(q, s.name));
+    if (!items.length) return q ? [] : [group("Sessões salvas"), h("div", { class: "p-group" }, "Use + para salvar as abas abertas.")];
+    return [group("Sessões salvas")].concat(items.map((s) => li({
+      lead: T.icon("layers", 16), title: s.name, tip: "Abrir ao lado das abas atuais",
+      sub: s.tabs + (s.tabs === 1 ? " aba" : " abas") + " · " + s.workspaces.join(", "),
+      time: U.dayLabel(s.time),
+      onClick: () => send("session_open", { id: s.id }),
+      acts: [act("trash", "Excluir sessão", () => deleteSession(s))],
+    })));
+  }
 
   function tabRow(t) {
     return li({

@@ -33,7 +33,7 @@
   const subs = new Set();
 
   function emptyState() {
-    return { tabs: [], closedCount: 0, workspaces: [], groups: [], bookmarks: [], history: [], notes: [], reading: [], downloads: [], memory: { appMB: 0, liveTabs: 0, hibernatedTabs: 0 }, agent: { enabled: false, active: false }, settings: U.clone(DEFAULT_SETTINGS) };
+    return { tabs: [], closedCount: 0, workspaces: [], groups: [], bookmarks: [], history: [], notes: [], reading: [], downloads: [], sessions: [], memory: { appMB: 0, liveTabs: 0, hibernatedTabs: 0 }, agent: { enabled: false, active: false }, settings: U.clone(DEFAULT_SETTINGS) };
   }
 
   const allWorkspaces = () => Array.from(new Set(state.workspaces.concat(ui.localWs)));
