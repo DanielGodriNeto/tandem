@@ -78,6 +78,15 @@
     return wrap;
   }
 
+  function scheduleCtl() {
+    const time = (path, label) => {
+      const i = h("input", { class: "field", type: "time", value: get(path), "aria-label": label, style: { width: "7rem" } });
+      i.addEventListener("change", () => { if (i.value) set(path, i.value); });
+      return h("label", { style: { display: "inline-flex", gap: ".5rem", alignItems: "center", color: "var(--text-2)" } }, label, i);
+    };
+    return h("div", { style: { display: "flex", gap: "1rem", flexWrap: "wrap" } }, time("themeSchedule.light", "Claro às"), time("themeSchedule.dark", "Escuro às"));
+  }
+
   function bgCtl() {
     const wrap = h("div", { class: "bg-opts" });
     const paint = () => wrap.querySelectorAll(".bg-sw").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.bg === (get("startPage.background") || "default"))));
@@ -182,6 +191,8 @@
     ] },
     { id: "aparencia", title: "Aparência", icon: "paint", lead: "Tema, cor de destaque e densidade da interface.", rows: [
       R({ label: "Tema", desc: "Sistema segue o modo do Windows.", type: "seg", path: "theme", options: [["dark", "Escuro"], ["light", "Claro"], ["system", "Sistema"]] }),
+      R({ label: "Agendar tema", desc: "Troca entre claro e escuro nos horários abaixo e ignora a escolha de tema acima.", type: "toggle", path: "themeSchedule.enabled" }),
+      R({ label: "Horários do tema", desc: "Claro a partir da primeira hora, escuro a partir da segunda.", type: "custom", kw: "agendar horário claro escuro schedule", render: scheduleCtl }),
       R({ label: "Cor de destaque", desc: "Usada em abas ativas, foco e botões principais.", type: "custom", col: true, kw: "accent cor", render: accentCtl }),
       R({ label: "Densidade", desc: "Compacta reduz alturas de barras e listas.", type: "seg", path: "density", options: [["comfortable", "Confortável"], ["compact", "Compacta"]] }),
       R({ label: "Zoom da interface", desc: "Escala toda a interface, não as páginas.", type: "slider", path: "uiZoom", min: 80, max: 150, step: 5, to: (v) => Math.round(v * 100), from: (v) => v / 100, fmt: (v) => v + "%" }),
