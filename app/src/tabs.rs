@@ -87,6 +87,16 @@ pub struct Tabs {
     model: GroupModel,
     /// Tabs shown side by side while one of them is active.
     tile: Tile,
+    /// The open web panel's view.
+    panel: Option<PanelView>,
+    /// Where the UI put the panel body; `None` until it reports.
+    panel_rect: Option<Bounds>,
+}
+
+/// One open web panel: its list id and its Chromium view.
+struct PanelView {
+    id: u32,
+    engine: Box<dyn Engine>,
 }
 
 impl Tabs {
@@ -102,6 +112,8 @@ impl Tabs {
             workspaces: vec![DEFAULT_WORKSPACE.to_string()],
             model: grouping::load(),
             tile: Tile::default(),
+            panel: None,
+            panel_rect: None,
         }
     }
 
@@ -323,6 +335,7 @@ impl Tabs {
     /// Shows the engines of the tabs on screen inside the UI's layout rect and
     /// hides everything else, including the Servo window.
     fn sync_views(&self) {
+        self.sync_panel();
         let shown = self.shown_views();
         for (i, tab) in self.tabs.iter().enumerate() {
             let Some(engine) = &tab.engine else { continue };
@@ -342,6 +355,47 @@ impl Tabs {
             }
             engine.set_visible(true);
         }
+    }
+
+    /// Shows the web panel view in the rect the UI reported, or hides it.
+    fn sync_panel(&self) {
+        let Some(panel) = &self.panel else { return };
+        match self.panel_rect.filter(|r| r.width >= 1.0 && r.height >= 1.0) {
+            Some(rect) => {
+                panel.engine.set_bounds(rect);
+                panel.engine.set_visible(true);
+            }
+            None => panel.engine.set_visible(false),
+        }
+    }
+
+    /// Opens `url` in the web panel view, replacing the one open. False when
+    /// the view could not be created.
+    pub fn open_panel(&mut self, id: u32, url: &str) -> bool {
+        let Ok(engine) = self.factory.create(EngineKind::Chromium, url, &[], false) else { return false };
+        engine.set_visible(false);
+        self.panel = Some(PanelView { id, engine });
+        self.sync_panel();
+        true
+    }
+
+    pub fn close_panel(&mut self) {
+        self.panel = None;
+        self.panel_rect = None;
+    }
+
+    /// Id of the open web panel.
+    pub fn panel_id(&self) -> Option<u32> {
+        self.panel.as_ref().map(|p| p.id)
+    }
+
+    /// The UI reports where the panel body is (height 0 while overlays are open).
+    pub fn set_panel_rect(&mut self, rect: Bounds) {
+        if self.panel_rect == Some(rect) {
+            return;
+        }
+        self.panel_rect = Some(rect);
+        self.sync_panel();
     }
 
     /// Ids of the tabs shown side by side (empty when not tiled).

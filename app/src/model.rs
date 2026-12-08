@@ -13,6 +13,7 @@ use crate::saved_sessions::SavedSessions;
 use crate::settings::Settings;
 use crate::state::{AgentView, Memory, State};
 use crate::tabs::{PageEvent, Tabs};
+use crate::webpanels::WebPanels;
 
 pub struct Model {
     pub tabs: Tabs,
@@ -20,6 +21,8 @@ pub struct Model {
     pub settings: Settings,
     /// Sessions the user saved by name.
     pub sessions: SavedSessions,
+    /// Sites pinned to the side panel.
+    pub webpanels: WebPanels,
     pub downloads: Rc<RefCell<Downloads>>,
     /// `None` when the pipe could not start (for example another Godri owns it).
     /// The pipe exists from launch but refuses everything until agent mode is on.
@@ -67,6 +70,8 @@ impl Model {
             sessions: self.sessions.summaries(),
             memory: Memory { app_mb: memory::app_megabytes(), live_tabs, hibernated_tabs },
             settings: self.settings.value(),
+            web_panels: self.webpanels.items(),
+            web_panel: self.tabs.panel_id(),
             agent: AgentView { enabled: self.settings.agent_mode() && self.agent.is_some(), active: self.agent.as_ref().is_some_and(|a| a.active()) },
         };
         serde_json::to_string(&state).unwrap_or_else(|_| "{}".into())

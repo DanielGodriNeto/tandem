@@ -7,6 +7,7 @@ use serde_json::Value;
 use crate::downloads::Download;
 use crate::library::{Bookmark, HistoryEntry, Note, ReadingItem};
 use crate::saved_sessions::SessionSummary;
+use crate::webpanels::WebPanel;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -81,6 +82,9 @@ pub struct State<'a> {
     pub memory: Memory,
     pub settings: &'a Value,
     pub agent: AgentView,
+    pub web_panels: &'a [WebPanel],
+    /// Id of the web panel open in the side panel.
+    pub web_panel: Option<u32>,
 }
 
 #[cfg(test)]
