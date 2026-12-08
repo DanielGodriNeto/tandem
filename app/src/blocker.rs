@@ -233,6 +233,20 @@ pub fn servo_kind(destination: &str) -> Kind {
     }
 }
 
+/// True when two addresses name the same document: parsed, so letter case of the host, a
+/// missing trailing slash on a bare host and default ports do not matter, and the fragment is
+/// ignored (it is never sent in a request). Unparsable addresses compare as plain text.
+fn same_document(a: &str, b: &str) -> bool {
+    match (url::Url::parse(a), url::Url::parse(b)) {
+        (Ok(mut x), Ok(mut y)) => {
+            x.set_fragment(None);
+            y.set_fragment(None);
+            x == y
+        }
+        _ => a == b,
+    }
+}
+
 /// Blocking state of one page view: which navigation is the page's own
 /// (never blocked) and how many requests were dropped since it began.
 #[derive(Default)]
@@ -262,7 +276,9 @@ impl PageGuard {
         let kind = match load {
             Load::Resource(kind) => kind,
             Load::Document => {
-                if self.pending.borrow_mut().take().is_some_and(|own| own == uri) {
+                let own = self.pending.borrow().as_deref().is_some_and(|pending| same_document(pending, uri));
+                if own {
+                    self.pending.borrow_mut().take();
                     self.blocked.set(0);
                     return false;
                 }
@@ -397,6 +413,37 @@ mod tests {
         guard.navigating("https://ads.example.com/landing");
         assert!(!guard.should_drop(&b, "https://ads.example.com/landing", page, Load::Document));
         assert_eq!(guard.blocked(), 0);
+    }
+
+    #[test]
+    fn the_own_document_matches_even_when_the_two_addresses_are_spelled_differently() {
+        for (navigation, request) in [
+            ("https://Site.com", "https://site.com/"),
+            ("https://site.com/page#top", "https://site.com/page"),
+            ("https://site.com:443/a", "https://site.com/a"),
+            ("https://site.com/a?q=1#x", "https://site.com/a?q=1"),
+        ] {
+            let (b, guard) = (ads_blocker(), PageGuard::default());
+            guard.navigating(navigation);
+            assert!(!guard.should_drop(&b, request, Some("https://old.example/"), Load::Document), "{navigation} vs {request}");
+        }
+    }
+
+    #[test]
+    fn a_different_document_does_not_use_up_the_pending_navigation() {
+        let (b, guard) = (ads_blocker(), PageGuard::default());
+        guard.navigating("https://site.com/");
+        assert!(guard.should_drop(&b, "https://ads.example.com/frame.html", Some("https://old.example/"), Load::Document));
+        assert!(!guard.should_drop(&b, "https://site.com/", Some("https://old.example/"), Load::Document));
+    }
+
+    #[test]
+    fn same_document_tells_pages_apart() {
+        assert!(!same_document("https://site.com/a", "https://site.com/b"));
+        assert!(!same_document("https://site.com/?a=1", "https://site.com/?a=2"));
+        assert!(!same_document("http://site.com/", "https://site.com/"));
+        assert!(same_document("not a url", "not a url"));
+        assert!(!same_document("not a url", "other"));
     }
 
     #[test]
