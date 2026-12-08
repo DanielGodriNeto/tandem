@@ -123,7 +123,7 @@
     },
     window: {
       title: "Janela", icon: "window", search: "Buscar abas",
-      actions: () => [act("plus", "Salvar todas as abas como sessão", () => saveSession(null))],
+      actions: () => [act("layout", "Salvar layout lado a lado", () => T.tiling.saveLayout()), act("plus", "Salvar todas as abas como sessão", () => saveSession(null))],
       list(q) {
         const out = [];
         S.allWorkspaces().forEach((ws) => {
@@ -137,7 +137,7 @@
           });
           if (!tabs.length) out.push(h("div", { class: "p-group" }, "Sem abas"));
         });
-        return out.concat(sessionList(q));
+        return out.concat(layoutList(q), sessionList(q));
       },
     },
     memory: { title: "Memória", icon: "memory", search: "Buscar abas", tools: memoryTools, list: memoryList },
@@ -181,6 +181,18 @@
       time: U.dayLabel(s.time),
       onClick: () => send("session_open", { id: s.id }),
       acts: [act("trash", "Excluir sessão", () => deleteSession(s))],
+    })));
+  }
+
+  /* Saved tile layouts of the workspace being viewed; a click brings one back. */
+  function layoutList(q) {
+    const items = (S.get().tileLayouts || []).filter((l) => l.workspace === S.ui.workspace && pass(q, l.name));
+    if (!items.length) return [];
+    return [group("Layouts lado a lado")].concat(items.map((l) => li({
+      lead: T.icon("layout", 16), title: l.name, tip: "Abrir as páginas deste layout lado a lado",
+      sub: l.count + " páginas",
+      onClick: () => T.tiling.applyLayout(l.id),
+      acts: [act("trash", "Excluir layout", () => T.tiling.deleteLayout(l.id))],
     })));
   }
 

@@ -35,6 +35,20 @@
 
   function untile() { T.ipc.send("untile"); }
 
+  /* Keeps the tiles on screen as a named layout of the active workspace. */
+  async function saveLayout() {
+    if (!S.get().tile) return T.toast.show("Coloque abas lado a lado antes de salvar o layout.");
+    const r = await T.dialog.ask({
+      title: "Salvar layout lado a lado",
+      text: "Guarda as páginas e o tamanho de cada coluna neste espaço. Um layout com o mesmo nome é substituído.",
+      fields: [{ key: "name", label: "Nome do layout", placeholder: "Ex.: Estudo" }], ok: "Salvar",
+    });
+    if (r) T.ipc.send("tile_save", { name: r.name });
+  }
+
+  const applyLayout = (id) => T.ipc.send("tile_apply", { id });
+  const deleteLayout = (id) => T.ipc.send("tile_delete", { id });
+
   /* Forgets picks for tabs that no longer exist. */
   function prune() {
     const live = new Set(S.get().tabs.map((t) => t.id));
@@ -161,5 +175,5 @@
     dividers(tile, w, hgt).forEach((d) => layer.appendChild(divider(d)));
   }
 
-  T.tiling = { toggle, arrange, untile, isPicked, isTiled, prune, render, rects };
+  T.tiling = { toggle, arrange, untile, isPicked, isTiled, prune, render, rects, saveLayout, applyLayout, deleteLayout };
 })((window.T = window.T || {}));

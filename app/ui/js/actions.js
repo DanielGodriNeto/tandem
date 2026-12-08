@@ -171,6 +171,7 @@
     { id: "capture-area", label: "Capturar uma área", icon: "camera", kbd: "Ctrl+Shift+A", run: () => T.capture.area() },
     { id: "tile", label: "Organizar abas lado a lado (Ctrl+clique nas abas)", icon: "layout", run: () => T.tiling.arrange() },
     { id: "untile", label: "Separar abas lado a lado", icon: "layout", run: () => T.tiling.untile() },
+    { id: "tile-save", label: "Salvar layout lado a lado…", icon: "layout", run: () => T.tiling.saveLayout() },
     { id: "palette", label: "Comandos rápidos", icon: "cmd", kbd: "Ctrl+K", alt: ["F2"], run: () => T.palette.open() },
     { id: "panel-bookmarks", label: "Painel de favoritos", icon: "bookmark", kbd: "Ctrl+B", run: () => togglePanel("bookmarks") },
     { id: "panel-history", label: "Painel de histórico", icon: "history", kbd: "Ctrl+H", run: () => togglePanel("history") },

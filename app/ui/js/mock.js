@@ -250,6 +250,18 @@
       tileSet = { ids: m.ids, cols: Array(cols).fill(1 / cols), row: 0.5 };
     },
     tile_resize(m) { if (tileSet) { tileSet.cols = m.cols; tileSet.row = m.row; } },
+    tile_save(m) {
+      if (!tileSet) return toast("Coloque abas lado a lado antes de salvar o layout.");
+      const ws = (active() || {}).workspace || "Geral";
+      (S.tileLayouts = S.tileLayouts || []).push({ id: nextId++, name: m.name, workspace: ws, count: tileSet.ids.length, ids: tileSet.ids.slice(), cols: tileSet.cols.slice(), row: tileSet.row });
+      toast("Layout \"" + m.name + "\" salvo no espaço " + ws + ".");
+    },
+    tile_apply(m) {
+      const l = (S.tileLayouts || []).find((x) => x.id === m.id);
+      if (l) H.tile({ ids: l.ids });
+      if (l && tileSet) { tileSet.cols = l.cols.slice(); tileSet.row = l.row; }
+    },
+    tile_delete(m) { S.tileLayouts = (S.tileLayouts || []).filter((x) => x.id !== m.id); },
     untile() { S.tabs.forEach((t) => { t.tiled = false; }); tileSet = null; },
     mute(m) {
       const t = find(m.id);
