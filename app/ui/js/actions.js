@@ -126,8 +126,33 @@
     S.updateSettings((s) => { s.shortcuts = Object.assign({}, s.shortcuts); if (combo == null) delete s.shortcuts[id]; else s.shortcuts[id] = combo; });
   }
 
+  function duplicateTab(id) {
+    const t = S.get().tabs.find((x) => x.id === id);
+    if (t && !T.util.isInternal(t.url)) newTab(t.url);
+  }
+
+  function closeRightOf(id) {
+    const list = S.wsTabs();
+    const i = list.findIndex((t) => t.id === id);
+    list.slice(i + 1).filter((t) => !t.pinned).forEach((t) => closeTab(t.id));
+  }
+
+  /* Extra tabs that share an address: per address, keep the active tab or else the first one. */
+  function duplicates() {
+    const byUrl = new Map();
+    S.wsTabs().filter((t) => !T.util.isInternal(t.url) && !t.pinned).forEach((t) => byUrl.set(t.url, (byUrl.get(t.url) || []).concat(t)));
+    const extra = [];
+    byUrl.forEach((tabs) => {
+      const keep = tabs.find((t) => t.active) || tabs[0];
+      tabs.forEach((t) => { if (t !== keep) extra.push(t); });
+    });
+    return extra;
+  }
+  const closeDuplicates = () => duplicates().forEach((t) => closeTab(t.id));
+
   const A = [
     { id: "new-tab", label: "Nova aba", icon: "plus", kbd: "Ctrl+T", run: () => newTab() },
+    { id: "close-duplicates", label: "Fechar abas duplicadas", icon: "close", run: closeDuplicates },
     { id: "close-tab", label: "Fechar aba", icon: "close", kbd: "Ctrl+W", run: () => { const t = active(); if (t) closeTab(t.id); } },
     { id: "reopen", label: "Reabrir aba fechada", icon: "undo", kbd: "Ctrl+Shift+T", run: () => send("reopen_closed") },
     { id: "focus-address", label: "Focar barra de endereço", icon: "globe", kbd: "Ctrl+L", run: () => T.addressbar.focus() },
@@ -163,6 +188,6 @@
     list: () => A, bindings, keysOf, keyLabel, setShortcut,
     run: (id) => { const a = A.find((x) => x.id === id); if (a) a.run(); },
     newTab, selectTab, closeTab, openInternal, navigate, cycle, gotoIndex, toggleBookmark, togglePanel,
-    swapEngine, hibernate, setZoom, zoomBy, newWorkspace, switchWorkspace, newGroupFor, renameGroup, ungroup, closeOthers, toggleStatus,
+    swapEngine, hibernate, setZoom, zoomBy, newWorkspace, switchWorkspace, newGroupFor, renameGroup, ungroup, closeOthers, toggleStatus, duplicateTab, closeRightOf, closeDuplicates, duplicates,
   };
 })((window.T = window.T || {}));

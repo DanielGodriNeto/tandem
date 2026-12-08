@@ -169,9 +169,12 @@
       { label: "Mover para grupo", icon: "tabs", sub: groupSub },
       { label: "Mover para espaço", icon: "layers", sub: wsSub.length ? wsSub : [{ label: "Nenhum outro espaço", disabled: true }] },
       { label: "Copiar endereço", icon: "copy", disabled: internal, onClick: () => U.copyText(t.url).then(() => T.toast.show("Endereço copiado"), () => T.toast.show("Não foi possível copiar")) },
+      { label: "Duplicar aba", icon: "copy", disabled: internal, onClick: () => T.actions.duplicateTab(t.id) },
       { sep: true },
       { label: "Fechar aba", icon: "close", kbd: "Ctrl+W", onClick: () => T.actions.closeTab(t.id) },
       { label: "Fechar outras abas", icon: "close", onClick: () => T.actions.closeOthers(t.id) },
+      { label: "Fechar abas à direita", icon: "close", disabled: S.wsTabs().slice(S.wsTabs().findIndex((x) => x.id === t.id) + 1).every((x) => x.pinned), onClick: () => T.actions.closeRightOf(t.id) },
+      { label: "Fechar abas duplicadas", icon: "close", disabled: !T.actions.duplicates().length, onClick: () => T.actions.closeDuplicates() },
       { label: "Reabrir aba fechada" + (st.closedCount ? " (" + st.closedCount + ")" : ""), icon: "undo", kbd: "Ctrl+Shift+T", disabled: !st.closedCount, onClick: () => send("reopen_closed") },
     ], x, y);
   }
