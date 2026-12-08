@@ -166,8 +166,9 @@ fn run_cmd(tabs: &mut Tabs, settings: &Settings, cmd: Cmd, reply: &Sender<Respon
 }
 
 /// `screenshot`: saves a PNG of the tab to `file` (absolute, new, `.png`;
-/// `force` allows replacing an existing file). The path is checked before
-/// anything is captured; the file is written when the capture arrives.
+/// an existing file is never replaced unless `force` is set and the human
+/// says yes in a confirm box). The path is checked before anything is
+/// captured; the file is written when the capture arrives.
 fn screenshot(tabs: &Tabs, id: u32, file: Option<&str>, force: bool, reply: &Sender<Response>) {
     let path = match file.ok_or("file_required").and_then(crate::capture::check_screenshot_path) {
         Ok(path) => path,
@@ -176,6 +177,9 @@ fn screenshot(tabs: &Tabs, id: u32, file: Option<&str>, force: bool, reply: &Sen
     let Some(engine) = tabs.agent_engine(id) else {
         return send(reply, Response::err("no_such_tab"));
     };
+    if force && path.exists() && !confirm_overwrite(&path) {
+        return send(reply, Response::err("overwrite_denied"));
+    }
     let answer = reply.clone();
     let started = engine.capture(
         true,
@@ -190,6 +194,13 @@ fn screenshot(tabs: &Tabs, id: u32, file: Option<&str>, force: bool, reply: &Sen
     if !started {
         send(reply, Response::err("unsupported"));
     }
+}
+
+/// Asks the human before an agent replaces a file on disk; "No" is the default.
+fn confirm_overwrite(path: &std::path::Path) -> bool {
+    let name: String = path.to_string_lossy().chars().filter(|c| !c.is_control()).take(200).collect();
+    let text = format!("A IA quer substituir o arquivo\n\n{name}\n\ncom uma captura de tela. Permitir?");
+    super::winsec::confirm("Godri: arquivo existente", &text)
 }
 
 /// `open`: a new agent tab, within the tab cap.
