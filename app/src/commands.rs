@@ -67,6 +67,8 @@ pub enum UiCommand {
     Print,
     /// Saves the active page as a PDF in Downloads, never over an existing file.
     SavePdf,
+    /// The user chose line `index` of the waiting Servo page menu.
+    PageMenuPick { index: usize },
     /// Saves the PNG (base64) the UI cropped from an area capture.
     CaptureSave { png: String },
     /// Saves open tabs as a named session; `workspace` limits it to that workspace.
@@ -138,6 +140,7 @@ impl Model {
             C::Capture { area, full, copy } => return self.capture(full.unwrap_or(false), area.unwrap_or(false), copy.unwrap_or(false)),
             C::Print => return self.print(),
             C::SavePdf => return self.save_pdf(),
+            C::PageMenuPick { index } => return self.page_menu_pick(index),
             C::CaptureSave { png } => return Some(saved_capture_message(crate::capture::save_user_capture(&png))),
             C::SessionSave { name, workspace } => return self.save_named_session(&name, workspace.as_deref(), now),
             C::SessionOpen { id } => return self.open_named_session(id),
@@ -238,6 +241,21 @@ impl Model {
 
     fn print(&mut self) -> Option<String> {
         (!self.tabs.print_active()).then(|| UNPRINTABLE.into())
+    }
+
+    /// Runs the chosen line of the Servo page menu: Servo's own actions inside Servo, opening a
+    /// page or copying here. The lines come from the core, so the UI can only pick by number.
+    fn page_menu_pick(&mut self, index: usize) -> Option<String> {
+        use crate::servo_menu::Do;
+        let (webview, what) = self.tabs.servo_host().menu_pick(index)?;
+        match what {
+            Do::Open(placement, goal) => {
+                self.tabs.open_from_servo(webview, &goal, placement, &self.settings);
+                None
+            }
+            Do::Copy(text) => (!crate::clipboard::set_text(&text)).then(|| "Não foi possível copiar.".to_string()),
+            Do::Native(_) => None,
+        }
     }
 
     fn save_pdf(&mut self) -> Option<String> {
@@ -433,6 +451,9 @@ mod tests {
         assert!(matches!(parse(r#"{"cmd":"capture","full":true,"copy":true}"#), Some(UiCommand::Capture { area: None, full: Some(true), copy: Some(true) })));
         assert!(matches!(parse(r#"{"cmd":"print"}"#), Some(UiCommand::Print)));
         assert!(matches!(parse(r#"{"cmd":"save_pdf"}"#), Some(UiCommand::SavePdf)));
+        assert!(matches!(parse(r#"{"cmd":"page_menu_pick","index":3}"#), Some(UiCommand::PageMenuPick { index: 3 })));
+        assert!(parse(r#"{"cmd":"page_menu_pick"}"#).is_none());
+        assert!(parse(r#"{"cmd":"page_menu_pick","index":-1}"#).is_none());
         assert!(matches!(parse(r#"{"cmd":"capture_save","png":"AAAA"}"#), Some(UiCommand::CaptureSave { .. })));
         assert!(parse(r#"{"cmd":"capture_save"}"#).is_none());
         assert!(matches!(parse(r#"{"cmd":"reader"}"#), Some(UiCommand::Reader { on: None })));

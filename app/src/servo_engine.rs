@@ -24,6 +24,7 @@ use winit::window::{Window, WindowId};
 
 use crate::blocker::{self, Blocker, Notifier};
 use crate::engine::{Bounds, Engine, EngineKind};
+use crate::servo_menu::{self, Do, Entry, Native};
 use crate::UserEvent;
 
 #[derive(Clone)]
@@ -45,6 +46,61 @@ struct Delegate {
     notifier: Notifier,
     /// Requests dropped on each tab's current page.
     blocked: RefCell<HashMap<servo::WebViewId, u32>>,
+    /// The page menu waiting for the user's choice. A new one replaces (and so dismisses) it.
+    menu: RefCell<Option<PendingMenu>>,
+}
+
+/// A Servo context menu Godri shows in its own UI, and what each line does.
+struct PendingMenu {
+    webview: servo::WebViewId,
+    menu: servo::ContextMenu,
+    entries: Vec<Entry>,
+}
+
+fn native_of(action: servo::ContextMenuAction) -> Option<Native> {
+    use servo::ContextMenuAction as A;
+    Some(match action {
+        A::GoBack => Native::Back,
+        A::GoForward => Native::Forward,
+        A::Reload => Native::Reload,
+        A::Cut => Native::Cut,
+        A::Copy => Native::Copy,
+        A::Paste => Native::Paste,
+        A::SelectAll => Native::SelectAll,
+        _ => return None,
+    })
+}
+
+fn action_of(native: Native) -> servo::ContextMenuAction {
+    use servo::ContextMenuAction as A;
+    match native {
+        Native::Back => A::GoBack,
+        Native::Forward => A::GoForward,
+        Native::Reload => A::Reload,
+        Native::Cut => A::Cut,
+        Native::Copy => A::Copy,
+        Native::Paste => A::Paste,
+        Native::SelectAll => A::SelectAll,
+    }
+}
+
+/// What Servo says was clicked and which of its own actions exist.
+fn menu_input(menu: &servo::ContextMenu) -> servo_menu::Input {
+    let info = menu.element_info();
+    let natives = menu
+        .items()
+        .iter()
+        .filter_map(|item| match item {
+            servo::ContextMenuItem::Item { action, enabled, .. } => native_of(*action).map(|native| (native, *enabled)),
+            servo::ContextMenuItem::Separator => None,
+        })
+        .collect();
+    servo_menu::Input {
+        link: info.link_url.as_ref().map(ToString::to_string),
+        image: info.image_url.as_ref().map(ToString::to_string),
+        editable: info.flags.contains(servo::ContextMenuElementInformationFlags::EditableText),
+        natives,
+    }
 }
 
 impl Delegate {
@@ -72,6 +128,25 @@ impl WebViewDelegate for Delegate {
         *self.blocked.borrow_mut().entry(webview.id()).or_insert(0) += 1;
         load.intercept(servo::WebResourceResponse::new(url)).cancel();
         self.notifier.wake();
+    }
+
+    /// Right-click menus go to Godri's own menu (`servo_menu`); other controls keep Servo's defaults.
+    fn show_embedder_control(&self, webview: WebView, control: servo::EmbedderControl) {
+        let servo::EmbedderControl::ContextMenu(menu) = control else { return };
+        let entries = servo_menu::entries(&menu_input(&menu));
+        if entries.is_empty() {
+            menu.dismiss();
+            return;
+        }
+        *self.menu.borrow_mut() = Some(PendingMenu { webview: webview.id(), menu, entries });
+        let _ = self.proxy.send_event(UserEvent::ServoMenu);
+    }
+
+    fn hide_embedder_control(&self, _: WebView, control: servo::EmbedderControlId) {
+        let mut pending = self.menu.borrow_mut();
+        if pending.as_ref().is_some_and(|p| p.menu.id() == control) {
+            *pending = None;
+        }
     }
 
     fn notify_new_frame_ready(&self, _: WebView) {
@@ -123,6 +198,8 @@ pub struct ServoHost {
     cursor: Cell<PhysicalPosition<f64>>,
     modifiers: Cell<Modifiers>,
     frames: Cell<u32>,
+    /// Where the child window sits in the main window, for placing the page menu.
+    bounds: Cell<Bounds>,
 }
 
 impl ServoHost {
@@ -158,11 +235,12 @@ impl ServoHost {
             window,
             servo,
             context,
-            delegate: Rc::new(Delegate { notifier: Notifier::new(proxy.clone()), proxy, blocker, blocked: RefCell::new(HashMap::new()) }),
+            delegate: Rc::new(Delegate { notifier: Notifier::new(proxy.clone()), proxy, blocker, blocked: RefCell::new(HashMap::new()), menu: RefCell::new(None) }),
             active: RefCell::new(None),
             cursor: Cell::new(PhysicalPosition::new(0.0, 0.0)),
             modifiers: Cell::new(Modifiers::empty()),
             frames: Cell::new(0),
+            bounds: Cell::new(bounds),
         })
     }
 
@@ -201,6 +279,7 @@ impl ServoHost {
     }
 
     fn set_bounds(&self, b: Bounds) {
+        self.bounds.set(b);
         self.window.set_outer_position(LogicalPosition::new(b.x, b.y));
         let _ = self
             .window
@@ -214,6 +293,34 @@ impl ServoHost {
             view.resize(size);
         }
         self.window.request_redraw();
+    }
+
+    /// The waiting page menu as JSON for the UI: where to draw it (logical pixels of the main
+    /// window, at the mouse) and its lines. `None` when no menu waits.
+    pub fn menu_json(&self) -> Option<String> {
+        let pending = self.delegate.menu.borrow();
+        let entries = &pending.as_ref()?.entries;
+        let (cursor, scale, bounds) = (self.cursor.get(), self.window.scale_factor(), self.bounds.get());
+        let items: Vec<serde_json::Value> = servo_menu::lines(entries)
+            .into_iter()
+            .map(|(label, enabled, sep)| if sep { serde_json::json!({ "sep": true }) } else { serde_json::json!({ "label": label, "enabled": enabled }) })
+            .collect();
+        Some(serde_json::json!({ "x": bounds.x + cursor.x / scale, "y": bounds.y + cursor.y / scale, "items": items }).to_string())
+    }
+
+    /// The user chose line `index` of the waiting menu. Servo's own actions run here; what Godri
+    /// does (open a page, copy) is handed back with the view the menu belongs to. A bad index or a
+    /// disabled line just closes the menu.
+    pub fn menu_pick(&self, index: usize) -> Option<(servo::WebViewId, Do)> {
+        let pending = self.delegate.menu.borrow_mut().take()?;
+        let what = servo_menu::chosen(&pending.entries, index)?.clone();
+        match what {
+            Do::Native(native) => {
+                pending.menu.select(action_of(native));
+                None
+            }
+            other => Some((pending.webview, other)),
+        }
     }
 
     pub fn window_id(&self) -> WindowId {

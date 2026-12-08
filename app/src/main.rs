@@ -95,6 +95,8 @@ pub enum UserEvent {
     TileFocus(u32),
     /// The page menu of the Chromium view `u64` asks to open a page.
     PageMenuOpen(u64, page_menu::Placement, page_menu::Goal),
+    /// A Servo page menu is waiting for the UI to draw it.
+    ServoMenu,
     /// A PDF save finished: the file, or `None` when it failed.
     PdfSaved(Option<std::path::PathBuf>),
     /// A download was cancelled because no free file name was left in Downloads.
@@ -283,6 +285,12 @@ impl Browser {
         }
     }
 
+    /// Hands the waiting Servo page menu to the UI, which draws it.
+    fn show_servo_menu(&self) {
+        let Some(json) = self.model.tabs.servo_host().menu_json() else { return };
+        let _ = self.ui.evaluate_script(&format!("window.tandem && window.tandem.onPageMenu && window.tandem.onPageMenu({json})"));
+    }
+
     fn find_result(&self, json: &str) {
         let script = format!("window.tandem && window.tandem.onFind && window.tandem.onFind({json})");
         let _ = self.ui.evaluate_script(&script);
@@ -401,6 +409,7 @@ impl ApplicationHandler<UserEvent> for App {
                 }
             }
             UserEvent::Gesture(sender, gesture) => b.page_gesture(sender, gesture),
+            UserEvent::ServoMenu => b.show_servo_menu(),
             UserEvent::PageMenuOpen(view_id, placement, goal) => b.page_menu_open(view_id, placement, &goal),
             UserEvent::DownloadRefused => b.toast("Download cancelado: não há nome livre na pasta Downloads."),
             UserEvent::PdfSaved(path) => b.toast(&path.map_or_else(|| "Não foi possível salvar o PDF.".to_string(), |p| print::saved_message(&p))),

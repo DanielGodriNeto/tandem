@@ -169,6 +169,16 @@ impl Tabs {
     /// from the source's site when it has none. False when no tab of the user owns that view.
     pub fn open_from_view(&mut self, view_id: u64, goal: &Goal, placement: Placement, settings: &Settings) -> bool {
         let owner = |t: &Tab| t.agent.is_none() && t.engine.as_ref().and_then(|e| e.view_id()) == Some(view_id);
+        self.open_next_to(owner, goal, placement, settings)
+    }
+
+    /// Like `open_from_view`, for the page menu of a Servo tab.
+    pub fn open_from_servo(&mut self, id: servo::WebViewId, goal: &Goal, placement: Placement, settings: &Settings) -> bool {
+        let owner = |t: &Tab| t.agent.is_none() && t.engine.as_ref().and_then(|e| e.servo_id()) == Some(id);
+        self.open_next_to(owner, goal, placement, settings)
+    }
+
+    fn open_next_to(&mut self, owner: impl Fn(&Tab) -> bool, goal: &Goal, placement: Placement, settings: &Settings) -> bool {
         let Some(source) = self.tabs.iter().position(owner) else { return false };
         let Some(url) = page_menu::goal_url(goal, settings.search_engine()) else { return false };
         let (workspace, pinned, source_id) = (self.tabs[source].workspace.clone(), self.tabs[source].pinned, self.tabs[source].id);
