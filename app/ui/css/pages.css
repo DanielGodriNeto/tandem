@@ -93,6 +93,10 @@
 .list-ed .ed.g{grid-template-columns:.75rem minmax(0,1fr) auto}
 .list-ed .sw{width:.75rem;height:.75rem;border-radius:3px}
 .keys{display:grid;gap:0;width:100%}
+.key-ctl{display:inline-flex;align-items:center;gap:.375rem}
+.kbd-btn{cursor:pointer;min-width:5rem;text-align:center}
+.kbd-btn:hover{border-color:var(--line-strong);color:var(--text)}
+.kbd-btn.rec{border-color:var(--accent-line);color:var(--accent-fg);background:var(--accent-soft)}
 .keys .k{display:flex;justify-content:space-between;align-items:center;padding:.4375rem 0;border-bottom:1px solid var(--line);color:var(--text-2)}
 .set-empty{padding:3rem 0;color:var(--text-3)}
 .hit{background:var(--accent-soft);border-radius:2px}

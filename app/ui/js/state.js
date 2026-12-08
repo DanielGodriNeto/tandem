@@ -7,7 +7,7 @@
     theme: "dark", accent: "#e8743b", density: "comfortable", uiZoom: 1,
     tabPosition: "top", panelSide: "left", showStatusBar: true, panels: PANEL_IDS.slice(),
     searchEngine: "duckduckgo", enginePolicy: "auto", hibernateMinutes: 15, autoGroup: true,
-    restoreSession: true, homePage: "tandem://start",
+    restoreSession: true, homePage: "tandem://start", shortcuts: {},
     startPage: {
       speedDial: [
         { title: "YouTube", url: "https://youtube.com" },

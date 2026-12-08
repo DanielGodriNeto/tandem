@@ -121,10 +121,42 @@
     }));
   }
 
+  /* Shortcut editor: click a key box, press the new combination. Backspace clears, Esc cancels. */
   function shortcutsCtl() {
-    const extra = [["Ctrl+1 … 9", "Ir para a aba N (9 = última)"], ["F2", "Comandos rápidos"], ["Esc", "Fechar menus e diálogos"], ["Ctrl+PageDown / PageUp", "Próxima / aba anterior"], ["Enter + Alt (barra de endereço)", "Abrir em nova aba"]];
-    const rows = T.actions.list().filter((a) => a.kbd).map((a) => [a.kbd, a.label]).concat(extra);
-    return h("div", { class: "keys" }, rows.map(([k, l]) => h("div", { class: "k" }, h("span", null, l), h("span", { class: "kbd" }, k))));
+    const extra = [["Ctrl+Tab / Ctrl+Shift+Tab", "Alternar entre abas recentes (fixo)"], ["Ctrl+1 … 9", "Ir para a aba N, 9 = última (fixo)"], ["Alt+Enter (barra de endereço)", "Abrir em nova aba (fixo)"], ["Esc", "Fechar menus e diálogos (fixo)"]];
+    const rows = T.actions.list().filter((a) => a.run && (a.kbd || a.alt || a.id.startsWith("panel-") || ["hibernate", "swap", "status", "start", "new-workspace"].includes(a.id)));
+    return h("div", { class: "keys" }, rows.map((a) => keyRow(a, () => renderMain(true))), extra.map(([k, l]) => h("div", { class: "k" }, h("span", null, l), h("span", { class: "kbd" }, k))),
+      h("div", { class: "k" }, h("span", null, "Voltar tudo ao padrão"), h("button", { class: "btn", onClick: () => { S.updateSettings((s) => { s.shortcuts = {}; }); lastKey = keyOf(); renderMain(true); } }, "Restaurar atalhos")));
+  }
+
+  function keyRow(a, refresh) {
+    const keys = T.actions.keysOf(a);
+    const own = a.id in (S.settings().shortcuts || {});
+    const btn = h("button", { class: "kbd kbd-btn", title: "Clique e pressione o novo atalho", "aria-label": "Atalho de " + a.label + ": " + (keys[0] || "nenhum") }, keys.join(" / ") || "—");
+    btn.addEventListener("click", () => {
+      btn.textContent = "Pressione as teclas…";
+      btn.classList.add("rec");
+      T.shortcuts.capture((c) => {
+        if (c === null) return refresh();
+        if (c === "") T.actions.setShortcut(a.id, "");
+        else assign(a, c);
+        lastKey = keyOf();
+        refresh();
+      });
+    });
+    btn.addEventListener("blur", () => { T.shortcuts.cancelCapture(); if (btn.classList.contains("rec")) refresh(); });
+    const reset = own ? h("button", { class: "ibtn sm", title: "Voltar ao padrão", "aria-label": "Voltar ao padrão", onClick: () => { T.actions.setShortcut(a.id, null); lastKey = keyOf(); refresh(); } }, T.icon("undo", 14)) : null;
+    return h("div", { class: "k" }, h("span", null, a.label), h("span", { class: "key-ctl" }, btn, reset));
+  }
+
+  function assign(a, c) {
+    const other = T.actions.bindings().get(c);
+    if (!T.shortcuts.valid(c)) return T.toast.show("Use Ctrl, Alt ou uma tecla F no atalho");
+    if (other && other !== a.id) {
+      const o = T.actions.list().find((x) => x.id === other);
+      return T.toast.show(c + " já é usado por \"" + o.label + "\"");
+    }
+    T.actions.setShortcut(a.id, c);
   }
 
   function nicknamesCtl() {

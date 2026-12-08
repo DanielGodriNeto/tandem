@@ -8,7 +8,7 @@
     const st = S.get(), A = T.actions;
     const tabs = st.tabs.map((t) => ({ group: "Abas", icon: "tabs", title: t.title || t.url, sub: S.tabWs(t) + " · " + (t.engine === "internal" ? "interno" : t.engine), run: () => A.selectTab(t.id), active: t.active }));
     if (scope === "tabs") return tabs;
-    const acts = A.list().map((a) => ({ group: "Ações", icon: a.icon, title: a.label, sub: a.kbd || "", run: a.run }));
+    const acts = A.list().map((a) => ({ group: "Ações", icon: a.icon, title: a.label, sub: T.actions.keyLabel(a), run: a.run }));
     const cats = T.settingsPage.categories().map((c) => ({ group: "Configurações", icon: c.icon, title: c.title, sub: "Configurações", run: () => { A.openInternal("tandem://settings", c.id); T.settingsPage.goto(c.id); } }));
     const bms = st.bookmarks.map((b) => ({ group: "Favoritos", icon: "star", title: b.title, sub: U.host(b.url), run: () => A.navigate(b.url) }));
     const hist = st.history.slice(0, 120).map((x) => ({ group: "Histórico", icon: "history", title: x.title || x.url, sub: U.host(x.url), run: () => A.navigate(x.url) }));

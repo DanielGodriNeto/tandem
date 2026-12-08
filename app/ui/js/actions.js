@@ -108,18 +108,36 @@
     S.wsTabs().filter((t) => t.id !== id && !t.pinned).forEach((t) => closeTab(t.id));
   }
 
+  /* Defaults live in kbd/alt; settings.shortcuts[id] overrides them ("" = unbound). */
+  function keysOf(a) {
+    const o = S.settings().shortcuts || {};
+    if (a.id in o) return o[a.id] ? [o[a.id]] : [];
+    return [a.kbd].concat(a.alt || []).filter(Boolean);
+  }
+  const keyLabel = (a) => keysOf(a)[0] || "";
+
+  function bindings() {
+    const map = new Map();
+    A.forEach((a) => keysOf(a).forEach((k) => { if (!map.has(k)) map.set(k, a.id); }));
+    return map;
+  }
+
+  function setShortcut(id, combo) {
+    S.updateSettings((s) => { s.shortcuts = Object.assign({}, s.shortcuts); if (combo == null) delete s.shortcuts[id]; else s.shortcuts[id] = combo; });
+  }
+
   const A = [
     { id: "new-tab", label: "Nova aba", icon: "plus", kbd: "Ctrl+T", run: () => newTab() },
     { id: "close-tab", label: "Fechar aba", icon: "close", kbd: "Ctrl+W", run: () => { const t = active(); if (t) closeTab(t.id); } },
     { id: "reopen", label: "Reabrir aba fechada", icon: "undo", kbd: "Ctrl+Shift+T", run: () => send("reopen_closed") },
     { id: "focus-address", label: "Focar barra de endereço", icon: "globe", kbd: "Ctrl+L", run: () => T.addressbar.focus() },
-    { id: "next-tab", label: "Próxima aba", icon: "chevR", kbd: "Ctrl+Tab", run: () => cycle(1) },
-    { id: "prev-tab", label: "Aba anterior", icon: "chevL", kbd: "Ctrl+Shift+Tab", run: () => cycle(-1) },
+    { id: "next-tab", label: "Próxima aba (ordem da barra)", icon: "chevR", kbd: "Ctrl+PageDown", run: () => cycle(1) },
+    { id: "prev-tab", label: "Aba anterior (ordem da barra)", icon: "chevL", kbd: "Ctrl+PageUp", run: () => cycle(-1) },
     { id: "bookmark", label: "Adicionar/remover favorito", icon: "star", kbd: "Ctrl+D", run: toggleBookmark },
     { id: "reload", label: "Recarregar", icon: "reload", kbd: "F5", run: () => send("reload") },
     { id: "back", label: "Voltar", icon: "back", kbd: "Alt+←", run: () => send("back") },
     { id: "forward", label: "Avançar", icon: "forward", kbd: "Alt+→", run: () => send("forward") },
-    { id: "palette", label: "Comandos rápidos", icon: "cmd", kbd: "Ctrl+K", run: () => T.palette.open() },
+    { id: "palette", label: "Comandos rápidos", icon: "cmd", kbd: "Ctrl+K", alt: ["F2"], run: () => T.palette.open() },
     { id: "panel-bookmarks", label: "Painel de favoritos", icon: "bookmark", kbd: "Ctrl+B", run: () => togglePanel("bookmarks") },
     { id: "panel-history", label: "Painel de histórico", icon: "history", kbd: "Ctrl+H", run: () => togglePanel("history") },
     { id: "panel-downloads", label: "Painel de downloads", icon: "download", kbd: "Ctrl+J", run: () => togglePanel("downloads") },
@@ -133,7 +151,7 @@
     { id: "settings", label: "Abrir configurações", icon: "sliders", kbd: "Ctrl+,", run: () => openInternal("tandem://settings") },
     { id: "start", label: "Abrir página inicial", icon: "home", run: () => openInternal("tandem://start") },
     { id: "status", label: "Mostrar/ocultar barra de status", icon: "layout", run: toggleStatus },
-    { id: "zoom-in", label: "Aumentar zoom", icon: "zoom", kbd: "Ctrl++", run: () => zoomBy(0.1) },
+    { id: "zoom-in", label: "Aumentar zoom", icon: "zoom", kbd: "Ctrl++", alt: ["Ctrl+="], run: () => zoomBy(0.1) },
     { id: "zoom-out", label: "Diminuir zoom", icon: "zoom", kbd: "Ctrl+-", run: () => zoomBy(-0.1) },
     { id: "zoom-reset", label: "Zoom padrão", icon: "zoom", kbd: "Ctrl+0", run: () => setZoom(1) },
     { id: "new-workspace", label: "Novo espaço de trabalho", icon: "layers", run: newWorkspace },
@@ -142,7 +160,7 @@
   if (T.ipc.isMock) A.push({ id: "mock-flood", label: "[mock] Criar 40 abas", icon: "tabs", run: () => T.mock.flood(40) });
 
   T.actions = {
-    list: () => A,
+    list: () => A, bindings, keysOf, keyLabel, setShortcut,
     run: (id) => { const a = A.find((x) => x.id === id); if (a) a.run(); },
     newTab, selectTab, closeTab, openInternal, navigate, cycle, gotoIndex, toggleBookmark, togglePanel,
     swapEngine, hibernate, setZoom, zoomBy, newWorkspace, switchWorkspace, newGroupFor, renameGroup, ungroup, closeOthers, toggleStatus,
