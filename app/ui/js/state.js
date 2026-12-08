@@ -6,7 +6,7 @@
   const DEFAULT_SETTINGS = {
     theme: "dark", accent: "#e8743b", density: "comfortable", uiZoom: 1,
     tabPosition: "top", stackStyle: "flat", panelSide: "left", themeSchedule: { enabled: false, light: "07:00", dark: "19:00" }, showStatusBar: true, panels: PANEL_IDS.slice(),
-    searchEngine: "duckduckgo", customEngines: [], enginePolicy: "auto", hibernateMinutes: 15, autoGroup: true,
+    searchEngine: "duckduckgo", customEngines: [], enginePolicy: "auto", hibernateMinutes: 15, autoGroup: true, gestures: true,
     restoreSession: true, agentMode: false, agentEvalHosts: [], agentMaxTabs: 8, homePage: "tandem://start", shortcuts: {},
     startPage: {
       speedDial: [

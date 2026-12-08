@@ -264,6 +264,7 @@
         ["auto", "Automático", "O Godri escolhe por página: Servo para o que ele renderiza bem, Chromium para o resto.", ""],
         ["servo", "Sempre Servo", "Motor em Rust, leve e independente. Algumas páginas complexas podem quebrar.", "servo"],
         ["chromium", "Sempre Chromium", "Máxima compatibilidade com a web, com mais memória.", "chromium"]] }),
+      R({ label: "Gestos do mouse", desc: "Segure o botão direito e arraste: para a esquerda volta, para a direita avança, para cima abre uma aba, para baixo e depois para a direita fecha a aba. Só em abas Chromium; o Servo não tem gestos.", type: "toggle", path: "gestures", kw: "gesto mouse arrastar gesture" }),
     ] },
     { id: "privacidade", title: "Privacidade", icon: "shield", lead: "O que o Godri guarda e o que sai da sua máquina.", rows: [
       R({ label: "Ícones dos sites", desc: "Busca o ícone de cada site no DuckDuckGo. Desligado, mostra a inicial e nada sai da sua máquina.", type: "toggle", path: "remoteFavicons", kw: "favicon icone" }),

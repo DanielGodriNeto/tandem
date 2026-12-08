@@ -66,7 +66,7 @@
     memory: { appMB: 0, liveTabs: 0, hibernatedTabs: 0 },
     settings: {
       theme: "dark", accent: "#e8743b", density: "comfortable", tabPosition: "top", panelSide: "left", showStatusBar: true,
-      searchEngine: "duckduckgo", enginePolicy: "auto", hibernateMinutes: 15, autoGroup: true, restoreSession: true,
+      searchEngine: "duckduckgo", enginePolicy: "auto", hibernateMinutes: 15, autoGroup: true, gestures: true, restoreSession: true,
       startPage: {
         speedDial: [
           { title: "YouTube", url: "https://youtube.com" }, { title: "GitHub", url: "https://github.com" },
