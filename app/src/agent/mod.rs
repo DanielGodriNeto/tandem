@@ -162,15 +162,17 @@ impl Gateway {
 
     fn dispatch(&self, cmd: Cmd) -> Response {
         let id = cmd.tab_id();
+        let mut real_href = String::new();
         if let Some(id) = id.filter(|_| cmd.touches_page()) {
-            if let Some(stop) = self.hand_off_if_needed(id) {
-                return stop;
+            match self.vet_page(id) {
+                Ok(href) => real_href = href,
+                Err(stop) => return stop,
             }
         }
         if let Cmd::Status { id: Some(id) } = &cmd {
-            let _ = self.hand_off_if_needed(*id);
+            let _ = self.vet_page(*id);
         }
-        if let Some(stop) = self.ask_if_needed(&cmd) {
+        if let Some(stop) = self.ask_if_needed(&cmd, &real_href) {
             return stop;
         }
         match cmd {
@@ -179,38 +181,55 @@ impl Gateway {
                 let budget = proto::wait_budget(timeout_ms);
                 self.wait(id, &target, budget)
             }
+            Cmd::Eval { id, js } => self.step(Op::Eval { id, js, host: log::host_of(&real_href) }),
             other => self.step(Op::Cmd(other)),
         }
     }
 
-    /// Looks at the page before a command runs. When a login, card field,
-    /// captcha or payment page is there (and the human has not just handled
-    /// exactly that on this exact location), the tab goes to the human and
-    /// the command is answered with `waiting_human` instead of running.
-    fn hand_off_if_needed(&self, id: u32) -> Option<Response> {
+    /// Looks at the page before a command runs and returns where it really is
+    /// (the page's own `location.href`, not what the browser last reported).
+    /// A location in a private place, or on a host the user has not allowed
+    /// (a redirect, a link, in-page navigation), stops the command and sends
+    /// the tab to a blank page. When a login, card field, captcha or payment
+    /// page is there (and the human has not just handled exactly that on this
+    /// exact location), the tab goes to the human and the command is answered
+    /// with `waiting_human`.
+    fn vet_page(&self, id: u32) -> Result<String, Response> {
         let seen = self.step(Op::Detect { id });
         if !seen.ok {
-            return Some(seen);
+            return Err(seen);
         }
-        let data = seen.data?;
+        let data = seen.data.unwrap_or(Value::Null);
         let codes = data.get("codes").and_then(Value::as_array).map_or_else(Vec::new, |list| {
             list.iter().filter_map(Value::as_str).map(str::to_string).collect()
         });
         let href = data.get("href").and_then(Value::as_str).unwrap_or("").to_string();
-        let decided = self.step(Op::Decide { id, codes, href });
-        if !decided.ok {
-            return Some(decided);
+        if let Some(stop) = self.confirm_location(&href) {
+            self.step(Op::Quarantine { id });
+            return Err(stop);
         }
-        let reason = decided.data.as_ref()?.get("detected")?.as_str()?.to_string();
-        Some(Response::err_with("waiting_human", json!({ "reason": reason })))
+        let decided = self.step(Op::Decide { id, codes, href: href.clone() });
+        if !decided.ok {
+            return Err(decided);
+        }
+        match decided.data.as_ref().and_then(|d| d.get("detected")).and_then(Value::as_str) {
+            Some(reason) => Err(Response::err_with("waiting_human", json!({ "reason": reason }))),
+            None => Ok(href),
+        }
+    }
+
+    /// The same site rules as `open`, applied to where the tab really is.
+    fn confirm_location(&self, href: &str) -> Option<Response> {
+        approvals::site_of(href)?;
+        self.confirm_site(href)
     }
 
     /// Commands that need the user's yes first: opening a site where they have
     /// cookies, and running scripts on a host not yet allowed.
-    fn ask_if_needed(&self, cmd: &Cmd) -> Option<Response> {
+    fn ask_if_needed(&self, cmd: &Cmd, real_href: &str) -> Option<Response> {
         match cmd {
             Cmd::Open { url } | Cmd::Goto { url, .. } => self.confirm_site(url),
-            Cmd::Eval { id, .. } => self.confirm_eval(*id),
+            Cmd::Eval { .. } => self.confirm_eval(&log::host_of(real_href)),
             _ => None,
         }
     }
@@ -245,23 +264,23 @@ impl Gateway {
 
     /// `eval` runs with the user's sessions on that site, so each host needs a
     /// yes once; the answer is saved in settings and can be revoked there.
-    fn confirm_eval(&self, id: u32) -> Option<Response> {
-        let state = self.step(Op::EvalHost { id });
+    fn confirm_eval(&self, host: &str) -> Option<Response> {
+        let state = self.step(Op::EvalHost { host: host.to_string() });
         if !state.ok {
             return Some(state);
         }
-        let data = state.data?;
-        if data.get("allowed").and_then(Value::as_bool) == Some(true) {
+        if state.data.as_ref().and_then(|d| d.get("allowed")).and_then(Value::as_bool) == Some(true) {
             return None;
         }
-        let host = data.get("host").and_then(Value::as_str).unwrap_or("-").to_string();
         let text = format!(
-            "Permitir que a IA execute scripts em {host}?\n\nScripts rodam dentro da página com as suas sessões abertas nesse site. Você pode revogar em Configurações, IA."
+            "Permitir que a IA execute scripts em {host}?
+
+Scripts rodam dentro da página com as suas sessões abertas nesse site. Você pode revogar em Configurações, IA."
         );
         if host == "-" || !self.ask("Godri: a IA quer executar scripts", &text) {
             return Some(Response::err("eval_denied"));
         }
-        let saved = self.step(Op::AllowEvalHost { host });
+        let saved = self.step(Op::AllowEvalHost { host: host.to_string() });
         (!saved.ok).then_some(saved)
     }
 

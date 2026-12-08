@@ -28,8 +28,12 @@ pub enum Op {
     Detect { id: u32 },
     /// Applies what the page reported: blocked location, or hand the tab over.
     Decide { id: u32, codes: Vec<String>, href: String },
-    /// The host of the tab and whether `eval` is already allowed there.
-    EvalHost { id: u32 },
+    /// Whether `eval` is already allowed on `host` (the page's real host).
+    EvalHost { host: String },
+    /// `eval` bound to `host`: the page must still be on that host when it runs.
+    Eval { id: u32, js: String, host: String },
+    /// Replaces the page of a tab that landed somewhere not allowed with a blank one.
+    Quarantine { id: u32 },
     /// Remembers that the user allowed `eval` on `host` (saved in settings).
     AllowEvalHost { host: String },
     /// Does the shared profile hold cookies for `url`?
@@ -94,8 +98,18 @@ pub fn execute(tabs: &mut Tabs, settings: &mut Settings, job: AgentJob, now: i64
             Effects::default()
         }
         Op::Decide { id, codes, href } => decide(tabs, id, &codes, &href, &reply),
-        Op::EvalHost { id } => {
-            eval_host(tabs, settings, id, &reply);
+        Op::EvalHost { host } => {
+            send(&reply, Response::ok(json!({ "allowed": settings.agent_eval_allowed(&host), "host": host })));
+            Effects::default()
+        }
+        Op::Eval { id, js, host } => {
+            note(tabs, now, "eval", Some(id));
+            eval_checked(tabs, settings, id, &js, &host, &reply);
+            Effects::default()
+        }
+        Op::Quarantine { id } => {
+            tabs.agent_load(id, "about:blank");
+            send(&reply, Response::ok(json!({ "id": id })));
             Effects::default()
         }
         Op::AllowEvalHost { host } => {
@@ -134,7 +148,6 @@ fn run_cmd(tabs: &mut Tabs, settings: &Settings, cmd: Cmd, reply: &Sender<Respon
         }
         Cmd::Read { id } => eval_on(tabs, id, script::read(), reply, script::shape_read),
         Cmd::Click { id, selector } => eval_on(tabs, id, script::click(&selector), reply, script::shape_action),
-        Cmd::Eval { id, js } => eval_checked(tabs, settings, id, &js, reply),
         Cmd::Wait { id, target, .. } => probe(tabs, id, &WaitTarget::parse(&target), reply),
         Cmd::Screenshot { .. } => send(reply, Response::err("unsupported: this build has no page capture")),
         Cmd::Close { id } => {
@@ -147,7 +160,7 @@ fn run_cmd(tabs: &mut Tabs, settings: &Settings, cmd: Cmd, reply: &Sender<Respon
         Cmd::Status { id: None } => {
             send(reply, Response::ok(json!({ "agentTabs": tabs.agent_infos().len() })));
         }
-        Cmd::Open { .. } | Cmd::Type { .. } => send(reply, Response::err("internal")),
+        Cmd::Open { .. } | Cmd::Type { .. } | Cmd::Eval { .. } => send(reply, Response::err("internal")),
     }
     false
 }
@@ -167,23 +180,19 @@ fn open(tabs: &mut Tabs, settings: &Settings, url: &str, reply: &Sender<Response
     }
 }
 
-/// `eval` only where the user allowed scripts; the gateway asks, this enforces.
-fn eval_checked(tabs: &Tabs, settings: &Settings, id: u32, js: &str, reply: &Sender<Response>) {
-    let host = tabs.agent_info(id).map(|i| log::host_of(&i.url)).unwrap_or_default();
-    if !settings.agent_eval_allowed(&host) {
+/// `eval` only where the user allowed scripts. `host` is the host of the
+/// page's real location when the gateway looked; the script itself refuses
+/// to run if the page has moved to another host since.
+fn eval_checked(tabs: &Tabs, settings: &Settings, id: u32, js: &str, host: &str, reply: &Sender<Response>) {
+    if let Err(refusal) = check_tab(tabs, id, &Cmd::Eval { id, js: String::new() }) {
+        send(reply, refusal);
+        return;
+    }
+    if !settings.agent_eval_allowed(host) {
         send(reply, Response::err("eval_denied"));
         return;
     }
-    eval_on(tabs, id, script::eval(js), reply, script::shape_action);
-}
-
-fn eval_host(tabs: &Tabs, settings: &Settings, id: u32, reply: &Sender<Response>) {
-    let Some(info) = tabs.agent_info(id) else {
-        send(reply, Response::err("no_such_tab"));
-        return;
-    };
-    let host = log::host_of(&info.url);
-    send(reply, Response::ok(json!({ "allowed": settings.agent_eval_allowed(&host), "host": host })));
+    eval_on(tabs, id, script::eval(js, host), reply, script::shape_action);
 }
 
 /// Scope check for every tab-bound command: user tabs look like missing ones,

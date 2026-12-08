@@ -17,6 +17,16 @@ impl Approvals {
     }
 }
 
+/// The host of a page that came from the network; `None` for blank pages,
+/// browser error pages and anything that is not http(s). Those need no site approval.
+pub fn site_of(href: &str) -> Option<String> {
+    let parsed = url::Url::parse(href).ok()?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return None;
+    }
+    parsed.host_str().map(str::to_string)
+}
+
 /// Must the user be asked before the agent first opens a site? Yes when the
 /// profile holds cookies for it, and also when that cannot be checked.
 pub fn needs_question(has_cookies: Option<bool>) -> bool {
@@ -41,5 +51,13 @@ mod tests {
         assert!(needs_question(Some(true)));
         assert!(needs_question(None));
         assert!(!needs_question(Some(false)));
+    }
+
+    #[test]
+    fn only_network_pages_have_a_site() {
+        assert_eq!(site_of("https://Shop.example/a#b").as_deref(), Some("shop.example"));
+        assert_eq!(site_of("about:blank"), None);
+        assert_eq!(site_of("chrome-error://chromewebdata/"), None);
+        assert_eq!(site_of(""), None);
     }
 }
