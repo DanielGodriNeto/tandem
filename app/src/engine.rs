@@ -35,6 +35,11 @@ pub trait Engine {
     fn reload(&self);
     /// Cancels the page load in progress, where the engine can.
     fn stop(&self);
+    /// Asks sites for their phone layout (or the desktop one); the page must
+    /// reload to notice. False when this engine cannot.
+    fn set_mobile(&self, _mobile: bool) -> bool {
+        false
+    }
     /// Page zoom, 1.0 = 100%.
     fn set_zoom(&self, level: f64);
     /// True while the page is still loading.

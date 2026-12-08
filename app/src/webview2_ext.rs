@@ -4,11 +4,11 @@
 use std::ffi::c_void;
 
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    ICoreWebView2_8, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG,
+    ICoreWebView2_8, ICoreWebView2Settings2, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG,
     COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN,
 };
-use webview2_com::{AcceleratorKeyPressedEventHandler, CallDevToolsProtocolMethodCompletedHandler, CapturePreviewCompletedHandler, FocusChangedEventHandler, IsDocumentPlayingAudioChangedEventHandler};
-use windows::core::{w, Interface, BOOL, HSTRING};
+use webview2_com::{take_pwstr, AcceleratorKeyPressedEventHandler, CallDevToolsProtocolMethodCompletedHandler, CapturePreviewCompletedHandler, FocusChangedEventHandler, IsDocumentPlayingAudioChangedEventHandler};
+use windows::core::{w, Interface, BOOL, HSTRING, PWSTR};
 use windows::Win32::System::Com::{IStream, STATFLAG_NONAME, STATSTG, STREAM_SEEK_SET};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_MENU, VK_SHIFT};
 use windows::Win32::UI::Shell::SHCreateMemStream;
@@ -217,6 +217,41 @@ pub fn on_got_focus(view: &wry::WebView, got: impl Fn() + 'static) {
     let _ = unsafe { view.controller().add_GotFocus(&handler, &mut token) };
 }
 
+/// What a desktop Chrome user agent says about the platform, and what a phone says.
+const DESKTOP_PLATFORM: &str = "(Windows NT 10.0; Win64; x64)";
+const PHONE_PLATFORM: &str = "(Linux; Android 14; Pixel 8)";
+
+/// The phone version of a desktop user agent: Android platform, "Mobile" before Safari.
+/// `None` when the text is not a Chrome user agent of the expected shape.
+pub fn phone_user_agent(desktop: &str) -> Option<String> {
+    if !desktop.contains(DESKTOP_PLATFORM) || !desktop.contains(" Safari/") {
+        return None;
+    }
+    Some(desktop.replacen(DESKTOP_PLATFORM, PHONE_PLATFORM, 1).replacen(" Safari/", " Mobile Safari/", 1))
+}
+
+/// The desktop version of a user agent made by `phone_user_agent`.
+pub fn desktop_user_agent(phone: &str) -> Option<String> {
+    if !phone.contains(PHONE_PLATFORM) {
+        return None;
+    }
+    Some(phone.replacen(PHONE_PLATFORM, DESKTOP_PLATFORM, 1).replacen(" Mobile Safari/", " Safari/", 1))
+}
+
+/// Makes the page see a phone (or the desktop again). The page must reload to
+/// notice. False when the view cannot change its user agent.
+pub fn set_mobile(view: &wry::WebView, mobile: bool) -> bool {
+    let Ok(settings) = unsafe { view.webview().Settings() }.and_then(|s| s.cast::<ICoreWebView2Settings2>()) else { return false };
+    let mut raw = PWSTR::null();
+    // SAFETY: `raw` is a valid out pointer; take_pwstr frees the string WebView2 allocated.
+    let current = unsafe { settings.UserAgent(&mut raw) }.ok().map(|()| take_pwstr(raw));
+    let Some(current) = current else { return false };
+    let wanted = if mobile { phone_user_agent(&current) } else { desktop_user_agent(&current) };
+    let Some(wanted) = wanted else { return !mobile };
+    // SAFETY: plain property set on a live view.
+    unsafe { settings.SetUserAgent(&HSTRING::from(wanted)) }.is_ok()
+}
+
 /// True while the virtual key `vk` is held down.
 fn held(vk: VIRTUAL_KEY) -> bool {
     // SAFETY: GetKeyState has no preconditions.
@@ -273,5 +308,26 @@ mod tests {
         assert_eq!(screenshot_bytes(r#"{"data":"iVBORw0KGgoA"}"#), Some(vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0]));
         assert_eq!(screenshot_bytes(r#"{"data":"AAAA"}"#), None);
         assert_eq!(screenshot_bytes("{}"), None);
+    }
+
+    const DESKTOP: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36 Edg/150.0.0.0";
+
+    #[test]
+    fn the_phone_user_agent_swaps_platform_and_adds_mobile() {
+        let phone = phone_user_agent(DESKTOP).unwrap();
+        assert!(phone.contains("(Linux; Android 14; Pixel 8)"));
+        assert!(phone.contains("Chrome/150.0.0.0 Mobile Safari/537.36"));
+        assert!(!phone.contains("Windows"));
+    }
+
+    #[test]
+    fn the_desktop_user_agent_comes_back_exactly() {
+        assert_eq!(desktop_user_agent(&phone_user_agent(DESKTOP).unwrap()).as_deref(), Some(DESKTOP));
+    }
+
+    #[test]
+    fn odd_user_agents_are_left_alone() {
+        assert_eq!(phone_user_agent("curl/8"), None);
+        assert_eq!(desktop_user_agent(DESKTOP), None);
     }
 }

@@ -197,6 +197,10 @@ impl Engine for ChromiumEngine {
         self.run("window.stop()");
     }
 
+    fn set_mobile(&self, mobile: bool) -> bool {
+        crate::webview2_ext::set_mobile(&self.view, mobile)
+    }
+
     fn set_zoom(&self, level: f64) {
         let _ = self.view.zoom(level);
     }
