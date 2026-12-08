@@ -46,11 +46,20 @@
     });
   }
 
+  /* A dialog with a ready-made body and one close button; returns the function that closes it. */
+  function open(title, body) {
+    let done;
+    const close = () => done();
+    const acts = h("div", { class: "acts" }, h("button", { class: "btn ghost", onClick: close }, "Fechar"));
+    done = mountDialog(title, body, acts, close);
+    return close;
+  }
+
   function cancelCurrent() {
     if (!current) return false;
     current.cancel();
     return true;
   }
 
-  T.dialog = { ask, confirm, cancelCurrent, isOpen: () => !!current };
+  T.dialog = { ask, confirm, open, cancelCurrent, isOpen: () => !!current };
 })((window.T = window.T || {}));
