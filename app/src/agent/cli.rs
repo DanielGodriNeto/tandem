@@ -89,7 +89,8 @@ fn connect() -> Result<File, &'static str> {
 
 fn exchange(line: &str) -> Result<String, &'static str> {
     let mut file = connect()?;
-    file.write_all(line.as_bytes()).and_then(|()| file.write_all(b"\n")).map_err(|_| "pipe_write_failed")?;
+    let framed = format!("{line}\n");
+    file.write_all(framed.as_bytes()).map_err(|_| "pipe_write_failed")?;
     let mut reply = String::new();
     BufReader::new(&file).read_line(&mut reply).map_err(|_| "pipe_read_failed")?;
     if reply.trim().is_empty() {
