@@ -13,6 +13,7 @@ mod downloads;
 mod engine;
 mod factory;
 mod find;
+mod gesture;
 mod grouping;
 mod hibernate;
 mod library;
