@@ -3,7 +3,7 @@
   const A = () => T.actions;
 
   function closeOverlays() {
-    return T.menus.close() || T.palette.close() || T.dialog.cancelCurrent();
+    return T.cycler.close() || T.menus.close() || T.palette.close() || T.dialog.cancelCurrent();
   }
 
   function digit(e) {
@@ -14,8 +14,6 @@
     const key = e.key.toLowerCase();
     const run = (id) => { e.preventDefault(); A().run(id); return true; };
     if (e.shiftKey && key === "t") return run("reopen");
-    if (e.shiftKey && key === "tab") return run("prev-tab");
-    if (key === "tab") return run("next-tab");
     if (key === "pagedown") return run("next-tab");
     if (key === "pageup") return run("prev-tab");
     if (e.shiftKey) return false;

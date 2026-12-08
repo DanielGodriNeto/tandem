@@ -28,6 +28,7 @@
     T.statusbar.build();
     T.content.init();
     T.layout.init(document.getElementById("content"));
+    T.cycler.init();
     T.shortcuts.init();
     T.theme.watchSystem();
     S.subscribe(schedule);
