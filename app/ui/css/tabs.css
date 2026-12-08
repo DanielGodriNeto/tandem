@@ -48,6 +48,7 @@
 .tab.drop-before::after,.tab.drop-after::after{content:"";position:absolute;top:.25rem;bottom:.25rem;width:2px;border-radius:2px;background:var(--accent)}
 .tab.drop-before::after{left:-2px}
 .tab.drop-after::after{right:-2px}
+.tab.drop-stack{box-shadow:inset 0 0 0 2px var(--accent-fg)}
 .tab.pinned.drop-before::after,.tab.pinned.drop-after::after{background:var(--accent);width:2px;height:auto;border-radius:2px}
 .tab.pinned.drop-before::after{left:-2px;right:auto}
 .tab.pinned.drop-after::after{right:-2px;left:auto}

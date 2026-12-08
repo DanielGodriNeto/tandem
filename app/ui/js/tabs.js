@@ -48,21 +48,43 @@
       if (!drag || drag.id === t.id) return;
       e.preventDefault();
       const r = el.getBoundingClientRect();
-      const after = vertical && !t.pinned ? e.clientY > r.top + r.height / 2 : e.clientX > r.left + r.width / 2;
+      const along = vertical && !t.pinned ? (e.clientY - r.top) / r.height : (e.clientX - r.left) / r.width;
       clearMarks();
-      el.classList.add(after ? "drop-after" : "drop-before");
+      if (canStack(t) && along > 0.3 && along < 0.7) el.classList.add("drop-stack");
+      else el.classList.add(along > 0.5 ? "drop-after" : "drop-before");
     });
-    el.addEventListener("dragleave", () => el.classList.remove("drop-before", "drop-after"));
+    el.addEventListener("dragleave", () => el.classList.remove("drop-before", "drop-after", "drop-stack"));
     el.addEventListener("drop", (e) => {
       if (!drag) return;
       e.preventDefault();
-      dropOnTab(t, el.classList.contains("drop-after"));
+      if (el.classList.contains("drop-stack")) makeStack(t);
+      else dropOnTab(t, el.classList.contains("drop-after"));
       clearMarks();
     });
   }
 
   function clearMarks() {
-    document.querySelectorAll(".drop-before,.drop-after,.dropt").forEach((n) => n.classList.remove("drop-before", "drop-after", "dropt"));
+    document.querySelectorAll(".drop-before,.drop-after,.drop-stack,.dropt").forEach((n) => n.classList.remove("drop-before", "drop-after", "drop-stack", "dropt"));
+  }
+
+  /* Dropping the middle of a loose tab onto another loose tab joins both in a new stack. */
+  function canStack(target) {
+    const dragged = S.get().tabs.find((x) => x.id === drag.id);
+    return !!dragged && !target.group && !target.pinned && !dragged.pinned;
+  }
+
+  function stackName(target) {
+    const taken = new Set(S.get().groups.map((g) => g.name));
+    const base = U.host(target.url) || target.title || "Pilha";
+    let name = base, n = 2;
+    while (taken.has(name)) name = base + " " + n++;
+    return name;
+  }
+
+  function makeStack(target) {
+    const name = stackName(target);
+    send("set_group", { id: target.id, group: name });
+    send("set_group", { id: drag.id, group: name });
   }
 
   function dropOnTab(target, after) {
