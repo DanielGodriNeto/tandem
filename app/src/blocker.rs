@@ -96,7 +96,9 @@ pub struct Lists {
 /// `None` for `Off`.
 pub fn build_engine(mode: Mode, lists: &Lists) -> Option<Engine> {
     let mut set = FilterSet::new(false);
-    let options = ParseOptions { rule_types: RuleTypes::NetworkOnly, ..ParseOptions::default() };
+    // Only the ads mode hides page elements; trackers mode stays network-only.
+    let rule_types = if mode == Mode::Ads { RuleTypes::All } else { RuleTypes::NetworkOnly };
+    let options = ParseOptions { rule_types, ..ParseOptions::default() };
     let mut add = |text: &str| {
         set.add_filter_list(text.to_string(), options.clone());
     };
@@ -187,6 +189,56 @@ impl Blocker {
         let Ok(request) = Request::new(url, page, kind.rule_type(), "GET") else { return false };
         engine.check_network_request(&request).should_block()
     }
+}
+
+impl Blocker {
+    /// Stylesheet text that hides ad elements on the page at `url`, or `None` when nothing
+    /// applies: not the ads mode, rules not loaded, a site with an exception, or no rule matches.
+    /// `found` is `None` for the rules of the site itself; with the classes and ids the page
+    /// uses it returns the generic rules for those instead.
+    pub fn cosmetic_css(&self, url: &str, found: Option<(&[String], &[String])>) -> Option<String> {
+        let inner = self.inner.read().ok()?;
+        let (built, engine) = inner.engine.as_ref()?;
+        if inner.mode != Mode::Ads || *built != Mode::Ads {
+            return None;
+        }
+        let host = host_of(url)?;
+        if is_allowed(&inner.allow, &host) {
+            return None;
+        }
+        let resources = engine.url_cosmetic_resources(url);
+        let selectors: Vec<String> = match found {
+            None => resources.hide_selectors.into_iter().collect(),
+            Some((classes, ids)) => engine.hidden_class_id_selectors(classes, ids, &resources.exceptions),
+        };
+        let css = hiding_css(selectors);
+        (!css.is_empty()).then_some(css)
+    }
+}
+
+/// Most selectors one stylesheet gets, and the longest selector accepted.
+const MAX_SELECTORS: usize = 30_000;
+const MAX_SELECTOR_LEN: usize = 500;
+
+/// A selector from a list is data from the network: it must stay one plain selector. A block,
+/// a second statement, markup or a CSS function that loads something would make it more.
+fn is_plain_selector(selector: &str) -> bool {
+    let lower = selector.to_ascii_lowercase();
+    !selector.is_empty()
+        && selector.len() <= MAX_SELECTOR_LEN
+        && !selector.starts_with('@')
+        && !selector.chars().any(|c| matches!(c, '{' | '}' | ';' | '<') || c.is_control())
+        && !["url(", "image-set(", "src(", "expression(", "/*"].iter().any(|bad| lower.contains(bad))
+}
+
+/// One `display: none` rule per selector (one bad selector then cannot cancel the others),
+/// sorted so the result does not depend on hash order. Unsafe selectors are left out.
+pub fn hiding_css(selectors: impl IntoIterator<Item = String>) -> String {
+    let mut plain: Vec<String> = selectors.into_iter().map(|s| s.trim().to_string()).filter(|s| is_plain_selector(s)).collect();
+    plain.sort();
+    plain.dedup();
+    plain.truncate(MAX_SELECTORS);
+    plain.iter().map(|s| format!("{s}{{display:none!important}}")).collect::<Vec<_>>().join("\n")
 }
 
 /// Fewest time between two UI updates caused by blocked requests.
@@ -310,6 +362,62 @@ mod tests {
         b.configure(mode, allow.iter().map(|h| (*h).to_string()).collect());
         b.install(mode, build_engine(mode, &lists()).unwrap());
         b
+    }
+
+    fn cosmetic_blocker(mode: Mode, allow: &[&str]) -> Blocker {
+        let b = Blocker::default();
+        b.configure(mode, allow.iter().map(|h| (*h).to_string()).collect());
+        let text = "##.banner-ad\n##div[data-ad=\"1\"]\nnews.example##.promo\nnews.example#@#.banner-ad\n||ads.example.com^\n";
+        let lists = Lists { ads: Some(text.into()), privacy: None, fallback: String::new() };
+        b.install(mode, build_engine(mode, &lists).unwrap());
+        b
+    }
+
+    fn names(items: &[&str]) -> Vec<String> {
+        items.iter().map(|s| (*s).to_string()).collect()
+    }
+
+    #[test]
+    fn site_rules_hide_elements_only_in_the_ads_mode() {
+        let b = cosmetic_blocker(Mode::Ads, &[]);
+        let css = b.cosmetic_css("https://news.example/story", None).unwrap();
+        assert!(css.contains(".promo{display:none!important}"), "{css}");
+        assert!(css.contains("div[data-ad=\"1\"]{display:none!important}"), "{css}");
+        assert!(cosmetic_blocker(Mode::Trackers, &[]).cosmetic_css("https://news.example/", None).is_none());
+        assert!(Blocker::default().cosmetic_css("https://news.example/", None).is_none());
+    }
+
+    #[test]
+    fn generic_rules_follow_the_classes_and_ids_of_the_page() {
+        let b = cosmetic_blocker(Mode::Ads, &[]);
+        let css = b.cosmetic_css("https://other.example/", Some((&names(&["banner-ad", "content"]), &names(&[])))).unwrap();
+        assert!(css.contains(".banner-ad{display:none!important}") && !css.contains(".content"), "{css}");
+        assert!(b.cosmetic_css("https://other.example/", Some((&names(&["content"]), &names(&[])))).is_none());
+    }
+
+    #[test]
+    fn a_site_exception_rule_and_the_user_exception_both_turn_hiding_off() {
+        let b = cosmetic_blocker(Mode::Ads, &["other.example"]);
+        assert!(b.cosmetic_css("https://other.example/", Some((&names(&["banner-ad"]), &names(&[])))).is_none());
+        assert!(b.cosmetic_css("https://www.other.example/", None).is_none());
+        let css = cosmetic_blocker(Mode::Ads, &[]).cosmetic_css("https://news.example/", Some((&names(&["banner-ad"]), &names(&[]))));
+        assert!(css.is_none(), "news.example has #@#.banner-ad");
+    }
+
+    #[test]
+    fn only_web_pages_get_cosmetic_rules() {
+        let b = cosmetic_blocker(Mode::Ads, &[]);
+        assert!(b.cosmetic_css("file:///C:/x.html", None).is_none());
+        assert!(b.cosmetic_css("about:blank", None).is_none());
+    }
+
+    #[test]
+    fn hiding_css_keeps_plain_selectors_only() {
+        let css = hiding_css(names(&[".ad", ".ad", "a[href^=\"https://x.example\"]", ".x{color:red}", ".a;b", "<b>", "@import 'x'", ".u{}", "div[style*=\"url(http://e)\"]", "", ".y /* */", "ul > li.ad"]));
+        assert_eq!(css, ".ad{display:none!important}\na[href^=\"https://x.example\"]{display:none!important}\nul > li.ad{display:none!important}");
+        let many = (0..MAX_SELECTORS + 10).map(|i| format!(".c{i}"));
+        assert_eq!(hiding_css(many).lines().count(), MAX_SELECTORS);
+        assert!(hiding_css(names(&[&"a".repeat(MAX_SELECTOR_LEN + 1)])).is_empty());
     }
 
     #[test]
