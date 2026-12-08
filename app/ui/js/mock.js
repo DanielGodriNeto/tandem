@@ -54,6 +54,9 @@
       { id: 2, url: "https://css-tricks.com/", title: "CSS-Tricks - Tips, Tricks, and Techniques", time: now - 90000 },
       { id: 3, url: "https://paulgraham.com/", title: "Paul Graham: Essays", time: now - 200000 },
     ],
+    sessions: [
+      { id: 1, name: "Pesquisa da faculdade", time: now - 90000, tabs: 6, workspaces: ["Geral", "Estudos"] },
+    ],
     downloads: [
       { id: 1, url: "https://example.com/tandem-0.3.zip", file: "C:\\Users\\voce\\Downloads\\tandem-0.3.zip", state: "done" },
       { id: 2, url: "https://example.com/video-grande.mp4", file: "C:\\Users\\voce\\Downloads\\video-grande-com-nome-longo.mp4", state: "running" },
@@ -196,6 +199,24 @@
     set_group(m) { const t = find(m.id); if (t) { t.group = m.group; t.groupSuggested = false; } },
     set_workspace(m) { const t = find(m.id); if (t) t.workspace = m.workspace; },
     swap() { const t = active(); if (!t || t.engine === "internal") return; t.engine = t.engine === "servo" ? "chromium" : "servo"; toast("Aba movida para " + (t.engine === "servo" ? "Servo" : "Chromium")); load(t); },
+    session_save(m) {
+      const ws = m.workspace, tabs = S.tabs.filter((t) => !ws || t.workspace === ws);
+      const name = m.name.trim();
+      if (!name || !tabs.length) return toast("Não foi possível salvar: dê um nome e abra ao menos uma aba (limite de 50 sessões).");
+      const view = { id: Math.max(0, ...S.sessions.map((x) => x.id)) + 1, name, time: now, tabs: tabs.length, workspaces: Array.from(new Set(tabs.map((t) => t.workspace))) };
+      const same = S.sessions.findIndex((x) => x.name.toLowerCase() === name.toLowerCase());
+      if (same >= 0) { view.id = S.sessions[same].id; S.sessions.splice(same, 1); }
+      S.sessions.unshift(view);
+      toast("Sessão \"" + name + "\" salva.");
+    },
+    session_open(m) {
+      const s = S.sessions.find((x) => x.id === m.id);
+      if (!s) return;
+      const id = Math.max(...S.tabs.map((t) => t.id)) + 1;
+      S.tabs.forEach((t) => { t.active = false; });
+      S.tabs.push(tab(id, "https://www.rust-lang.org/learn", "Aprender Rust (sessão " + s.name + ")", "chromium", { active: true, workspace: s.workspaces[0] }));
+    },
+    session_delete(m) { S.sessions = S.sessions.filter((x) => x.id !== m.id); },
     mute(m) {
       const t = find(m.id);
       if (t) t.muted = !!m.muted;
