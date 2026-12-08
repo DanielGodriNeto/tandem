@@ -3,7 +3,9 @@
 //! connection, so the loop never blocks on a page.
 
 use std::fmt;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
+use std::sync::Arc;
 
 use serde_json::{json, Value};
 
@@ -22,14 +24,42 @@ pub enum Op {
     TypeApply { id: u32, nonce: u64, text: String },
     TypeAbort { id: u32, nonce: u64 },
     Probe { id: u32, target: WaitTarget },
-    /// Is the page one a human must handle (login, card, captcha, payment)?
+    /// Asks the page what needs a human (login, card, captcha, payment).
     Detect { id: u32 },
+    /// Applies what the page reported: blocked location, or hand the tab over.
+    Decide { id: u32, codes: Vec<String>, href: String },
+    /// The host of the tab and whether `eval` is already allowed there.
+    EvalHost { id: u32 },
+    /// Remembers that the user allowed `eval` on `host` (saved in settings).
+    AllowEvalHost { host: String },
+    /// Does the shared profile hold cookies for `url`?
+    HasCookies { url: String },
 }
 
 pub struct AgentJob {
     pub op: Op,
     pub reply: Sender<Response>,
+    /// False once agent mode is turned off or revoked: queued jobs are dropped.
+    pub live: Arc<AtomicBool>,
 }
+
+/// What a job changed besides its answer.
+#[derive(Default)]
+pub struct Effects {
+    /// The UI needs a new snapshot.
+    pub changed: bool,
+    /// Fixed text for a notice (never agent-written).
+    pub toast: Option<&'static str>,
+}
+
+impl Effects {
+    fn changed(changed: bool) -> Self {
+        Self { changed, toast: None }
+    }
+}
+
+/// Shown when an agent tab starts waiting for the human.
+const HELP_TOAST: &str = "A IA pediu sua ajuda em uma aba. Veja a barra no topo.";
 
 impl fmt::Debug for AgentJob {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -37,41 +67,57 @@ impl fmt::Debug for AgentJob {
     }
 }
 
-/// Executes one job. True when the tab list changed and the UI needs a snapshot.
-pub fn execute(tabs: &mut Tabs, settings: &Settings, job: AgentJob, now: i64) -> bool {
-    let AgentJob { op, reply } = job;
+/// Executes one job on the event loop.
+pub fn execute(tabs: &mut Tabs, settings: &mut Settings, job: AgentJob, now: i64) -> Effects {
+    let AgentJob { op, reply, live } = job;
+    if !live.load(Ordering::SeqCst) {
+        send(&reply, Response::err("cancelled"));
+        return Effects::default();
+    }
     match op {
-        Op::Cmd(cmd) => run_cmd(tabs, settings, cmd, &reply, now),
+        Op::Cmd(cmd) => Effects::changed(run_cmd(tabs, settings, cmd, &reply, now)),
         Op::TypeFind { id, selector, nonce } => {
             note(tabs, now, "type", Some(id));
             eval_on(tabs, id, script::type_find(&selector, nonce), &reply, script::shape_facts);
-            false
+            Effects::default()
         }
         Op::TypeApply { id, nonce, text } => {
             eval_on(tabs, id, script::type_apply(nonce, &text), &reply, script::shape_action);
-            false
+            Effects::default()
         }
         Op::TypeAbort { id, nonce } => {
             eval_on(tabs, id, script::type_abort(nonce), &reply, script::shape_action);
-            false
+            Effects::default()
         }
         Op::Detect { id } => {
             detect(tabs, id, &reply);
-            false
+            Effects::default()
+        }
+        Op::Decide { id, codes, href } => decide(tabs, id, &codes, &href, &reply),
+        Op::EvalHost { id } => {
+            eval_host(tabs, settings, id, &reply);
+            Effects::default()
+        }
+        Op::AllowEvalHost { host } => {
+            settings.allow_agent_eval(&host);
+            crate::settings::save(settings);
+            send(&reply, Response::ok(json!({ "host": host })));
+            Effects::changed(true)
+        }
+        Op::HasCookies { url } => {
+            send(&reply, Response::ok(json!({ "has": tabs.has_cookies_for(&url) })));
+            Effects::default()
         }
         Op::Probe { id, target } => {
             probe(tabs, id, &target, &reply);
-            false
+            Effects::default()
         }
     }
 }
 
 fn run_cmd(tabs: &mut Tabs, settings: &Settings, cmd: Cmd, reply: &Sender<Response>, now: i64) -> bool {
     if let Cmd::Open { url } = &cmd {
-        let id = tabs.agent_open(url);
-        log::append(&Entry { unix: now, cmd: "open", tab: Some(id), host: &log::host_of(url) });
-        send(reply, Response::ok(json!({ "id": id })));
-        return true;
+        return open(tabs, settings, url, reply, now);
     }
     note(tabs, now, cmd.name(), cmd.tab_id());
     if let Some(id) = cmd.tab_id() {
@@ -88,7 +134,7 @@ fn run_cmd(tabs: &mut Tabs, settings: &Settings, cmd: Cmd, reply: &Sender<Respon
         }
         Cmd::Read { id } => eval_on(tabs, id, script::read(), reply, script::shape_read),
         Cmd::Click { id, selector } => eval_on(tabs, id, script::click(&selector), reply, script::shape_action),
-        Cmd::Eval { id, js } => eval_on(tabs, id, script::eval(&js), reply, script::shape_action),
+        Cmd::Eval { id, js } => eval_checked(tabs, settings, id, &js, reply),
         Cmd::Wait { id, target, .. } => probe(tabs, id, &WaitTarget::parse(&target), reply),
         Cmd::Screenshot { .. } => send(reply, Response::err("unsupported: this build has no page capture")),
         Cmd::Close { id } => {
@@ -96,7 +142,7 @@ fn run_cmd(tabs: &mut Tabs, settings: &Settings, cmd: Cmd, reply: &Sender<Respon
             send(reply, Response::ok(json!({ "closed": id })));
             return true;
         }
-        Cmd::Handoff { id, reason } => return handoff(tabs, settings, id, reason, reply),
+        Cmd::Handoff { id, reason } => return handoff(tabs, id, reason, reply),
         Cmd::Status { id: Some(id) } => status(tabs, id, reply),
         Cmd::Status { id: None } => {
             send(reply, Response::ok(json!({ "agentTabs": tabs.agent_infos().len() })));
@@ -104,6 +150,40 @@ fn run_cmd(tabs: &mut Tabs, settings: &Settings, cmd: Cmd, reply: &Sender<Respon
         Cmd::Open { .. } | Cmd::Type { .. } => send(reply, Response::err("internal")),
     }
     false
+}
+
+/// `open`: a new agent tab, within the tab cap.
+fn open(tabs: &mut Tabs, settings: &Settings, url: &str, reply: &Sender<Response>, now: i64) -> bool {
+    match tabs.agent_open(url, settings.agent_max_tabs()) {
+        Ok(id) => {
+            log::append(&Entry { unix: now, cmd: "open", tab: Some(id), host: &log::host_of(url) });
+            send(reply, Response::ok(json!({ "id": id })));
+            true
+        }
+        Err(code) => {
+            send(reply, Response::err(code));
+            false
+        }
+    }
+}
+
+/// `eval` only where the user allowed scripts; the gateway asks, this enforces.
+fn eval_checked(tabs: &Tabs, settings: &Settings, id: u32, js: &str, reply: &Sender<Response>) {
+    let host = tabs.agent_info(id).map(|i| log::host_of(&i.url)).unwrap_or_default();
+    if !settings.agent_eval_allowed(&host) {
+        send(reply, Response::err("eval_denied"));
+        return;
+    }
+    eval_on(tabs, id, script::eval(js), reply, script::shape_action);
+}
+
+fn eval_host(tabs: &Tabs, settings: &Settings, id: u32, reply: &Sender<Response>) {
+    let Some(info) = tabs.agent_info(id) else {
+        send(reply, Response::err("no_such_tab"));
+        return;
+    };
+    let host = log::host_of(&info.url);
+    send(reply, Response::ok(json!({ "allowed": settings.agent_eval_allowed(&host), "host": host })));
 }
 
 /// Scope check for every tab-bound command: user tabs look like missing ones,
@@ -117,11 +197,16 @@ fn check_tab(tabs: &Tabs, id: u32, cmd: &Cmd) -> Result<AgentInfo, Response> {
     }
 }
 
-fn handoff(tabs: &mut Tabs, settings: &Settings, id: u32, reason: Option<String>, reply: &Sender<Response>) -> bool {
+/// The agent asks for help. The reason is its own words (unverified); the tab
+/// stays where it is and keeps the reason it already had, if any.
+fn handoff(tabs: &mut Tabs, id: u32, reason: Option<String>, reply: &Sender<Response>) -> bool {
     let reason = clean_reason(reason.as_deref().unwrap_or(""));
     let reason = if reason.is_empty() { "A IA pediu ajuda".to_string() } else { reason };
-    let done = tabs.agent_set_waiting(id, reason, settings);
-    let answer = if done { Response::ok(json!({ "state": "waiting_human" })) } else { Response::err("no_such_tab") };
+    let answer = match tabs.agent_hand_off(id, reason, true, None) {
+        Some(_) => Response::ok(json!({ "state": "waiting_human" })),
+        None => Response::err("no_such_tab"),
+    };
+    let done = answer.ok;
     send(reply, answer);
     done
 }
@@ -145,21 +230,45 @@ fn view(info: &AgentInfo) -> Value {
     })
 }
 
-/// Answers `{detected: reason | null}`; a tab the human already holds refuses.
+/// Asks the page what needs a human and where it really is; the gateway
+/// follows with `Decide`. A tab the human already holds refuses.
 fn detect(tabs: &Tabs, id: u32, reply: &Sender<Response>) {
     let Some(info) = tabs.agent_info(id) else {
         send(reply, Response::err("no_such_tab"));
         return;
     };
-    if let Some(reason) = info.waiting {
-        send(reply, Response::err_with("waiting_human", json!({ "reason": reason })));
-    } else if tabs.agent_resumed_here(id) {
-        send(reply, Response::ok(json!({ "detected": null })));
-    } else if rules::is_payment_page(&info.url) {
-        send(reply, Response::ok(json!({ "detected": rules::PAYMENT_REASON })));
-    } else {
-        eval_on(tabs, id, script::detect(), reply, script::shape_detect);
+    match info.waiting {
+        Some(reason) => send(reply, Response::err_with("waiting_human", json!({ "reason": reason }))),
+        None => eval_on(tabs, id, script::detect(), reply, script::shape_detect),
     }
+}
+
+/// Applies a detection. A page in a blocked place (a redirect to a private
+/// address) is replaced by a blank page. Otherwise the most urgent finding
+/// not yet handled by the human hands the tab over: `{detected: reason | null}`.
+fn decide(tabs: &mut Tabs, id: u32, codes: &[String], href: &str, reply: &Sender<Response>) -> Effects {
+    let Some(info) = tabs.agent_info(id) else {
+        send(reply, Response::err("no_such_tab"));
+        return Effects::default();
+    };
+    let here = if href.is_empty() { info.url.as_str() } else { href };
+    if rules::is_blocked_url(here) || rules::is_blocked_url(&info.url) {
+        tabs.agent_load(id, "about:blank");
+        send(reply, Response::err("blocked_host"));
+        return Effects::default();
+    }
+    let mut found = codes.to_vec();
+    if rules::is_payment_page(here) {
+        found.push("payment".to_string());
+    }
+    let Some(code) = tabs.agent_decide(id, &found, here) else {
+        send(reply, Response::ok(json!({ "detected": null })));
+        return Effects::default();
+    };
+    let started = tabs.agent_hand_off_detected(id, code, here) == Some(true);
+    send(reply, Response::ok(json!({ "detected": rules::detection_reason(code) })));
+    let toast = (started && !tabs.is_active(id)).then_some(HELP_TOAST);
+    Effects { changed: started, toast }
 }
 
 fn probe(tabs: &Tabs, id: u32, target: &WaitTarget, reply: &Sender<Response>) {

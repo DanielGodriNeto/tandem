@@ -18,7 +18,8 @@ pub struct Model {
     pub library: Library,
     pub settings: Settings,
     pub downloads: Rc<RefCell<Downloads>>,
-    /// `None` when agent mode could not start (pipe taken, no token file).
+    /// `None` when the pipe could not start (for example another Godri owns it).
+    /// The pipe exists from launch but refuses everything until agent mode is on.
     pub agent: Option<Arc<Gateway>>,
 }
 
@@ -62,7 +63,7 @@ impl Model {
             downloads: downloads.items(),
             memory: Memory { app_mb: memory::app_megabytes(), live_tabs, hibernated_tabs },
             settings: self.settings.value(),
-            agent: AgentView { enabled: self.agent.is_some(), active: self.agent.as_ref().is_some_and(|a| a.active()) },
+            agent: AgentView { enabled: self.settings.agent_mode() && self.agent.is_some(), active: self.agent.as_ref().is_some_and(|a| a.active()) },
         };
         serde_json::to_string(&state).unwrap_or_else(|_| "{}".into())
     }

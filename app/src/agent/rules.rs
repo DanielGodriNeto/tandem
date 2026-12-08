@@ -24,57 +24,188 @@ pub struct ElementFacts {
     pub autocomplete: String,
     pub name: String,
     pub id: String,
+    #[serde(rename = "ariaLabel")]
+    pub aria_label: String,
+    pub placeholder: String,
     pub editable: bool,
 }
 
 /// Pages where money changes hands: the human takes over before the agent clicks anything.
 pub fn is_payment_page(url: &str) -> bool {
-    const SEGMENTS: &[&str] = &["checkout", "payment", "payments", "pagamento", "pagar", "pay"];
-    const HOSTS: &[&str] = &["pay", "checkout", "payments", "pagamento"];
+    const SEGMENTS: &[&str] = &[
+        "checkout", "payment", "payments", "pagamento", "pagar", "pay", "billing", "cart", "carrinho", "finalizar",
+        "finalizar-compra", "compra",
+    ];
+    const HOST_LABELS: &[&str] =
+        &["pay", "checkout", "payments", "pagamento", "paypal", "stripe", "mercadopago", "pagseguro", "pagbank"];
     let Ok(parsed) = url::Url::parse(url) else { return false };
-    let host_label = parsed.host_str().and_then(|h| h.split('.').next()).unwrap_or("").to_ascii_lowercase();
+    let host = parsed.host_str().unwrap_or("").to_ascii_lowercase();
+    let in_host = host.split('.').any(|label| HOST_LABELS.contains(&label));
     let in_path = parsed
         .path_segments()
         .is_some_and(|mut s| s.any(|seg| SEGMENTS.contains(&seg.to_ascii_lowercase().as_str())));
-    in_path || HOSTS.contains(&host_label.as_str())
+    in_path || in_host
 }
 
-/// UI text for what the page script found (`password`, `card`, `captcha`).
+/// What the page script can find that needs a human, most urgent first.
+const PRIORITY: &[&str] = &["payment", "frame_payment", "card", "password", "captcha"];
+
+/// UI text for a detection code.
 pub fn detection_reason(code: &str) -> Option<&'static str> {
     match code {
         "password" => Some("Campo de senha na página"),
         "card" => Some("Campo de cartão na página"),
         "captcha" => Some("Captcha na página"),
+        "payment" => Some(PAYMENT_REASON),
+        "frame_payment" => Some("Formulário de pagamento de outro site na página"),
         _ => None,
     }
 }
 
+/// The most urgent code in `codes` that is not `suppressed` (the one the human
+/// just handled on this exact page). Unknown codes are ignored.
+pub fn first_unresolved(codes: &[String], suppressed: Option<&str>) -> Option<&'static str> {
+    PRIORITY.iter().copied().find(|p| Some(*p) != suppressed && codes.iter().any(|c| c == p))
+}
+
 pub const PAYMENT_REASON: &str = "Página de pagamento";
 
-const CARD_HINTS: &[&str] = &["cardnumber", "card-number", "card_number", "cvv", "cvc", "ccnum", "cc-num", "cc_num"];
+/// Substrings of an iframe address that mark a captcha.
+pub const CAPTCHA_FRAMES: &[&str] = &["recaptcha", "hcaptcha", "challenges.cloudflare.com", "arkoselabs", "funcaptcha", "geetest"];
+/// Hosts (and their subdomains) whose iframes are card or payment forms.
+pub const PAYMENT_FRAME_HOSTS: &[&str] = &[
+    "stripe.com", "stripe.network", "paypal.com", "paypalobjects.com", "mercadopago.com", "mercadopago.com.br",
+    "mercadolibre.com", "pagseguro.uol.com.br", "pagbank.com.br", "pagar.me", "braintreegateway.com", "adyen.com",
+    "checkout.com", "pay.google.com", "squareup.com", "cielo.com.br", "iugu.com", "asaas.com", "efipay.com.br",
+];
+
+/// What an iframe pointing at `src` is: `captcha`, `frame_payment` or nothing.
+pub fn frame_kind(src: &str) -> Option<&'static str> {
+    let lower = src.to_ascii_lowercase();
+    if CAPTCHA_FRAMES.iter().any(|hint| lower.contains(hint)) {
+        return Some("captcha");
+    }
+    let host = url::Url::parse(src).ok()?.host_str()?.to_ascii_lowercase();
+    let known = PAYMENT_FRAME_HOSTS.iter().any(|h| host == *h || host.ends_with(&format!(".{h}")));
+    known.then_some("frame_payment")
+}
+
+// ---- hosts the agent may not reach ----
+
+fn blocked_v4(ip: std::net::Ipv4Addr) -> bool {
+    let [a, b, ..] = ip.octets();
+    ip.is_loopback()
+        || ip.is_private()
+        || ip.is_link_local()
+        || ip.is_unspecified()
+        || ip.is_broadcast()
+        || (a == 100 && (64..128).contains(&b))
+        || a == 0
+}
+
+/// Loopback, private, link-local and other non-public addresses.
+pub fn is_blocked_ip(ip: std::net::IpAddr) -> bool {
+    match ip {
+        std::net::IpAddr::V4(v4) => blocked_v4(v4),
+        std::net::IpAddr::V6(v6) => {
+            let first = v6.segments()[0];
+            let mapped = v6.to_ipv4_mapped().is_some_and(blocked_v4);
+            v6.is_loopback() || v6.is_unspecified() || (first & 0xfe00) == 0xfc00 || (first & 0xffc0) == 0xfe80 || mapped
+        }
+    }
+}
+
+/// True for names that point inside the user's machine or network.
+fn is_local_name(name: &str) -> bool {
+    let name = name.trim_end_matches('.').to_ascii_lowercase();
+    const SUFFIXES: &[&str] = &[".localhost", ".local", ".internal", ".lan", ".home.arpa", ".localdomain", ".intranet"];
+    !name.contains('.') || name == "localhost" || SUFFIXES.iter().any(|s| name.ends_with(s))
+}
+
+/// True when `url` is a web address the agent may not open: IP literals in
+/// private ranges (any spelling the URL parser normalizes: `127.1`,
+/// `2130706433`, `[::1]`), `localhost` and other local names.
+pub fn is_blocked_url(url: &str) -> bool {
+    let Ok(parsed) = url::Url::parse(url) else { return false };
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return false; // about:blank and browser error pages are not network places
+    }
+    match parsed.host() {
+        Some(url::Host::Ipv4(ip)) => is_blocked_ip(ip.into()),
+        Some(url::Host::Ipv6(ip)) => is_blocked_ip(ip.into()),
+        Some(url::Host::Domain(name)) => is_local_name(name),
+        None => false,
+    }
+}
+
+// ---- sensitive fields ----
+
+/// Names that mark a password or code field, however the input is typed.
+pub const PASSWORD_HINTS: &[&str] = &["password", "passwd", "pwd", "senha", "contrasena", "passcode"];
+/// Names that mark a card field (English, Portuguese and Spanish), accents and separators removed.
+pub const CARD_HINTS: &[&str] = &[
+    "cardnumber", "cardnum", "creditcard", "cardholder", "ccnum", "securitycode", "expirydate", "expirationdate",
+    "expdate", "cvv", "cvc", "cartao", "validade", "tarjeta", "codigodeseguranca",
+];
+/// `autocomplete` tokens that mark a password or one-time code.
+pub const PASSWORD_AUTOCOMPLETE: &[&str] = &["current-password", "new-password", "one-time-code"];
+
+/// Lowercase, accents removed, only letters and digits kept: `Número do Cartão` becomes `numerodocartao`.
+pub fn fold(text: &str) -> String {
+    text.chars()
+        .map(|c| match c.to_lowercase().next().unwrap_or(c) {
+            'á' | 'à' | 'â' | 'ã' | 'ä' => 'a',
+            'é' | 'è' | 'ê' | 'ë' => 'e',
+            'í' | 'ì' | 'î' | 'ï' => 'i',
+            'ó' | 'ò' | 'ô' | 'õ' | 'ö' => 'o',
+            'ú' | 'ù' | 'û' | 'ü' => 'u',
+            'ç' => 'c',
+            'ñ' => 'n',
+            other => other,
+        })
+        .filter(char::is_ascii_alphanumeric)
+        .collect()
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum Sensitive {
+    Password,
+    Card,
+}
+
+/// Is this a password or card field? Decided from its type, `autocomplete`,
+/// and its name, id, aria-label and placeholder.
+pub fn sensitive_kind(f: &ElementFacts) -> Option<Sensitive> {
+    if f.kind.trim().eq_ignore_ascii_case("password") {
+        return Some(Sensitive::Password);
+    }
+    let autocomplete = f.autocomplete.to_ascii_lowercase();
+    let tokens: Vec<&str> = autocomplete.split_whitespace().collect();
+    if tokens.iter().any(|t| PASSWORD_AUTOCOMPLETE.contains(t)) {
+        return Some(Sensitive::Password);
+    }
+    if tokens.iter().any(|t| t.starts_with("cc-")) {
+        return Some(Sensitive::Card);
+    }
+    let names: Vec<String> = [&f.name, &f.id, &f.aria_label, &f.placeholder].iter().map(|v| fold(v)).collect();
+    let hit = |hints: &[&str]| names.iter().any(|n| hints.iter().any(|h| n.contains(h)));
+    if hit(PASSWORD_HINTS) {
+        return Some(Sensitive::Password);
+    }
+    hit(CARD_HINTS).then_some(Sensitive::Card)
+}
 
 /// Why `type` must refuse this element, if it must.
 pub fn refuse_type(f: &ElementFacts) -> Option<&'static str> {
     if !f.found {
         return Some(if f.error.is_empty() { "not_found" } else { "bad_selector" });
     }
-    if f.kind.trim().eq_ignore_ascii_case("password") {
-        return Some("refused_password_field");
-    }
-    if is_card_field(f) {
-        return Some("refused_card_field");
+    match sensitive_kind(f) {
+        Some(Sensitive::Password) => return Some("refused_password_field"),
+        Some(Sensitive::Card) => return Some("refused_card_field"),
+        None => {}
     }
     (!f.editable).then_some("not_editable")
-}
-
-fn is_card_field(f: &ElementFacts) -> bool {
-    let autocomplete = f.autocomplete.to_ascii_lowercase();
-    if autocomplete.split_whitespace().any(|token| token.starts_with("cc-")) {
-        return true;
-    }
-    let name = f.name.to_ascii_lowercase();
-    let id = f.id.to_ascii_lowercase();
-    CARD_HINTS.iter().any(|hint| name.contains(hint) || id.contains(hint))
 }
 
 #[cfg(test)]
@@ -102,6 +233,72 @@ mod tests {
         assert!(!is_payment_page("https://example.com/blog/how-to-pay-less"));
         assert!(!is_payment_page("https://example.com/products"));
         assert!(!is_payment_page("not a url"));
+    }
+
+    #[test]
+    fn broader_payment_pages_are_recognized() {
+        assert!(is_payment_page("https://loja.com.br/carrinho"));
+        assert!(is_payment_page("https://loja.com.br/finalizar-compra"));
+        assert!(is_payment_page("https://shop.example.com/account/billing"));
+        assert!(is_payment_page("https://www.paypal.com/signin"));
+        assert!(is_payment_page("https://checkout.stripe.com/c/pay/cs_1"));
+        assert!(is_payment_page("https://mercadopago.com.br/"));
+        assert!(!is_payment_page("https://example.com/carts-of-war"));
+    }
+
+    #[test]
+    fn private_and_loopback_addresses_are_blocked_in_any_spelling() {
+        for url in [
+            "http://127.0.0.1/", "http://127.1/", "http://2130706433/", "http://0x7f.0.0.1/", "http://localhost:3000/",
+            "http://app.localhost/", "http://192.168.0.1/", "http://10.0.0.5/admin", "http://172.16.3.4/",
+            "http://172.31.255.255/", "http://169.254.169.254/latest", "http://0.0.0.0/", "http://100.64.0.1/",
+            "http://[::1]/", "http://[fe80::1]/", "http://[fd12:3456::1]/", "http://[::ffff:192.168.1.1]/",
+            "http://router/", "http://printer.local/", "http://nas.lan/", "https://LOCALHOST./",
+        ] {
+            assert!(is_blocked_url(url), "{url}");
+        }
+    }
+
+    #[test]
+    fn public_addresses_are_not_blocked() {
+        for url in [
+            "https://example.com/", "http://93.184.216.34/", "http://172.32.0.1/", "http://100.128.0.1/",
+            "http://[2606:4700::1111]/", "https://sub.example.co.uk/x", "about:blank", "chrome-error://chromewebdata/",
+        ] {
+            assert!(!is_blocked_url(url), "{url}");
+        }
+    }
+
+    #[test]
+    fn detections_are_picked_by_urgency_and_skip_what_the_human_handled() {
+        let codes = |l: &[&str]| l.iter().map(|c| c.to_string()).collect::<Vec<_>>();
+        assert_eq!(first_unresolved(&codes(&["captcha", "password"]), None), Some("password"));
+        assert_eq!(first_unresolved(&codes(&["captcha", "password"]), Some("captcha")), Some("password"));
+        assert_eq!(first_unresolved(&codes(&["captcha"]), Some("captcha")), None);
+        assert_eq!(first_unresolved(&codes(&["password", "card"]), Some("password")), Some("card"));
+        assert_eq!(first_unresolved(&codes(&["payment", "card"]), None), Some("payment"));
+        assert_eq!(first_unresolved(&codes(&["bogus"]), None), None);
+        assert_eq!(first_unresolved(&[], None), None);
+    }
+
+    #[test]
+    fn iframes_from_captcha_and_payment_providers_are_recognized() {
+        assert_eq!(frame_kind("https://www.google.com/recaptcha/api2/anchor"), Some("captcha"));
+        assert_eq!(frame_kind("https://newassets.hcaptcha.com/captcha/v1"), Some("captcha"));
+        assert_eq!(frame_kind("https://challenges.cloudflare.com/cdn-cgi/x"), Some("captcha"));
+        assert_eq!(frame_kind("https://js.stripe.com/v3/elements-inner-card"), Some("frame_payment"));
+        assert_eq!(frame_kind("https://www.paypal.com/smart/buttons"), Some("frame_payment"));
+        assert_eq!(frame_kind("https://secure.mercadopago.com.br/f"), Some("frame_payment"));
+        assert_eq!(frame_kind("https://notstripe.com/x"), None);
+        assert_eq!(frame_kind("https://youtube.com/embed/x"), None);
+        assert_eq!(frame_kind(""), None);
+    }
+
+    #[test]
+    fn names_are_folded_for_matching() {
+        assert_eq!(fold("Número do Cartão"), "numerodocartao");
+        assert_eq!(fold("Contraseña"), "contrasena");
+        assert_eq!(fold("card_number-2"), "cardnumber2");
     }
 
     #[test]
@@ -138,6 +335,39 @@ mod tests {
         let mut f = input("tel");
         f.id = "payment-cvv".into();
         assert_eq!(refuse_type(&f), Some("refused_card_field"));
+    }
+
+    #[test]
+    fn portuguese_and_spanish_card_fields_are_refused() {
+        for (name, id, aria, placeholder) in [
+            ("cartao", "", "", ""),
+            ("", "numero_do_cartao", "", ""),
+            ("", "", "Número do cartão", ""),
+            ("", "", "", "Validade (MM/AA)"),
+            ("cvv", "", "", ""),
+            ("", "", "CVC", ""),
+            ("tarjeta", "", "", ""),
+            ("", "", "", "Número de tarjeta"),
+            ("", "", "Código de segurança", ""),
+        ] {
+            let mut f = input("text");
+            (f.name, f.id, f.aria_label, f.placeholder) = (name.into(), id.into(), aria.into(), placeholder.into());
+            assert_eq!(refuse_type(&f), Some("refused_card_field"), "{name}|{id}|{aria}|{placeholder}");
+        }
+    }
+
+    #[test]
+    fn password_fields_typed_as_text_are_refused_by_autocomplete_or_name() {
+        for autocomplete in ["current-password", "new-password", "one-time-code", "section-a  Current-Password"] {
+            let mut f = input("text");
+            f.autocomplete = autocomplete.into();
+            assert_eq!(refuse_type(&f), Some("refused_password_field"), "{autocomplete}");
+        }
+        for (name, id, aria) in [("senha", "", ""), ("", "user_pwd", ""), ("", "", "Contraseña"), ("password", "", "")] {
+            let mut f = input("text");
+            (f.name, f.id, f.aria_label) = (name.into(), id.into(), aria.into());
+            assert_eq!(refuse_type(&f), Some("refused_password_field"), "{name}|{id}|{aria}");
+        }
     }
 
     #[test]

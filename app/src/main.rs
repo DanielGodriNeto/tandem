@@ -145,7 +145,7 @@ impl Browser {
             .build_as_child(&*window)
             .expect("ui webview");
         let ui_hwnd = zorder::first_webview(&window);
-        let model = build_model(event_loop, &window, proxy.clone(), agent::start(proxy.clone()));
+        let model = build_model(event_loop, &window, proxy.clone(), agent::start(proxy.clone(), settings::load().agent_mode()));
         hibernate::spawn_ticker(proxy);
         let browser = Self { window, ui, ui_hwnd, model, saved_session: String::new() };
         browser.lower_ui();
@@ -275,9 +275,12 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::Ui(body) => b.on_ui(&body),
             UserEvent::FindResult(json) => b.find_result(&json),
             UserEvent::Agent(job) => {
-                let changed = agent::execute(&mut b.model.tabs, &b.model.settings, job, unix_now());
-                if changed {
+                let effects = agent::execute(&mut b.model.tabs, &mut b.model.settings, job, unix_now());
+                if effects.changed {
                     b.push_state();
+                }
+                if let Some(message) = effects.toast {
+                    b.toast(message);
                 }
             }
         }

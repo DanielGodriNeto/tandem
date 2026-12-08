@@ -1,6 +1,7 @@
 //! AI agent mode (docs/AI-MODE.md): a local pipe lets an authenticated agent
 //! drive tabs of the "Agentes" workspace only.
 
+mod approvals;
 pub mod cli;
 mod exec;
 pub mod log;
@@ -14,12 +15,14 @@ pub mod winsec;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
+use std::net::ToSocketAddrs;
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
 use serde_json::{json, Value};
 use winit::event_loop::EventLoopProxy;
 
 pub use exec::{execute, AgentJob, Op};
+use approvals::Approvals;
 use log::Entry;
 use proto::{Cmd, Response, WaitTarget};
 
@@ -35,25 +38,40 @@ pub struct Gateway {
     proxy: EventLoopProxy<UserEvent>,
     token: Mutex<String>,
     limiter: Mutex<proto::RateLimiter>,
+    /// "Parar IA" was pressed: final until the browser restarts.
     revoked: AtomicBool,
+    /// Agent mode is on (Settings) and not revoked. Queued work stops when it falls.
+    live: Arc<AtomicBool>,
     server: Mutex<Option<pipe::Server>>,
     nonce: AtomicU64,
+    /// One question to the user at a time.
+    asking: Mutex<()>,
+    /// Sites the user allowed the agent to open in this run.
+    approved: Mutex<Approvals>,
+    /// When a `denied` line was last logged (at most one per second).
+    last_denied_log: Mutex<Option<Instant>>,
 }
 
-/// Starts agent mode: token file, then the pipe. `None` when either fails
-/// (for example another Godri already owns the pipe); the browser runs on without it.
-pub fn start(proxy: EventLoopProxy<UserEvent>) -> Option<Arc<Gateway>> {
-    let token = token::load_or_create().ok()?;
+/// Starts the pipe. It exists from launch but refuses every request with
+/// `disabled` until agent mode is on (opt-in, off by default); the token file
+/// is only created when it is turned on. `None` when the pipe cannot start
+/// (for example another Godri already owns it); the browser runs on without it.
+pub fn start(proxy: EventLoopProxy<UserEvent>, enabled: bool) -> Option<Arc<Gateway>> {
     let gateway = Arc::new(Gateway {
         proxy,
-        token: Mutex::new(token),
+        token: Mutex::new(String::new()),
         limiter: Mutex::new(proto::RateLimiter::new(RATE_PER_SECOND, Instant::now())),
         revoked: AtomicBool::new(false),
+        live: Arc::new(AtomicBool::new(false)),
         server: Mutex::new(None),
         nonce: AtomicU64::new(unix_now() as u64),
+        asking: Mutex::new(()),
+        approved: Mutex::new(Approvals::default()),
+        last_denied_log: Mutex::new(None),
     });
+    gateway.set_enabled(enabled);
     let handler = gateway.clone();
-    let server = pipe::start(Arc::new(move |line| handler.handle_line(line))).ok()?;
+    let server = pipe::start(Arc::new(move |line, conn| handler.handle_line(line, conn))).ok()?;
     *gateway.server.lock().ok()? = Some(server);
     Some(gateway)
 }
@@ -73,26 +91,69 @@ fn unix_now() -> i64 {
 
 impl Gateway {
     /// One request line in, one response line out.
-    pub fn handle_line(&self, line: &str) -> String {
-        self.answer(line).to_line()
+    pub fn handle_line(&self, line: &str, conn: &mut pipe::Conn) -> String {
+        self.answer(line, conn).to_line()
     }
 
-    fn answer(&self, line: &str) -> Response {
+    /// Turns agent mode on or off (the Settings toggle). Turning it on creates
+    /// the token on first use. Does nothing after "Parar IA".
+    pub fn set_enabled(&self, on: bool) {
+        if self.revoked.load(Ordering::SeqCst) {
+            return;
+        }
+        let ready = on && self.load_token();
+        self.live.store(ready, Ordering::SeqCst);
+    }
+
+    fn load_token(&self) -> bool {
+        let Ok(token) = token::load_or_create() else { return false };
+        self.token.lock().map(|mut t| *t = token).is_ok()
+    }
+
+    /// Why nothing runs right now, when nothing does.
+    fn halted(&self) -> Option<&'static str> {
+        if self.live.load(Ordering::SeqCst) {
+            None
+        } else if self.revoked.load(Ordering::SeqCst) {
+            Some("revoked")
+        } else {
+            Some("disabled")
+        }
+    }
+
+    fn answer(&self, line: &str, conn: &mut pipe::Conn) -> Response {
+        if let Some(code) = self.halted() {
+            conn.close = true;
+            return Response::err(code);
+        }
+        let Ok(envelope) = proto::parse_envelope(line) else {
+            conn.strike();
+            return Response::err("bad_request");
+        };
+        if !self.token_matches(&envelope.token) {
+            conn.strike();
+            self.log_denied();
+            return Response::err("unauthorized");
+        }
+        // The limit counts authenticated commands only: strangers cannot use up the agent's budget.
         if !self.limiter.lock().is_ok_and(|mut l| l.allow(Instant::now())) {
             return Response::err("rate_limited");
-        }
-        let Ok(envelope) = proto::parse_envelope(line) else { return Response::err("bad_request") };
-        if self.revoked.load(Ordering::SeqCst) {
-            return Response::err("revoked");
-        }
-        if !self.token_matches(&envelope.token) {
-            log::append(&Entry { unix: unix_now(), cmd: "denied", tab: None, host: "-" });
-            return Response::err("unauthorized");
         }
         match envelope.into_cmd() {
             Ok(cmd) => self.dispatch(cmd),
             Err(code) => Response::err(code),
         }
+    }
+
+    /// Logs a refused token, at most once a second, so noise cannot push real history out of the log.
+    fn log_denied(&self) {
+        let now = Instant::now();
+        let Ok(mut last) = self.last_denied_log.lock() else { return };
+        if last.is_some_and(|t| now.duration_since(t) < Duration::from_secs(1)) {
+            return;
+        }
+        *last = Some(now);
+        log::append(&Entry { unix: unix_now(), cmd: "denied", tab: None, host: "-" });
     }
 
     fn token_matches(&self, offered: &str) -> bool {
@@ -109,6 +170,9 @@ impl Gateway {
         if let Cmd::Status { id: Some(id) } = &cmd {
             let _ = self.hand_off_if_needed(*id);
         }
+        if let Some(stop) = self.ask_if_needed(&cmd) {
+            return stop;
+        }
         match cmd {
             Cmd::Type { id, selector, text } => self.type_text(id, selector, text),
             Cmd::Wait { id, target, timeout_ms } => {
@@ -120,23 +184,98 @@ impl Gateway {
     }
 
     /// Looks at the page before a command runs. When a login, card field,
-    /// captcha or payment page is there, the tab goes to the human and the
-    /// command is answered with `waiting_human` instead of running.
+    /// captcha or payment page is there (and the human has not just handled
+    /// exactly that on this exact location), the tab goes to the human and
+    /// the command is answered with `waiting_human` instead of running.
     fn hand_off_if_needed(&self, id: u32) -> Option<Response> {
         let seen = self.step(Op::Detect { id });
         if !seen.ok {
             return Some(seen);
         }
-        let reason = seen.data.as_ref()?.get("detected")?.as_str()?.to_string();
-        let handed = self.step(Op::Cmd(Cmd::Handoff { id, reason: Some(reason.clone()) }));
-        let refusal = Response::err_with("waiting_human", json!({ "reason": reason }));
-        Some(if handed.ok { refusal } else { handed })
+        let data = seen.data?;
+        let codes = data.get("codes").and_then(Value::as_array).map_or_else(Vec::new, |list| {
+            list.iter().filter_map(Value::as_str).map(str::to_string).collect()
+        });
+        let href = data.get("href").and_then(Value::as_str).unwrap_or("").to_string();
+        let decided = self.step(Op::Decide { id, codes, href });
+        if !decided.ok {
+            return Some(decided);
+        }
+        let reason = decided.data.as_ref()?.get("detected")?.as_str()?.to_string();
+        Some(Response::err_with("waiting_human", json!({ "reason": reason })))
+    }
+
+    /// Commands that need the user's yes first: opening a site where they have
+    /// cookies, and running scripts on a host not yet allowed.
+    fn ask_if_needed(&self, cmd: &Cmd) -> Option<Response> {
+        match cmd {
+            Cmd::Open { url } | Cmd::Goto { url, .. } => self.confirm_site(url),
+            Cmd::Eval { id, .. } => self.confirm_eval(*id),
+            _ => None,
+        }
+    }
+
+    /// A site the agent has not opened yet in this run: public address only
+    /// (names are resolved, a name that points inside the network is refused),
+    /// and the user decides when the profile holds cookies for it.
+    fn confirm_site(&self, url: &str) -> Option<Response> {
+        let host = log::host_of(url);
+        if resolves_inside_the_network(&host) {
+            return Some(Response::err("blocked_host"));
+        }
+        if self.approved.lock().is_ok_and(|a| a.allows(&host)) {
+            return None;
+        }
+        let has = self.step(Op::HasCookies { url: url.to_string() });
+        let has_cookies = has.data.as_ref().and_then(|d| d.get("has")).and_then(Value::as_bool);
+        if approvals::needs_question(has_cookies) {
+            let text = format!(
+                "A IA quer abrir {host}.\n\nO Godri tem cookies deste site (ou não conseguiu conferir), então a página pode abrir com uma sessão sua.\n\nPermitir?"
+            );
+            if !self.ask("Godri: a IA quer abrir um site", &text) {
+                return Some(Response::err("denied_by_user"));
+            }
+        }
+        if let Some(code) = self.halted() {
+            return Some(Response::err(code));
+        }
+        self.approved.lock().ok()?.allow(&host);
+        None
+    }
+
+    /// `eval` runs with the user's sessions on that site, so each host needs a
+    /// yes once; the answer is saved in settings and can be revoked there.
+    fn confirm_eval(&self, id: u32) -> Option<Response> {
+        let state = self.step(Op::EvalHost { id });
+        if !state.ok {
+            return Some(state);
+        }
+        let data = state.data?;
+        if data.get("allowed").and_then(Value::as_bool) == Some(true) {
+            return None;
+        }
+        let host = data.get("host").and_then(Value::as_str).unwrap_or("-").to_string();
+        let text = format!(
+            "Permitir que a IA execute scripts em {host}?\n\nScripts rodam dentro da página com as suas sessões abertas nesse site. Você pode revogar em Configurações, IA."
+        );
+        if host == "-" || !self.ask("Godri: a IA quer executar scripts", &text) {
+            return Some(Response::err("eval_denied"));
+        }
+        let saved = self.step(Op::AllowEvalHost { host });
+        (!saved.ok).then_some(saved)
+    }
+
+    /// A Yes/No box (default No); one at a time.
+    fn ask(&self, caption: &str, text: &str) -> bool {
+        let _one_at_a_time = self.asking.lock();
+        winsec::confirm(caption, text)
     }
 
     /// Stops the agent for good: the token is replaced, the pipe closes, and
     /// every request is refused until the browser restarts.
     pub fn revoke(&self) {
         self.revoked.store(true, Ordering::SeqCst);
+        self.live.store(false, Ordering::SeqCst);
         if let Ok(mut token) = self.token.lock() {
             *token = token::rotate().unwrap_or_default();
         }
@@ -151,9 +290,14 @@ impl Gateway {
     }
 
     /// Sends one step to the event loop and waits for its answer.
+    /// Refused at once when agent mode was turned off or revoked meanwhile.
     fn step(&self, op: Op) -> Response {
+        if let Some(code) = self.halted() {
+            return Response::err(code);
+        }
         let (reply, answer) = mpsc::channel();
-        if self.proxy.send_event(UserEvent::Agent(AgentJob { op, reply })).is_err() {
+        let job = AgentJob { op, reply, live: self.live.clone() };
+        if self.proxy.send_event(UserEvent::Agent(job)).is_err() {
             return Response::err("browser_closed");
         }
         answer.recv_timeout(STEP_TIMEOUT).unwrap_or_else(|_| Response::err("timeout"))
@@ -190,6 +334,14 @@ impl Gateway {
             answer = self.step(Op::Probe { id, target: wanted.clone() });
         }
     }
+}
+
+/// True when `host` is a name whose address is private, loopback or link-local
+/// (a public-looking name that points into the user's network). Names that do
+/// not resolve are left to the page to fail on.
+fn resolves_inside_the_network(host: &str) -> bool {
+    let Ok(mut addresses) = (host, 443).to_socket_addrs() else { return false };
+    addresses.any(|a| rules::is_blocked_ip(a.ip()))
 }
 
 fn is_ready(data: Option<&Value>) -> bool {

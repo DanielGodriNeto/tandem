@@ -24,11 +24,12 @@ pub struct EngineFactory {
 impl EngineFactory {
     /// New engine on `url`; `cookies` (Set-Cookie strings) are installed first.
     /// `for_agent` makes downloads from this tab ask the human first.
-    pub fn create(&self, kind: EngineKind, url: &str, cookies: &[String], for_agent: bool) -> Box<dyn Engine> {
+    /// An error (WebView2 missing or out of resources) is returned, never a panic.
+    pub fn create(&self, kind: EngineKind, url: &str, cookies: &[String], for_agent: bool) -> wry::Result<Box<dyn Engine>> {
         match kind {
-            EngineKind::Servo => Box::new(ServoEngine::new(self.servo.clone(), url, cookies)),
-            EngineKind::Chromium => Box::new(
-                ChromiumEngine::new(
+            EngineKind::Servo => Ok(Box::new(ServoEngine::new(self.servo.clone(), url, cookies))),
+            EngineKind::Chromium => {
+                let engine = ChromiumEngine::new(
                     &self.window,
                     url,
                     cookies,
@@ -36,9 +37,9 @@ impl EngineFactory {
                     self.proxy.clone(),
                     self.downloads.clone(),
                     for_agent,
-                )
-                .expect("webview2 tab"),
-            ),
+                )?;
+                Ok(Box::new(engine))
+            }
         }
     }
 }

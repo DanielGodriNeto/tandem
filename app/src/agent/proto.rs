@@ -12,8 +12,10 @@ pub const MAX_RESPONSE: usize = 256 * 1024;
 pub const MAX_TEXT: usize = 200_000;
 const MAX_SELECTOR: usize = 500;
 const MAX_TYPED: usize = 20_000;
-const MAX_JS: usize = 100_000;
-const MAX_REASON: usize = 200;
+/// Must stay well under the pipe line cap (64 KB) once JSON-escaped.
+const MAX_JS: usize = 32_000;
+/// Longest handoff reason shown to the human.
+pub const MAX_REASON: usize = 140;
 pub const DEFAULT_WAIT_MS: u64 = 10_000;
 pub const MAX_WAIT_MS: u64 = 60_000;
 
@@ -159,10 +161,16 @@ fn check_len(text: &str, max: usize) -> Result<(), &'static str> {
     Ok(())
 }
 
-/// Agents open web pages only: no `file:`, `javascript:`, `tandem:` or `about:`.
+/// Agents open public web pages only: no `file:`, `javascript:`, `tandem:` or
+/// `about:`, and no loopback, private or link-local hosts (`blocked_host`).
 fn check_url(text: &str) -> Result<(), &'static str> {
     match url::Url::parse(text) {
-        Ok(u) if matches!(u.scheme(), "http" | "https") && u.host_str().is_some() => Ok(()),
+        Ok(u) if matches!(u.scheme(), "http" | "https") && u.host_str().is_some() => {
+            if super::rules::is_blocked_url(text) {
+                return Err("blocked_host");
+            }
+            Ok(())
+        }
         _ => Err("bad_url"),
     }
 }
@@ -286,6 +294,22 @@ mod tests {
     }
 
     #[test]
+    fn private_hosts_are_refused_for_open_and_goto() {
+        for bad in ["http://127.0.0.1/", "http://192.168.0.1/admin", "http://localhost:8080", "http://[::1]/", "http://10.1.2.3"] {
+            let open = format!(r#"{{"token":"t","cmd":"open","args":{{"url":"{bad}"}}}}"#);
+            let goto = format!(r#"{{"token":"t","cmd":"goto","args":{{"id":1,"url":"{bad}"}}}}"#);
+            assert_eq!(cmd(&open).err(), Some("blocked_host"), "{bad}");
+            assert_eq!(cmd(&goto).err(), Some("blocked_host"), "{bad}");
+        }
+        assert!(cmd(r#"{"token":"t","cmd":"open","args":{"url":"https://example.com/"}}"#).is_ok());
+    }
+
+    #[test]
+    fn the_largest_script_fits_in_one_pipe_line() {
+        assert!(MAX_JS * 2 < super::super::pipe::MAX_REQUEST, "an escaped script must stay under the line cap");
+    }
+
+    #[test]
     fn oversized_arguments_are_refused() {
         let long = "a".repeat(MAX_SELECTOR + 1);
         let line = format!(r#"{{"token":"t","cmd":"click","args":{{"id":1,"selector":"{long}"}}}}"#);
@@ -345,5 +369,6 @@ mod tests {
     fn reasons_are_one_bounded_line() {
         assert_eq!(clean_reason("a\nb\tc"), "a b c");
         assert_eq!(clean_reason(&"x".repeat(500)).len(), MAX_REASON);
+        assert_eq!(MAX_REASON, 140);
     }
 }

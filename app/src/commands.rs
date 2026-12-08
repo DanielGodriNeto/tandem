@@ -175,6 +175,9 @@ impl Model {
         let Some(new) = Settings::from_value(value) else { return };
         self.settings = new;
         settings::save(&self.settings);
+        if let Some(agent) = &self.agent {
+            agent.set_enabled(self.settings.agent_mode());
+        }
     }
 
     /// Opens the folder that holds a download, with the file selected.

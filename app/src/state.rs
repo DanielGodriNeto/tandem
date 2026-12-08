@@ -27,6 +27,8 @@ pub struct TabView {
     pub agent: bool,
     /// Why the agent is waiting for the human, when it is.
     pub agent_waiting: Option<String>,
+    /// Who wrote that reason: `ai` (the agent, unverified) or `godri` (detected by the browser).
+    pub agent_waiting_by: Option<&'static str>,
 }
 
 #[derive(Serialize)]
@@ -47,7 +49,7 @@ pub struct Memory {
 /// Agent mode as the UI shows it.
 #[derive(Serialize)]
 pub struct AgentView {
-    /// The pipe is up (or was, this run).
+    /// Agent mode is turned on in Settings.
     pub enabled: bool,
     /// False after "Parar IA".
     pub active: bool,
@@ -97,6 +99,7 @@ mod tests {
             zoom: 1.0,
             agent: false,
             agent_waiting: None,
+            agent_waiting_by: None,
         };
         let json = serde_json::to_value(tab).unwrap();
         assert_eq!(json["groupSuggested"], false);

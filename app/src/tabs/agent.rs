@@ -3,13 +3,61 @@
 
 use super::*;
 
+/// Why the human has the tab, and where the page was when that began.
+pub struct Waiting {
+    /// Text shown in the UI.
+    pub text: String,
+    /// True when the agent asked for help itself; false when Godri detected the reason.
+    pub by_agent: bool,
+    /// Detection code the human is expected to resolve (`None` for an agent's own request).
+    pub code: Option<&'static str>,
+    /// Exact location (with fragment) when the tab was handed over.
+    pub href: String,
+}
+
+/// What the human resolved: only this code, only on this exact location.
+pub struct Resumed {
+    pub href: String,
+    pub code: &'static str,
+}
+
 /// Agent-specific state of a tab.
 #[derive(Default)]
 pub struct AgentTab {
-    /// Set while the human has the tab (captcha, login, payment); the reason is shown in the UI.
-    pub waiting: Option<String>,
-    /// URL the human handed back on; the page is not flagged again until it changes.
-    pub resumed_url: Option<String>,
+    /// Set while the human has the tab (captcha, login, payment).
+    pub waiting: Option<Waiting>,
+    pub resumed: Option<Resumed>,
+}
+
+impl AgentTab {
+    /// Hands the tab to the human. A tab already waiting keeps its first
+    /// reason. True when this call started the wait.
+    pub fn hand_off(&mut self, text: String, by_agent: bool, code: Option<&'static str>, href: String) -> bool {
+        if self.waiting.is_some() {
+            return false;
+        }
+        self.waiting = Some(Waiting { text, by_agent, code, href });
+        true
+    }
+
+    /// The human is done. Only the reason they handled, on the exact location
+    /// where it began, stops being flagged. False when the tab was not waiting.
+    pub fn resume(&mut self) -> bool {
+        let Some(waiting) = self.waiting.take() else { return false };
+        self.resumed = waiting.code.map(|code| Resumed { href: waiting.href, code });
+        true
+    }
+
+    /// Picks what to hand over for the detections found at `href` (the page's
+    /// real location). Any change of location, including `pushState` and
+    /// fragments, re-arms every detector.
+    pub fn decide(&mut self, codes: &[String], href: &str) -> Option<&'static str> {
+        if self.resumed.as_ref().is_some_and(|r| r.href != href) {
+            self.resumed = None;
+        }
+        let suppressed = self.resumed.as_ref().map(|r| r.code);
+        scope::first_unresolved(codes, suppressed)
+    }
 }
 
 /// What the agent is told about one of its tabs.
@@ -21,11 +69,6 @@ pub struct AgentInfo {
     pub waiting: Option<String>,
 }
 
-/// The URL without its fragment, to tell pages apart.
-fn page_key(url: &str) -> String {
-    url.split('#').next().unwrap_or(url).to_string()
-}
-
 impl Tabs {
     /// The tab, only when an agent may address it.
     fn agent_tab(&self, id: u32) -> Option<&Tab> {
@@ -33,14 +76,28 @@ impl Tabs {
     }
 
     /// Opens `url` in a new background Chromium tab of the agent workspace.
-    /// The user's active tab stays as it is.
-    pub fn agent_open(&mut self, url: &str) -> u32 {
+    /// The user's active tab stays as it is. Refuses beyond `max` agent tabs
+    /// (`too_many_tabs`) and when the browser view cannot be created.
+    pub fn agent_open(&mut self, url: &str, max: usize) -> Result<u32, &'static str> {
+        if self.tabs.iter().filter(|t| t.agent.is_some()).count() >= max {
+            return Err("too_many_tabs");
+        }
         self.push_tab(url.to_string(), initial_title(url), scope::WORKSPACE.to_string(), false);
         let index = self.tabs.len() - 1;
         self.tabs[index].agent = Some(AgentTab::default());
-        self.spawn_engine(index, EngineKind::Chromium, &[]);
+        if !self.spawn_engine(index, EngineKind::Chromium, &[]) {
+            self.tabs.pop();
+            return Err("tab_create_failed");
+        }
         self.sync_views();
-        self.tabs[index].id
+        Ok(self.tabs[index].id)
+    }
+
+    /// True when any Chromium view of the shared profile holds cookies for
+    /// `url`; `None` when there is no Chromium view to ask.
+    pub fn has_cookies_for(&self, url: &str) -> Option<bool> {
+        let engine = self.tabs.iter().filter_map(|t| t.engine.as_ref()).find(|e| e.kind() == EngineKind::Chromium)?;
+        Some(!engine.cookies(url).is_empty())
     }
 
     pub fn agent_infos(&self) -> Vec<AgentInfo> {
@@ -49,12 +106,13 @@ impl Tabs {
 
     pub fn agent_info(&self, id: u32) -> Option<AgentInfo> {
         let tab = self.agent_tab(id)?;
+        let waiting = tab.agent.as_ref().and_then(|a| a.waiting.as_ref());
         Some(AgentInfo {
             id: tab.id,
             url: tab.url.clone(),
             title: tab.title.clone(),
             loading: tab.engine.as_ref().is_some_and(|e| e.loading()),
-            waiting: tab.agent.as_ref().and_then(|a| a.waiting.clone()),
+            waiting: waiting.map(|w| w.text.clone()),
         })
     }
 
@@ -69,34 +127,36 @@ impl Tabs {
         true
     }
 
-    /// Hands the tab to the human: the agent's commands are refused until
-    /// it is handed back. The tab is brought to the front so the human sees it.
-    pub fn agent_set_waiting(&mut self, id: u32, reason: String, settings: &Settings) -> bool {
-        let Some(tab) = self.tabs.iter_mut().find(|t| t.id == id) else { return false };
-        let Some(agent) = tab.agent.as_mut().filter(|_| scope::addressable(&tab.workspace, true)) else {
-            return false;
-        };
-        agent.waiting = Some(reason);
-        self.select(id, settings);
-        true
+    /// Hands the tab to the human: the agent's commands are refused until it
+    /// is handed back. The tab is not brought to the front (the UI shows a
+    /// badge and a notice instead), so keystrokes never land in it by surprise.
+    /// `None` when the tab is not addressable; `Some(true)` when the wait began now.
+    pub fn agent_hand_off(&mut self, id: u32, text: String, by_agent: bool, code: Option<&'static str>) -> Option<bool> {
+        let tab = self.tabs.iter_mut().find(|t| t.id == id)?;
+        let href = tab.url.clone();
+        let agent = tab.agent.as_mut().filter(|_| scope::addressable(&tab.workspace, true))?;
+        Some(agent.hand_off(text, by_agent, code, href))
     }
 
-    /// The human is done: the agent may act again. The page is not flagged
-    /// again until its URL changes (a login field stays on a page after logging in).
+    /// Like `agent_hand_off` for what Godri detected at `href`.
+    pub fn agent_hand_off_detected(&mut self, id: u32, code: &'static str, href: &str) -> Option<bool> {
+        let text = scope::detection_reason(code)?.to_string();
+        let tab = self.tabs.iter_mut().find(|t| t.id == id)?;
+        let agent = tab.agent.as_mut().filter(|_| scope::addressable(&tab.workspace, true))?;
+        Some(agent.hand_off(text, false, Some(code), href.to_string()))
+    }
+
+    /// What to hand over for the detections at `href`, if anything.
+    pub fn agent_decide(&mut self, id: u32, codes: &[String], href: &str) -> Option<&'static str> {
+        let tab = self.tabs.iter_mut().find(|t| t.id == id)?;
+        tab.agent.as_mut().filter(|_| scope::addressable(&tab.workspace, true))?.decide(codes, href)
+    }
+
+    /// The human is done: the agent may act again. Only the reason they
+    /// handled stops being flagged, and only on the exact location.
     pub fn agent_resume(&mut self, id: u32) -> bool {
         let Some(tab) = self.tabs.iter_mut().find(|t| t.id == id) else { return false };
-        let url = page_key(&tab.url);
-        let Some(agent) = tab.agent.as_mut().filter(|a| a.waiting.is_some()) else { return false };
-        agent.waiting = None;
-        agent.resumed_url = Some(url);
-        true
-    }
-
-    /// True while the page is the one the human handed back on.
-    pub fn agent_resumed_here(&self, id: u32) -> bool {
-        let Some(tab) = self.agent_tab(id) else { return false };
-        let resumed = tab.agent.as_ref().and_then(|a| a.resumed_url.as_deref());
-        resumed == Some(page_key(&tab.url).as_str())
+        tab.agent.as_mut().is_some_and(AgentTab::resume)
     }
 
     /// Closes an agent tab without putting it on the reopen stack.
@@ -111,12 +171,60 @@ impl Tabs {
 
 #[cfg(test)]
 mod tests {
-    use super::page_key;
+    use super::*;
+
+    fn codes(list: &[&str]) -> Vec<String> {
+        list.iter().map(|c| c.to_string()).collect()
+    }
+
+    fn waiting_on(code: &'static str, href: &str) -> AgentTab {
+        let mut tab = AgentTab::default();
+        tab.hand_off("x".into(), false, Some(code), href.into());
+        tab
+    }
 
     #[test]
-    fn pages_are_told_apart_ignoring_the_fragment() {
-        assert_eq!(page_key("https://a.com/x#top"), "https://a.com/x");
-        assert_eq!(page_key("https://a.com/x"), "https://a.com/x");
-        assert_ne!(page_key("https://a.com/x?step=2"), page_key("https://a.com/x"));
+    fn resuming_silences_only_the_handled_reason() {
+        let mut tab = waiting_on("captcha", "https://shop.test/checkout");
+        assert!(tab.resume());
+        let here = "https://shop.test/checkout";
+        assert_eq!(tab.decide(&codes(&["captcha"]), here), None);
+        assert_eq!(tab.decide(&codes(&["captcha", "card"]), here), Some("card"));
+        assert_eq!(tab.decide(&codes(&["captcha", "password"]), here), Some("password"));
+        assert_eq!(tab.decide(&codes(&["captcha", "payment"]), here), Some("payment"));
+    }
+
+    #[test]
+    fn any_location_change_rearms_every_detector() {
+        let mut tab = waiting_on("captcha", "https://shop.test/a");
+        tab.resume();
+        assert_eq!(tab.decide(&codes(&["captcha"]), "https://shop.test/a"), None);
+        assert_eq!(tab.decide(&codes(&["captcha"]), "https://shop.test/a#step2"), Some("captcha"));
+        assert_eq!(tab.decide(&codes(&["captcha"]), "https://shop.test/a"), Some("captcha"), "re-armed for good");
+    }
+
+    #[test]
+    fn pushstate_to_a_card_form_is_flagged_after_a_resume() {
+        let mut tab = waiting_on("password", "https://bank.test/login");
+        tab.resume();
+        assert_eq!(tab.decide(&codes(&["password"]), "https://bank.test/login"), None);
+        assert_eq!(tab.decide(&codes(&["card"]), "https://bank.test/pay"), Some("card"));
+    }
+
+    #[test]
+    fn an_agent_request_suppresses_nothing_when_returned() {
+        let mut tab = AgentTab::default();
+        assert!(tab.hand_off("preciso de ajuda".into(), true, None, "https://a.test/".into()));
+        assert!(tab.resume());
+        assert_eq!(tab.decide(&codes(&["password"]), "https://a.test/"), Some("password"));
+    }
+
+    #[test]
+    fn a_waiting_tab_keeps_its_first_reason() {
+        let mut tab = AgentTab::default();
+        assert!(tab.hand_off("primeiro".into(), false, Some("password"), "u".into()));
+        assert!(!tab.hand_off("segundo".into(), true, None, "u".into()));
+        assert_eq!(tab.waiting.as_ref().map(|w| w.text.as_str()), Some("primeiro"));
+        assert!(!AgentTab::default().resume(), "resuming a tab that is not waiting does nothing");
     }
 }

@@ -210,15 +210,17 @@ impl Tabs {
     }
 
     /// Replaces the engine of tab `index` with a new one of `kind` on its URL.
-    fn spawn_engine(&mut self, index: usize, kind: EngineKind, cookies: &[String]) {
-        let Some(tab) = self.tabs.get_mut(index) else { return };
-        let engine = self.factory.create(kind, &tab.url, cookies, tab.agent.is_some());
+    /// False when the view could not be created; the tab then keeps what it had.
+    fn spawn_engine(&mut self, index: usize, kind: EngineKind, cookies: &[String]) -> bool {
+        let Some(tab) = self.tabs.get_mut(index) else { return false };
+        let Ok(engine) = self.factory.create(kind, &tab.url, cookies, tab.agent.is_some()) else { return false };
         if tab.zoom != 1.0 {
             engine.set_zoom(tab.zoom);
         }
         tab.engine = Some(engine);
         tab.kind = kind;
         tab.hibernated = false;
+        true
     }
 
     /// Shows the active tab's engine inside the UI's layout rect and hides
@@ -515,7 +517,8 @@ impl Tabs {
                 workspace: t.workspace.clone(),
                 zoom: t.zoom,
                 agent: t.agent.is_some(),
-                agent_waiting: t.agent.as_ref().and_then(|a| a.waiting.clone()),
+                agent_waiting: t.agent.as_ref().and_then(|a| a.waiting.as_ref()).map(|w| w.text.clone()),
+                agent_waiting_by: t.agent.as_ref().and_then(|a| a.waiting.as_ref()).map(|w| if w.by_agent { "ai" } else { "godri" }),
             })
             .collect()
     }

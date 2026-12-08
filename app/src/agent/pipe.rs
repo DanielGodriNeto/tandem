@@ -4,17 +4,40 @@
 
 use std::fs::File;
 use std::io::{self, BufRead, BufReader, Read, Write};
-use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+use std::sync::{mpsc, Arc};
+use std::time::{Duration, Instant};
 
 use super::winsec;
 
 pub const PIPE_NAME: &str = r"\\.\pipe\godri-agent";
-/// Longest request line accepted.
-pub const MAX_REQUEST: usize = 128 * 1024;
+/// Longest request line accepted; a longer one ends the connection.
+pub const MAX_REQUEST: usize = 64 * 1024;
 const MAX_CONNECTIONS: usize = 16;
+/// A connection that sends nothing for this long is closed.
+pub const IDLE_LIMIT: Duration = Duration::from_secs(60);
+/// Refused requests (bad JSON or wrong token) a connection may make before it is closed.
+const MAX_STRIKES: u8 = 3;
 
-pub type Handler = Arc<dyn Fn(&str) -> String + Send + Sync>;
+/// State of one connection that the handler can change.
+#[derive(Default)]
+pub struct Conn {
+    strikes: u8,
+    /// The handler asks for the connection to end after this reply.
+    pub close: bool,
+}
+
+impl Conn {
+    /// Counts a refused request; the third one closes the connection.
+    pub fn strike(&mut self) {
+        self.strikes = self.strikes.saturating_add(1);
+        if self.strikes >= MAX_STRIKES {
+            self.close = true;
+        }
+    }
+}
+
+pub type Handler = Arc<dyn Fn(&str, &mut Conn) -> String + Send + Sync>;
 
 pub struct Server {
     stop: Arc<AtomicBool>,
@@ -65,20 +88,75 @@ fn accept_loop(mut pipe: File, stop: &AtomicBool, handler: &Handler) {
 }
 
 fn serve(connection: File, handler: &Handler) {
-    let mut reader = BufReader::new(&connection);
-    let mut writer = &connection;
+    let connection = Arc::new(connection);
+    let clock = Arc::new(IdleClock::new());
+    let (done, watching) = mpsc::channel::<()>();
+    let (dog_connection, dog_clock) = (connection.clone(), clock.clone());
+    let _ = std::thread::Builder::new().name("agent-idle".into()).spawn(move || watch_idle(&dog_connection, &dog_clock, &watching));
+    let mut reader = BufReader::new(&*connection);
+    let mut writer = &*connection;
+    let mut conn = Conn::default();
     loop {
-        let reply = match read_line_capped(&mut reader, MAX_REQUEST) {
-            Ok(Line::Text(line)) => handler(&line),
-            Ok(Line::TooLong) => r#"{"ok":false,"error":"request_too_large"}"#.to_string(),
+        clock.reading();
+        let line = read_line_capped(&mut reader, MAX_REQUEST);
+        clock.busy();
+        let (reply, last) = match line {
+            Ok(Line::Text(line)) => (handler(&line, &mut conn), conn.close),
+            Ok(Line::TooLong) => (r#"{"ok":false,"error":"request_too_large"}"#.to_string(), true),
             Ok(Line::End) | Err(_) => break,
         };
-        if writer.write_all(reply.as_bytes()).and_then(|()| writer.write_all(b"\n")).is_err() {
+        if writer.write_all(reply.as_bytes()).and_then(|()| writer.write_all(b"\n")).is_err() || last {
             break;
         }
     }
     let _ = writer.flush();
     let _ = connection.sync_all(); // lets the client read the last reply
+    drop(done); // wakes the watchdog so it ends with the connection
+}
+
+/// When the connection last started waiting for a request, in ms since it opened.
+struct IdleClock {
+    start: Instant,
+    /// `u64::MAX` while a request is being handled.
+    waiting_since: AtomicU64,
+}
+
+impl IdleClock {
+    fn new() -> Self {
+        Self { start: Instant::now(), waiting_since: AtomicU64::new(0) }
+    }
+
+    fn now_ms(&self) -> u64 {
+        self.start.elapsed().as_millis() as u64
+    }
+
+    fn reading(&self) {
+        self.waiting_since.store(self.now_ms(), Ordering::SeqCst);
+    }
+
+    fn busy(&self) {
+        self.waiting_since.store(u64::MAX, Ordering::SeqCst);
+    }
+
+    fn expired(&self) -> bool {
+        idle_expired(self.waiting_since.load(Ordering::SeqCst), self.now_ms(), IDLE_LIMIT)
+    }
+}
+
+/// True when a connection has waited for a request longer than `limit`.
+/// `waiting_since` is `u64::MAX` while a request is being handled.
+pub fn idle_expired(waiting_since_ms: u64, now_ms: u64, limit: Duration) -> bool {
+    waiting_since_ms != u64::MAX && now_ms.saturating_sub(waiting_since_ms) > limit.as_millis() as u64
+}
+
+/// Cancels the blocked read of an idle connection so its thread can end.
+fn watch_idle(connection: &File, clock: &IdleClock, finished: &mpsc::Receiver<()>) {
+    while let Err(mpsc::RecvTimeoutError::Timeout) = finished.recv_timeout(Duration::from_secs(1)) {
+        if clock.expired() {
+            winsec::cancel_pending_io(connection);
+            return;
+        }
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -119,6 +197,30 @@ mod tests {
         assert_eq!(read_line_capped(&mut input, 100).unwrap(), Line::Text("one".into()));
         assert_eq!(read_line_capped(&mut input, 100).unwrap(), Line::Text("two".into()));
         assert_eq!(read_line_capped(&mut input, 100).unwrap(), Line::End);
+    }
+
+    #[test]
+    fn the_request_cap_is_64_kb() {
+        assert_eq!(MAX_REQUEST, 64 * 1024);
+    }
+
+    #[test]
+    fn the_third_refused_request_closes_the_connection() {
+        let mut conn = Conn::default();
+        conn.strike();
+        conn.strike();
+        assert!(!conn.close);
+        conn.strike();
+        assert!(conn.close);
+    }
+
+    #[test]
+    fn idle_connections_expire_only_while_waiting_for_a_request() {
+        let limit = Duration::from_secs(60);
+        assert!(!idle_expired(0, 59_000, limit));
+        assert!(idle_expired(0, 61_000, limit));
+        assert!(!idle_expired(u64::MAX, 10_000_000, limit), "a request being handled is not idle");
+        assert!(!idle_expired(5_000, 4_000, limit));
     }
 
     #[test]

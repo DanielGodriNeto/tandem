@@ -9,6 +9,7 @@ const FILE: &str = "settings.json";
 const SEARCH_ENGINES: &[&str] = &["duckduckgo", "google", "bing", "brave", "startpage"];
 const DEFAULT_SEARCH: &str = "duckduckgo";
 const DEFAULT_HIBERNATE_MINUTES: u64 = 15;
+const DEFAULT_AGENT_MAX_TABS: usize = 8;
 
 /// Which engine opens web pages.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -67,6 +68,41 @@ impl Settings {
     pub fn restore_session(&self) -> bool {
         self.0.get("restoreSession").and_then(Value::as_bool).unwrap_or(true)
     }
+
+    /// AI agent mode is opt-in: off unless the user turned it on in Settings.
+    pub fn agent_mode(&self) -> bool {
+        self.0.get("agentMode").and_then(Value::as_bool).unwrap_or(false)
+    }
+
+    /// Hosts where the user allowed the agent to run scripts (`eval`).
+    pub fn agent_eval_hosts(&self) -> Vec<String> {
+        let list = self.0.get("agentEvalHosts").and_then(Value::as_array);
+        list.map(|a| a.iter().filter_map(Value::as_str).map(str::to_ascii_lowercase).collect()).unwrap_or_default()
+    }
+
+    pub fn agent_eval_allowed(&self, host: &str) -> bool {
+        let host = host.to_ascii_lowercase();
+        !host.is_empty() && host != "-" && self.agent_eval_hosts().contains(&host)
+    }
+
+    /// Adds `host` to the allowed eval hosts (no duplicates).
+    pub fn allow_agent_eval(&mut self, host: &str) {
+        let host = host.to_ascii_lowercase();
+        if host.is_empty() || host == "-" || self.agent_eval_allowed(&host) {
+            return;
+        }
+        let mut hosts = self.agent_eval_hosts();
+        hosts.push(host);
+        if let Some(object) = self.0.as_object_mut() {
+            object.insert("agentEvalHosts".into(), Value::from(hosts));
+        }
+    }
+
+    /// Most tabs the agent may have open at once.
+    pub fn agent_max_tabs(&self) -> usize {
+        let value = self.0.get("agentMaxTabs").and_then(Value::as_u64).unwrap_or(DEFAULT_AGENT_MAX_TABS as u64);
+        value.clamp(1, 32) as usize
+    }
 }
 
 pub fn load() -> Settings {
@@ -119,6 +155,36 @@ mod tests {
         assert_eq!(s.hibernate_minutes(), 15);
         assert!(s.restore_session());
         assert_eq!(settings(json!({"hibernateMinutes": -5})).hibernate_minutes(), 15);
+    }
+
+    #[test]
+    fn agent_mode_is_off_unless_the_user_turned_it_on() {
+        assert!(!Settings::default().agent_mode());
+        assert!(!settings(json!({"agentMode": "yes"})).agent_mode());
+        assert!(settings(json!({"agentMode": true})).agent_mode());
+    }
+
+    #[test]
+    fn eval_hosts_are_remembered_per_host_without_duplicates() {
+        let mut s = Settings::default();
+        assert!(!s.agent_eval_allowed("example.com"));
+        s.allow_agent_eval("Example.com");
+        s.allow_agent_eval("example.com");
+        assert!(s.agent_eval_allowed("EXAMPLE.com"));
+        assert!(!s.agent_eval_allowed("other.com"));
+        assert!(!s.agent_eval_allowed(""));
+        s.allow_agent_eval("-");
+        assert!(!s.agent_eval_allowed("-"), "a tab without a host can never be allowed");
+        assert_eq!(s.agent_eval_hosts(), vec!["example.com".to_string()]);
+        assert_eq!(s.value()["agentEvalHosts"][0], "example.com");
+    }
+
+    #[test]
+    fn agent_tab_cap_defaults_to_eight_and_is_bounded() {
+        assert_eq!(Settings::default().agent_max_tabs(), 8);
+        assert_eq!(settings(json!({"agentMaxTabs": 0})).agent_max_tabs(), 1);
+        assert_eq!(settings(json!({"agentMaxTabs": 500})).agent_max_tabs(), 32);
+        assert_eq!(settings(json!({"agentMaxTabs": 3})).agent_max_tabs(), 3);
     }
 
     #[test]

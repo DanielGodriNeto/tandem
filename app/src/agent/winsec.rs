@@ -46,6 +46,7 @@ extern "system" {
         sa: *mut SecurityAttributes,
     ) -> Handle;
     fn ConnectNamedPipe(pipe: Handle, overlapped: *mut c_void) -> i32;
+    fn CancelIoEx(file: Handle, overlapped: *mut c_void) -> i32;
     fn GetCurrentProcess() -> *mut c_void;
     fn LocalFree(mem: *mut c_void) -> *mut c_void;
     fn AttachConsole(pid: u32) -> i32;
@@ -236,6 +237,13 @@ pub fn wait_for_client(pipe: &File) -> io::Result<()> {
         (0, err) if err.raw_os_error() != Some(ERROR_PIPE_CONNECTED) => Err(err),
         _ => Ok(()),
     }
+}
+
+/// Cancels the read another thread is blocked in on `pipe`, which then fails.
+pub fn cancel_pending_io(pipe: &File) {
+    use std::os::windows::io::AsRawHandle;
+    // SAFETY: the handle is a live pipe instance; a null OVERLAPPED cancels every pending request on it.
+    unsafe { CancelIoEx(pipe.as_raw_handle() as Handle, std::ptr::null_mut()) };
 }
 
 /// Makes `println!` work from the GUI-subsystem exe: attaches to the parent

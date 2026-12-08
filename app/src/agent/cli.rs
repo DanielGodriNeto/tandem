@@ -26,7 +26,8 @@ pub fn run(args: &[String]) -> i32 {
         Ok(args) => args,
         Err(message) => return fail("usage", message),
     };
-    let Some(token) = read_token() else { return fail("godri_not_running", "no agent token; start Godri first") };
+    // Without a token file the request still goes out: a Godri with agent mode off answers `disabled`.
+    let token = read_token().unwrap_or_default();
     let line = json!({ "token": token, "cmd": name, "args": request }).to_string();
     let reply = match exchange(&line) {
         Ok(reply) => reply,

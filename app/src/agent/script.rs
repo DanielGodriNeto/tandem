@@ -4,6 +4,7 @@
 use serde_json::{json, Value};
 
 use super::proto::{truncate_utf8, Response, WaitTarget, MAX_TEXT};
+use super::rules;
 
 fn lit(text: &str) -> String {
     serde_json::to_string(text).unwrap_or_else(|_| "\"\"".into())
@@ -24,12 +25,44 @@ pub fn click(selector: &str) -> String {
     )
 }
 
+fn list(items: &[&str]) -> String {
+    serde_json::to_string(items).unwrap_or_else(|_| "[]".into())
+}
+
+/// JS function `(element) => 'password' | 'card' | ''`, built from the same
+/// hint lists `rules::sensitive_kind` uses.
+fn sensitive_fn() -> String {
+    r#"function(e){try{var f=function(s){return String(s||'').toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]/g,'')};
+if(String(e.type||'').toLowerCase()==='password')return 'password';
+var t=String(e.getAttribute('autocomplete')||'').toLowerCase().split(/\s+/),i,j;
+for(i=0;i<t.length;i++){if(__PWAC__.indexOf(t[i])>=0)return 'password';if(t[i].indexOf('cc-')===0)return 'card';}
+var v=[e.getAttribute('name'),e.id,e.getAttribute('aria-label'),e.getAttribute('placeholder')].map(f);
+var pw=__PW__,cc=__CC__;
+for(i=0;i<v.length;i++)for(j=0;j<pw.length;j++)if(v[i].indexOf(pw[j])>=0)return 'password';
+for(i=0;i<v.length;i++)for(j=0;j<cc.length;j++)if(v[i].indexOf(cc[j])>=0)return 'card';
+return '';}catch(x){return '';}}"#
+        .replace("__PWAC__", &list(rules::PASSWORD_AUTOCOMPLETE))
+        .replace("__PW__", &list(rules::PASSWORD_HINTS))
+        .replace("__CC__", &list(rules::CARD_HINTS))
+}
+
+/// Runs the agent's script. While it runs (synchronously), reading or writing
+/// a password or card field through the usual DOM paths throws. Async code and
+/// other realms (a new iframe's prototypes) are not covered.
 pub fn eval(js: &str) -> String {
-    format!(
-        "(function(){{try{{return {{ok:true,value:(0,eval)({})}};}}\
-         catch(x){{return {{ok:false,error:String(x&&x.message||x)}};}}}})()",
-        lit(js)
-    )
+    r#"(function(js){var S=__SENS__;var G=[];
+var guard=function(o,k,mk){var d=Object.getOwnPropertyDescriptor(o,k);if(!d)return;G.push([o,k,d]);Object.defineProperty(o,k,mk(d));};
+var block=function(){throw new Error('refused_sensitive_field');};
+var IP=HTMLInputElement.prototype,TP=HTMLTextAreaElement.prototype;
+[IP,TP].forEach(function(P){guard(P,'value',function(d){return {configurable:true,enumerable:d.enumerable,
+get:function(){if(S(this))block();return d.get.call(this)},set:function(v){if(S(this))block();d.set.call(this,v)}};});
+guard(P,'setRangeText',function(d){return {configurable:true,writable:true,value:function(){if(S(this))block();return d.value.apply(this,arguments)}};});});
+guard(Element.prototype,'setAttribute',function(d){return {configurable:true,writable:true,value:function(n){if(String(n).toLowerCase()==='value'&&S(this))block();return d.value.apply(this,arguments)}};});
+guard(Document.prototype,'execCommand',function(d){return {configurable:true,writable:true,value:function(){var a=document.activeElement;if(a&&S(a))block();return d.value.apply(this,arguments)}};});
+try{return {ok:true,value:(0,eval)(js)};}catch(x){return {ok:false,error:String(x&&x.message||x)};}
+finally{G.forEach(function(g){Object.defineProperty(g[0],g[1],g[2]);});}})(__JS__)"#
+        .replace("__SENS__", &sensitive_fn())
+        .replace("__JS__", &lit(js))
 }
 
 /// Marks the element `type` will write to and reports what it is.
@@ -47,22 +80,21 @@ pub fn type_find(selector: &str, nonce: u64) -> String {
     )
 }
 
-/// Writes `text` into the marked element and removes the mark.
+/// Writes `text` into the marked element and removes the mark. The element is
+/// checked again here, so a field that changed after `type_find` is still refused.
 pub fn type_apply(nonce: u64, text: &str) -> String {
-    format!(
-        "(function(n,t){{try{{var e=document.querySelector('[data-godri-t=\"'+n+'\"]');\
-         if(!e)return {{ok:false,error:'gone'}};e.removeAttribute('data-godri-t');\
-         if(String(e.type).toLowerCase()==='password')return {{ok:false,error:'refused_password_field'}};\
-         e.focus();\
-         if(e.tagName==='INPUT'||e.tagName==='TEXTAREA'){{\
-         var d=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),'value');\
-         if(d&&d.set)d.set.call(e,t);else e.value=t;}}else{{e.textContent=t;}}\
-         e.dispatchEvent(new Event('input',{{bubbles:true}}));\
-         e.dispatchEvent(new Event('change',{{bubbles:true}}));return {{ok:true}};}}\
-         catch(x){{return {{ok:false,error:'type_failed'}};}}}})({},{})",
-        lit(&nonce.to_string()),
-        lit(text)
-    )
+    r#"(function(n,t,S){try{var e=document.querySelector('[data-godri-t="'+n+'"]');
+if(!e)return {ok:false,error:'gone'};e.removeAttribute('data-godri-t');
+var k=S(e);if(k==='password')return {ok:false,error:'refused_password_field'};
+if(k==='card')return {ok:false,error:'refused_card_field'};
+e.focus();
+if(e.tagName==='INPUT'||e.tagName==='TEXTAREA'){var d=Object.getOwnPropertyDescriptor(Object.getPrototypeOf(e),'value');
+if(d&&d.set)d.set.call(e,t);else e.value=t;}else{e.textContent=t;}
+e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));return {ok:true};}
+catch(x){return {ok:false,error:'type_failed'};}})(__N__,__T__,__SENS__)"#
+        .replace("__SENS__", &sensitive_fn())
+        .replace("__N__", &lit(&nonce.to_string()))
+        .replace("__T__", &lit(text)) // agent text goes in last: nothing after it may be substituted
 }
 
 pub fn type_abort(nonce: u64) -> String {
@@ -73,16 +105,27 @@ pub fn type_abort(nonce: u64) -> String {
     )
 }
 
-/// Looks for what needs a human: a password field, a card field or a captcha.
-/// Answers the code (`password`, `card`, `captcha`) or an empty string.
+/// Looks for everything that needs a human: password and card fields (also
+/// in same-origin iframes), captchas, and card or captcha iframes from other
+/// origins. Answers `{codes: [...], href}`; `href` is where the page really is.
 pub fn detect() -> String {
-    "(function(){try{var q=function(s){return document.querySelector(s)};\
-     if(q('input[type=password]'))return 'password';\
-     if(q('input[autocomplete^=\"cc-\"],input[autocomplete*=\" cc-\"]'))return 'card';\
-     if(q('iframe[src*=\"recaptcha\"],iframe[src*=\"hcaptcha\"],iframe[src*=\"challenges.cloudflare.com\"],\
-.g-recaptcha,.h-captcha,.cf-turnstile'))return 'captcha';\
-     return '';}catch(x){return '';}})()"
-        .to_string()
+    r#"(function(){var S=__SENS__,codes=[],add=function(c){if(codes.indexOf(c)<0)codes.push(c)};
+var CAP=__CAP__,PAY=__PAY__;
+var kind=function(src){var l=String(src||'').toLowerCase(),i,h='';
+for(i=0;i<CAP.length;i++)if(l.indexOf(CAP[i])>=0)return 'captcha';
+try{h=new URL(src,location.href).hostname.toLowerCase();}catch(x){return '';}
+for(i=0;i<PAY.length;i++)if(h===PAY[i]||h.slice(-PAY[i].length-1)==='.'+PAY[i])return 'frame_payment';return '';};
+var scan=function(d,depth){try{var els=d.querySelectorAll('input,textarea'),i,k;
+for(i=0;i<els.length;i++){k=S(els[i]);if(k)add(k);}
+if(d.querySelector('.g-recaptcha,.h-captcha,.cf-turnstile'))add('captcha');
+var fr=d.querySelectorAll('iframe');
+for(i=0;i<fr.length;i++){var sub=null;try{sub=fr[i].contentDocument;}catch(x){}
+if(sub&&depth<3)scan(sub,depth+1);else{k=kind(fr[i].getAttribute('src'));if(k)add(k);}}}catch(x){}};
+try{scan(document,0);}catch(x){}
+return {codes:codes,href:location.href};})()"#
+        .replace("__SENS__", &sensitive_fn())
+        .replace("__CAP__", &list(rules::CAPTCHA_FRAMES))
+        .replace("__PAY__", &list(rules::PAYMENT_FRAME_HOSTS))
 }
 
 /// Selector probe for `wait`; `load` is answered from the engine's own state first.
@@ -132,12 +175,14 @@ pub fn shape_facts(raw: &str) -> Response {
     }
 }
 
-/// `detect` result: the UI text of what was found, or `null`.
+/// `detect` result: `{codes, href}` as the page reported them (unknown codes are dropped later).
 pub fn shape_detect(raw: &str) -> Response {
-    match parse(raw) {
-        Some(Value::String(code)) => Response::ok(json!({ "detected": super::rules::detection_reason(&code) })),
-        _ => Response::err("bad_result"),
-    }
+    let Some(Value::Object(found)) = parse(raw) else { return Response::err("bad_result") };
+    let codes: Vec<&str> = found.get("codes").and_then(Value::as_array).map_or_else(Vec::new, |list| {
+        list.iter().filter_map(Value::as_str).filter(|c| rules::detection_reason(c).is_some()).collect()
+    });
+    let href = found.get("href").and_then(Value::as_str).unwrap_or("");
+    Response::ok(json!({ "codes": codes, "href": href }))
 }
 
 pub fn shape_probe(raw: &str) -> Response {
@@ -163,6 +208,14 @@ mod tests {
     fn typed_text_cannot_break_out_of_its_literal() {
         let script = type_apply(7, "x'+alert(1)+'\n</script>");
         assert!(script.contains(r#""x'+alert(1)+'\n</script>""#), "{script}");
+    }
+
+    #[test]
+    fn agent_text_that_looks_like_a_placeholder_stays_text() {
+        let typed = type_apply(1, "__SENS__");
+        assert!(typed.contains(r#""__SENS__""#));
+        let evaled = eval("'__SENS__'");
+        assert!(evaled.ends_with(r#"("'__SENS__'")"#));
     }
 
     #[test]
@@ -193,10 +246,38 @@ mod tests {
     }
 
     #[test]
-    fn detection_answers_with_ui_text_or_null() {
-        assert_eq!(shape_detect(r#""password""#).data.unwrap()["detected"], "Campo de senha na página");
-        assert!(shape_detect(r#""""#).data.unwrap()["detected"].is_null());
+    fn detection_answers_with_known_codes_and_the_real_location() {
+        let data = shape_detect(r#"{"codes":["password","bogus","captcha",5],"href":"https://a.com/#x"}"#).data.unwrap();
+        assert_eq!(data["codes"], json!(["password", "captcha"]));
+        assert_eq!(data["href"], "https://a.com/#x");
+        assert_eq!(shape_detect(r#"{"codes":[],"href":""}"#).data.unwrap()["codes"], json!([]));
         assert!(shape_detect("5").error.is_some());
+    }
+
+    #[test]
+    fn detection_script_scans_iframes_and_carries_the_hint_lists() {
+        let js = detect();
+        for needle in ["contentDocument", "senha", "cartao", "tarjeta", "validade", "recaptcha", "stripe.com", "href:location.href"] {
+            assert!(js.contains(needle), "{needle}");
+        }
+        assert!(!js.contains("__"), "unfilled placeholder");
+    }
+
+    #[test]
+    fn type_apply_rechecks_the_field_and_embeds_the_same_rules() {
+        let js = type_apply(3, "x");
+        assert!(js.contains("refused_password_field") && js.contains("refused_card_field"));
+        assert!(js.contains("current-password") && js.contains("cartao"));
+        assert!(!js.contains("__"), "unfilled placeholder");
+    }
+
+    #[test]
+    fn eval_guards_sensitive_fields_and_restores_the_page() {
+        let js = eval("1+1");
+        assert!(js.contains("refused_sensitive_field"));
+        assert!(js.contains("finally"), "the page's own setters must be restored");
+        assert!(js.ends_with(r#"("1+1")"#));
+        assert!(!js.contains("__"), "unfilled placeholder");
     }
 
     #[test]
