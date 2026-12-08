@@ -21,6 +21,7 @@ mod hibernate;
 mod library;
 mod memory;
 mod model;
+mod page_menu;
 mod protocol;
 mod reader;
 mod router;

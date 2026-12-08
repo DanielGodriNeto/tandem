@@ -1,0 +1,221 @@
+//! The right-click menu of Chromium pages: which entries Godri adds, which native entries
+//! it keeps, and how they are laid out. Pure logic; `webview2_ext` applies it to WebView2.
+
+/// Longest address or selection the menu acts on.
+const MAX_TEXT: usize = 2_000;
+/// Longest selection quoted in the "search" label.
+const LABEL_TEXT: usize = 28;
+
+/// Where a page opened from the menu goes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Placement {
+    /// A new active tab.
+    Foreground,
+    /// A new tab behind the current one.
+    Background,
+    /// A new tab in the current tab's stack (group), made if it has none.
+    Stack,
+}
+
+/// What a chosen custom entry does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Action {
+    /// Opens `text` (an address or search words) in a new tab.
+    Open(Placement, String),
+    /// Puts the text on the clipboard.
+    Copy(String),
+    /// Opens the page's DevTools.
+    Inspect,
+}
+
+/// What the user right-clicked, as far as the menu cares.
+#[derive(Debug, Default, Clone)]
+pub struct Target {
+    pub link: Option<String>,
+    pub selection: Option<String>,
+    pub editable: bool,
+}
+
+/// One entry Godri adds to the menu.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Custom {
+    pub label: String,
+    pub action: Action,
+}
+
+/// A place in the finished menu.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Slot {
+    /// The native entry at this index of the original list.
+    Native(usize),
+    /// The custom entry at this index.
+    Custom(usize),
+    Separator,
+}
+
+/// `text` when it is a web address (http or https, no spaces or control characters, bounded).
+pub fn web_url(text: &str) -> Option<String> {
+    let text = text.trim();
+    let rest = text.strip_prefix("https://").or_else(|| text.strip_prefix("http://"))?;
+    let clean = text.len() <= MAX_TEXT && !text.chars().any(|c| c.is_whitespace() || c.is_control());
+    (clean && !rest.is_empty()).then(|| text.to_string())
+}
+
+/// Search words from a selection: whitespace collapsed, bounded, `None` when blank.
+pub fn search_words(selection: &str) -> Option<String> {
+    let words = selection.split_whitespace().collect::<Vec<_>>().join(" ");
+    let words: String = words.chars().take(MAX_TEXT).collect();
+    (!words.is_empty()).then_some(words)
+}
+
+fn shorten(text: &str) -> String {
+    if text.chars().count() <= LABEL_TEXT {
+        return text.to_string();
+    }
+    let head: String = text.chars().take(LABEL_TEXT).collect();
+    format!("{}...", head.trim_end())
+}
+
+/// The entries Godri adds for `target`, in display order.
+pub fn customs(target: &Target) -> Vec<Custom> {
+    let mut out = Vec::new();
+    if let Some(link) = target.link.as_deref().and_then(web_url) {
+        let entry = |label: &str, action| Custom { label: label.to_string(), action };
+        out.push(entry("Abrir link em nova aba", Action::Open(Placement::Foreground, link.clone())));
+        out.push(entry("Abrir link em segundo plano", Action::Open(Placement::Background, link.clone())));
+        out.push(entry("Abrir link na pilha", Action::Open(Placement::Stack, link.clone())));
+        out.push(entry("Copiar endereço do link", Action::Copy(link)));
+    }
+    if let Some(words) = target.selection.as_deref().and_then(search_words).filter(|_| !target.editable) {
+        out.push(Custom { label: format!("Pesquisar \"{}\"", shorten(&words)), action: Action::Open(Placement::Foreground, words) });
+    }
+    out.push(Custom { label: "Inspecionar".to_string(), action: Action::Inspect });
+    out
+}
+
+/// Native entries Godri keeps: editing, images, page navigation and print. Everything else
+/// (open in a new window, share, web capture, ...) is dropped because Godri has its own.
+pub fn keep_native(name: &str) -> bool {
+    matches!(
+        name,
+        "cut" | "copy" | "paste" | "pasteAsPlainText" | "selectAll" | "undo" | "redo" | "saveImageAs" | "copyImage" | "copyImageLocation" | "back" | "forward" | "reload" | "print"
+    )
+}
+
+/// The final menu: custom entries first, then the kept native ones. `native` lists each
+/// original entry as `(name, is_separator)`. Separators never lead, trail or repeat.
+pub fn layout(native: &[(String, bool)], custom_count: usize) -> Vec<Slot> {
+    let mut slots: Vec<Slot> = (0..custom_count).map(Slot::Custom).collect();
+    for (index, (name, separator)) in native.iter().enumerate() {
+        if *separator || keep_native(name) {
+            let slot = if *separator { Slot::Separator } else { Slot::Native(index) };
+            push_tidy(&mut slots, slot, custom_count);
+        }
+    }
+    if slots.last() == Some(&Slot::Separator) {
+        slots.pop();
+    }
+    slots
+}
+
+/// Adds `slot`; the first native entry after the customs gets a separator before it.
+fn push_tidy(slots: &mut Vec<Slot>, slot: Slot, custom_count: usize) {
+    let last = slots.last().copied();
+    match (slot, last) {
+        (Slot::Separator, None | Some(Slot::Separator)) => {}
+        (Slot::Native(_), Some(Slot::Custom(_))) if custom_count > 0 => {
+            slots.push(Slot::Separator);
+            slots.push(slot);
+        }
+        (Slot::Separator, Some(Slot::Custom(_))) => {}
+        _ => slots.push(slot),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn n(items: &[(&str, bool)]) -> Vec<(String, bool)> {
+        items.iter().map(|(a, b)| (a.to_string(), *b)).collect()
+    }
+
+    #[test]
+    fn only_web_addresses_are_accepted() {
+        assert_eq!(web_url(" https://a.com/x?y=1 ").as_deref(), Some("https://a.com/x?y=1"));
+        assert!(web_url("http://a.com").is_some());
+        for bad in ["javascript:alert(1)", "file:///c:/x", "data:text/html,hi", "tandem://settings", "https://", "https://a b", "ftp://a.com", "https://a.com/\nx", ""] {
+            assert_eq!(web_url(bad), None, "{bad}");
+        }
+        assert_eq!(web_url(&format!("https://a.com/{}", "x".repeat(MAX_TEXT))), None);
+    }
+
+    #[test]
+    fn search_words_collapse_whitespace() {
+        assert_eq!(search_words("  rust \n  servo\t ").as_deref(), Some("rust servo"));
+        assert_eq!(search_words(" \n "), None);
+        assert_eq!(search_words(&"a ".repeat(MAX_TEXT)).unwrap().chars().count(), MAX_TEXT);
+    }
+
+    #[test]
+    fn a_link_adds_four_entries_and_inspect() {
+        let t = Target { link: Some("https://a.com".into()), ..Target::default() };
+        let c = customs(&t);
+        let labels: Vec<_> = c.iter().map(|c| c.label.as_str()).collect();
+        assert_eq!(labels, ["Abrir link em nova aba", "Abrir link em segundo plano", "Abrir link na pilha", "Copiar endereço do link", "Inspecionar"]);
+        assert_eq!(c[1].action, Action::Open(Placement::Background, "https://a.com".into()));
+        assert_eq!(c[2].action, Action::Open(Placement::Stack, "https://a.com".into()));
+        assert_eq!(c[3].action, Action::Copy("https://a.com".into()));
+    }
+
+    #[test]
+    fn a_script_link_adds_no_link_entries() {
+        let t = Target { link: Some("javascript:void(0)".into()), ..Target::default() };
+        assert_eq!(customs(&t), vec![Custom { label: "Inspecionar".into(), action: Action::Inspect }]);
+    }
+
+    #[test]
+    fn a_selection_adds_a_search_but_not_in_a_text_field() {
+        let t = Target { selection: Some("rust  browser".into()), ..Target::default() };
+        let c = customs(&t);
+        assert_eq!(c[0].label, "Pesquisar \"rust browser\"");
+        assert_eq!(c[0].action, Action::Open(Placement::Foreground, "rust browser".into()));
+        let field = Target { selection: Some("secret".into()), editable: true, ..Target::default() };
+        assert_eq!(customs(&field).len(), 1);
+    }
+
+    #[test]
+    fn a_long_selection_is_shortened_in_the_label_only() {
+        let long = "palavra ".repeat(20);
+        let t = Target { selection: Some(long.clone()), ..Target::default() };
+        let c = customs(&t);
+        assert!(c[0].label.ends_with("...\""), "{}", c[0].label);
+        assert!(matches!(&c[0].action, Action::Open(_, words) if words == long.trim()));
+    }
+
+    #[test]
+    fn native_keep_list_drops_window_and_share_entries() {
+        for kept in ["copy", "paste", "saveImageAs", "back", "print"] {
+            assert!(keep_native(kept), "{kept}");
+        }
+        for dropped in ["openLinkInNewWindow", "share", "webCapture", "inspectElement", "saveAs", "copyLinkLocation", ""] {
+            assert!(!keep_native(dropped), "{dropped}");
+        }
+    }
+
+    #[test]
+    fn layout_puts_customs_first_with_one_separator_before_native() {
+        let native = n(&[("back", false), ("forward", false), ("", true), ("share", false), ("", true), ("print", false)]);
+        let slots = layout(&native, 2);
+        assert_eq!(slots, vec![Slot::Custom(0), Slot::Custom(1), Slot::Separator, Slot::Native(0), Slot::Native(1), Slot::Separator, Slot::Native(5)]);
+    }
+
+    #[test]
+    fn layout_never_leads_trails_or_repeats_separators() {
+        let native = n(&[("", true), ("share", false), ("", true), ("", true), ("copy", false), ("", true)]);
+        assert_eq!(layout(&native, 0), vec![Slot::Native(4)]);
+        assert_eq!(layout(&native, 1), vec![Slot::Custom(0), Slot::Separator, Slot::Native(4)]);
+        assert_eq!(layout(&n(&[("share", false)]), 1), vec![Slot::Custom(0)]);
+        assert_eq!(layout(&[], 0), Vec::<Slot>::new());
+    }
+}
