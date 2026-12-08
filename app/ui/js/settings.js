@@ -127,6 +127,10 @@
     return h("div", { class: "keys" }, rows.map(([k, l]) => h("div", { class: "k" }, h("span", null, l), h("span", { class: "kbd" }, k))));
   }
 
+  function nicknamesCtl() {
+    return h("div", { class: "keys" }, Object.entries(U.NICKNAMES).map(([n, e]) => h("div", { class: "k" }, h("span", null, U.ENGINES[e].name), h("span", { class: "kbd" }, n + " texto"))));
+  }
+
   function privacyCtl() {
     return h("button", { class: "btn danger", onClick: () => T.panels.clearHistory() }, T.icon("trash", 14), "Limpar histórico…");
   }
@@ -171,6 +175,7 @@
     ] },
     { id: "busca", title: "Barra de endereço e busca", icon: "search", lead: "O que acontece quando você digita texto que não é um endereço.", rows: [
       R({ label: "Mecanismo de busca", desc: "Usado na barra de endereço e na caixa da página inicial.", type: "select", path: "searchEngine", options: [["duckduckgo", "DuckDuckGo"], ["google", "Google"], ["bing", "Bing"], ["brave", "Brave Search"], ["startpage", "Startpage"]] }),
+      R({ label: "Apelidos de busca", desc: "Na barra de endereço, digite o apelido, um espaço e a busca. Ex.: g rust abre a busca do Google.", type: "custom", col: true, kw: "nickname apelido atalho busca", render: nicknamesCtl }),
     ] },
     { id: "motores", title: "Motores", icon: "bolt", lead: "Quem desenha as páginas. Você pode trocar o motor de uma aba a qualquer momento pelo selo na barra de endereço.", rows: [
       R({ label: "Política de motor", type: "opts", col: true, path: "enginePolicy", kw: "servo chromium motor engine automático", options: [

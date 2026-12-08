@@ -78,7 +78,9 @@
   function collect(q) {
     const st = S.get(), out = [];
     const engine = (U.ENGINES[S.settings().searchEngine] || U.ENGINES.duckduckgo).name;
-    out.push(U.looksLikeUrl(q) ? { icon: "globe", title: q, sub: "Abrir endereço", url: q } : { icon: "search", title: q, sub: "Pesquisar com " + engine, url: q });
+    const nick = U.nickname(q);
+    if (nick) out.push({ icon: "search", title: nick.query, sub: "Pesquisar com " + nick.name + " (" + nick.nick + ")", url: nick.url });
+    else out.push(U.looksLikeUrl(q) ? { icon: "globe", title: q, sub: "Abrir endereço", url: q } : { icon: "search", title: q, sub: "Pesquisar com " + engine, url: q });
     const seen = new Set();
     const tabs = matches(st.tabs.filter((t) => !t.active && t.engine !== "internal"), q, 2).map((t) => ({ head: "Abas abertas", icon: "tabs", title: t.title, sub: "Mudar para esta aba", tab: t.id }));
     const bms = matches(st.bookmarks, q, 4).map((b) => { seen.add(b.url); return { head: "Favoritos", icon: "star", title: b.title, sub: b.url, url: b.url }; });

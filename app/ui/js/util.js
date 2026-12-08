@@ -9,6 +9,16 @@
     startpage: { name: "Startpage", url: "https://www.startpage.com/do/search?q=" },
   };
 
+  /* "g rust" searches Google for "rust": a nickname plus a space picks the engine for one query. */
+  const NICKNAMES = { d: "duckduckgo", g: "google", b: "bing", br: "brave", sp: "startpage" };
+
+  function nickname(text) {
+    const m = /^(\S+)\s+(\S.*)$/.exec(text.trim());
+    const key = m && NICKNAMES[m[1].toLowerCase()];
+    if (!key) return null;
+    return { nick: m[1].toLowerCase(), engine: key, name: ENGINES[key].name, query: m[2], url: ENGINES[key].url + encodeURIComponent(m[2]) };
+  }
+
   const isInternal = (u) => typeof u === "string" && u.startsWith("tandem://");
 
   function host(u) {
@@ -86,5 +96,5 @@
     try { return navigator.clipboard.writeText(s); } catch (e) { return Promise.reject(e); }
   }
 
-  T.util = { GROUP_COLORS, ENGINES, isInternal, host, splitUrl, looksLikeUrl, tileColor, groupColor, letter, fuzzy, dayLabel, hhmm, clamp, baseName, debounce, deepMerge, clone, copyText, reducedMotion };
+  T.util = { GROUP_COLORS, ENGINES, NICKNAMES, nickname, isInternal, host, splitUrl, looksLikeUrl, tileColor, groupColor, letter, fuzzy, dayLabel, hhmm, clamp, baseName, debounce, deepMerge, clone, copyText, reducedMotion };
 })((window.T = window.T || {}));
