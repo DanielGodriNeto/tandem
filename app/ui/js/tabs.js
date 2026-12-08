@@ -265,16 +265,19 @@
 
   /* ---------- tab width animation (new tab grows, closing tab shrinks) ---------- */
   const COLLAPSED = { flexBasis: "0px", minWidth: "0px", maxWidth: "0px", opacity: 0 };
+  /* In the side bar a row grows and shrinks in height instead. */
+  const COLLAPSED_ROW = { height: "0px", minHeight: "0px", opacity: 0 };
 
-  function runWidth(el, closingTab, elapsed) {
+  function runWidth(el, closingTab, elapsed, vertical) {
     el.classList.add("anim");
-    const frames = closingTab ? [COLLAPSED] : [Object.assign({ offset: 0 }, COLLAPSED)];
+    const collapsed = vertical ? COLLAPSED_ROW : COLLAPSED;
+    const frames = closingTab ? [collapsed] : [Object.assign({ offset: 0 }, collapsed)];
     const a = el.animate(frames, { duration: GROW_MS, delay: -elapsed, easing: "ease-out", fill: closingTab ? "forwards" : "none" });
     a.onfinish = () => el.classList.remove("anim");
     a.oncancel = () => el.classList.remove("anim");
   }
 
-  function animateStrip(scroll) {
+  function animateStrip(scroll, vertical) {
     const now = performance.now();
     const ids = S.get().tabs.map((t) => t.id);
     const fresh = known.size ? ids.filter((id) => !known.has(id)) : [];
@@ -284,8 +287,8 @@
     scroll.querySelectorAll(".tab:not(.pinned)").forEach((el) => {
       const id = Number(el.dataset.id);
       const c = closing.get(id), e = entering.get(id);
-      if (c != null) runWidth(el, true, Math.min(now - c, GROW_MS));
-      else if (e != null && now - e < GROW_MS) runWidth(el, false, now - e);
+      if (c != null) runWidth(el, true, Math.min(now - c, GROW_MS), vertical);
+      else if (e != null && now - e < GROW_MS) runWidth(el, false, now - e, vertical);
     });
     entering.forEach((t, id) => { if (now - t >= GROW_MS) entering.delete(id); });
   }
@@ -293,10 +296,11 @@
   /* Shrink the tab, then resolve true so the caller can close it. Resolves false for a close already underway. */
   function animateClose(id) {
     if (closing.has(id)) return Promise.resolve(false);
-    const el = !isVertical() && document.querySelector('#tabbar .tabs-scroll .tab[data-id="' + id + '"]:not(.pinned)');
+    const vertical = isVertical();
+    const el = document.querySelector((vertical ? "#vtabs .vt-list" : "#tabbar .tabs-scroll") + ' .tab[data-id="' + id + '"]:not(.pinned)');
     if (!el || U.reducedMotion()) return Promise.resolve(true);
     closing.set(id, performance.now());
-    runWidth(el, true, 0);
+    runWidth(el, true, 0, vertical);
     return new Promise((res) => setTimeout(() => { closing.delete(id); res(true); }, GROW_MS));
   }
 
@@ -326,7 +330,7 @@
     spacer.addEventListener("dblclick", () => T.actions.newTab());
     revealActive(scroll);
     updateOverflow(wrap, scroll);
-    animateStrip(scroll);
+    animateStrip(scroll, false);
   }
 
   function wireStripDrop(node) {
@@ -371,11 +375,12 @@
     list.addEventListener("dblclick", (e) => { if (e.target === list) T.actions.newTab(); });
     const a = list.querySelector(".tab.active");
     if (a && S.activeTab() && S.activeTab().id !== lastActive) { lastActive = S.activeTab().id; a.scrollIntoView({ block: "nearest" }); }
+    animateStrip(list, true);
   }
 
   function render() {
     T.tiling.prune();
-    if (isVertical()) { renderSubstrip([]); renderSide(); known = new Set(S.get().tabs.map((t) => t.id)); } else renderTop();
+    if (isVertical()) { renderSubstrip([]); renderSide(); } else renderTop();
     T.layout.sync();
   }
 
