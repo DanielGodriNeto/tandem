@@ -1,0 +1,32 @@
+(function (T) {
+  "use strict";
+  const { h } = T.dom;
+  const failed = new Set();
+
+  function tile(title, url) {
+    return h("span", { class: "fav", style: { background: T.util.tileColor(T.util.host(url) || title) } }, T.util.letter(title, url));
+  }
+
+  /* Favicon from DuckDuckGo, with a letter tile fallback. Internal pages get the Tandem mark. */
+  function make(url, title, size) {
+    const px = ((size || 16) / 16) + "rem";
+    let el;
+    if (T.util.isInternal(url)) {
+      el = h("span", { class: "fav", style: { background: "linear-gradient(135deg,var(--servo) 50%,var(--chromium) 50%)" } });
+    } else {
+      const host = T.util.host(url);
+      if (!host || failed.has(host)) el = tile(title, url);
+      else {
+        el = h("span", { class: "fav", style: { background: "transparent" } });
+        const img = h("img", { src: "https://icons.duckduckgo.com/ip3/" + host + ".ico", alt: "", loading: "lazy", draggable: false });
+        img.addEventListener("error", () => { failed.add(host); el.replaceWith(restyle(tile(title, url), px)); });
+        el.appendChild(img);
+      }
+    }
+    return restyle(el, px);
+  }
+
+  function restyle(el, px) { el.style.width = px; el.style.height = px; return el; }
+
+  T.favicon = { make };
+})((window.T = window.T || {}));

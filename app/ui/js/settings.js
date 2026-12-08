@@ -1,0 +1,253 @@
+(function (T) {
+  "use strict";
+  const { h, mount } = T.dom, S = T.store, U = T.util;
+  const send = (c, f) => T.ipc.send(c, f);
+  const PRESETS = [["#e8743b", "Brasa"], ["#d9a441", "Âmbar"], ["#8fb36a", "Musgo"], ["#4fa3a5", "Maré"], ["#6f9fd8", "Céu"], ["#c9788a", "Rosa"], ["#c27a5a", "Argila"]];
+  const PANEL_NAMES = { bookmarks: "Favoritos", downloads: "Downloads", history: "Histórico", notes: "Notas", reading: "Lista de leitura", window: "Janela", memory: "Memória" };
+  let root = null, navList, main, search, lastKey = "", query = "";
+
+  /* ---------- value plumbing ---------- */
+  const get = (path) => path.split(".").reduce((o, k) => (o == null ? o : o[k]), S.settings());
+  function setIn(obj, path, v) {
+    const keys = path.split(".");
+    const last = keys.pop();
+    keys.reduce((o, k) => o[k], obj)[last] = v;
+  }
+  const keyOf = () => JSON.stringify([S.settings(), S.get().groups.map((g) => g.name)]);
+
+  function set(path, v) {
+    S.updateSettings((s) => setIn(s, path, v));
+    lastKey = keyOf();
+  }
+
+  /* ---------- controls ---------- */
+  function toggleCtl(r) {
+    const b = h("button", { class: "toggle", role: "switch", "aria-label": r.label, "aria-checked": String(!!get(r.path)) });
+    b.addEventListener("click", () => { const v = b.getAttribute("aria-checked") !== "true"; b.setAttribute("aria-checked", String(v)); set(r.path, v); });
+    return b;
+  }
+
+  function segCtl(r) {
+    const wrap = h("div", { class: "seg", role: "group", "aria-label": r.label });
+    const paint = () => wrap.querySelectorAll("button").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === String(get(r.path)))));
+    r.options.forEach(([v, l]) => wrap.appendChild(h("button", { dataset: { v: String(v) }, onClick: () => { set(r.path, v); paint(); } }, l)));
+    paint();
+    return wrap;
+  }
+
+  function sliderCtl(r) {
+    const val = h("span", { class: "val num" });
+    const input = h("input", { type: "range", min: r.min, max: r.max, step: r.step, "aria-label": r.label });
+    const paint = () => { input.style.setProperty("--p", ((input.value - r.min) / (r.max - r.min)) * 100 + "%"); val.textContent = r.fmt(Number(input.value)); };
+    input.value = r.to ? r.to(get(r.path)) : get(r.path);
+    input.addEventListener("input", () => { paint(); set(r.path, r.from ? r.from(Number(input.value)) : Number(input.value)); });
+    paint();
+    return h("div", { class: "ctl" }, input, val);
+  }
+
+  function selectCtl(r) {
+    const sel = h("select", { class: "field", "aria-label": r.label }, r.options.map(([v, l]) => h("option", { value: v }, l)));
+    sel.value = get(r.path);
+    sel.addEventListener("change", () => set(r.path, sel.value));
+    return sel;
+  }
+
+  function textCtl(r) {
+    const i = h("input", { class: "field", style: { width: "14rem" }, value: get(r.path) || "", placeholder: r.placeholder || "", "aria-label": r.label, spellcheck: false });
+    i.addEventListener("change", () => set(r.path, i.value.trim()));
+    return i;
+  }
+
+  function optsCtl(r) {
+    const wrap = h("div", { class: "opts" });
+    const paint = () => wrap.querySelectorAll(".opt").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === get(r.path))));
+    r.options.forEach(([v, t, d, color]) => wrap.appendChild(h("button", { class: "opt", dataset: { v }, onClick: () => { set(r.path, v); paint(); } },
+      h("span", { class: "radio" }), h("span", null, h("b", null, color ? [h("span", { class: "dot " + color, style: { display: "inline-block", marginRight: ".5rem" } }), t] : t), h("span", null, d)))));
+    paint();
+    return wrap;
+  }
+
+  function accentCtl() {
+    const wrap = h("div", { class: "swatches" });
+    const paint = () => wrap.querySelectorAll(".swatch").forEach((b) => b.setAttribute("aria-pressed", String(!!b.dataset.c && b.dataset.c === get("accent"))));
+    PRESETS.forEach(([c, n]) => wrap.appendChild(h("button", { class: "swatch", style: { background: c }, dataset: { c }, title: n, "aria-label": n, onClick: () => { set("accent", c); paint(); } })));
+    const pick = h("input", { type: "color", value: get("accent"), "aria-label": "Cor personalizada" });
+    pick.addEventListener("input", () => { set("accent", pick.value); wrap.querySelectorAll(".swatch").forEach((b) => b.setAttribute("aria-pressed", "false")); });
+    wrap.appendChild(h("span", { class: "swatch custom", title: "Personalizada" }, pick));
+    paint();
+    return wrap;
+  }
+
+  function bgCtl() {
+    const wrap = h("div", { class: "bg-opts" });
+    const paint = () => wrap.querySelectorAll(".bg-sw").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.bg === (get("startPage.background") || "default"))));
+    T.startpage.BGS.forEach(([v, n]) => wrap.appendChild(h("button", { class: "bg-sw", dataset: { bg: v }, title: n, "aria-label": "Fundo " + n, onClick: () => { set("startPage.background", v); paint(); } })));
+    paint();
+    return wrap;
+  }
+
+  function groupsCtl() {
+    const gs = S.get().groups;
+    if (!gs.length) return h("div", { class: "empty" }, h("p", null, "Nenhum grupo ainda. Eles aparecem quando você agrupa abas."));
+    return h("div", { class: "list-ed" }, gs.map((g) => {
+      const i = h("input", { class: "field", value: g.name, "aria-label": "Nome do grupo " + g.name });
+      i.addEventListener("change", () => { const to = i.value.trim(); if (to && to !== g.name) send("group_rename", { from: g.name, to }); else i.value = g.name; });
+      return h("div", { class: "ed g" }, h("span", { class: "sw", style: { background: g.color } }), i, h("span", { class: "chip num" }, S.get().tabs.filter((t) => t.group === g.name).length + " abas"));
+    }));
+  }
+
+  function dialCtl() {
+    const items = get("startPage.speedDial");
+    const rows = items.map((it, i) => {
+      const t = h("input", { class: "field", value: it.title, "aria-label": "Nome do atalho" });
+      const u = h("input", { class: "field mono", value: it.url, "aria-label": "Endereço do atalho" });
+      const upd = () => { S.updateSettings((s) => { s.startPage.speedDial[i].title = t.value.trim() || it.title; s.startPage.speedDial[i].url = u.value.trim() || it.url; }); lastKey = keyOf(); };
+      t.addEventListener("change", upd); u.addEventListener("change", upd);
+      return h("div", { class: "ed" }, t, u, h("button", { class: "ibtn", title: "Remover atalho", "aria-label": "Remover atalho", onClick: () => { S.updateSettings((s) => s.startPage.speedDial.splice(i, 1)); lastKey = keyOf(); renderMain(true); } }, T.icon("trash", 14)));
+    });
+    const add = h("button", { class: "btn", style: { justifySelf: "start" }, onClick: () => { S.updateSettings((s) => s.startPage.speedDial.push({ title: "Novo atalho", url: "https://" })); lastKey = keyOf(); renderMain(true); } }, T.icon("plus", 14), "Adicionar atalho");
+    return h("div", { class: "list-ed" }, rows, add);
+  }
+
+  function panelsCtl() {
+    return h("div", { class: "list-ed", style: { gap: ".125rem" } }, S.PANEL_IDS.map((id) => {
+      const b = h("button", { class: "toggle", role: "switch", "aria-label": PANEL_NAMES[id], "aria-checked": String(get("panels").includes(id)) });
+      b.addEventListener("click", () => {
+        const on = b.getAttribute("aria-checked") !== "true";
+        b.setAttribute("aria-checked", String(on));
+        set("panels", S.PANEL_IDS.filter((p) => (p === id ? on : get("panels").includes(p))));
+      });
+      return h("div", { class: "k", style: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: ".4375rem 0", borderBottom: "1px solid var(--line)" } }, h("span", { style: { display: "inline-flex", gap: ".625rem", alignItems: "center" } }, T.icon(({ bookmarks: "bookmark", downloads: "download", history: "history", notes: "note", reading: "reading", window: "window", memory: "memory" })[id], 16), PANEL_NAMES[id]), b);
+    }));
+  }
+
+  function shortcutsCtl() {
+    const extra = [["Ctrl+1 … 9", "Ir para a aba N (9 = última)"], ["F2", "Comandos rápidos"], ["Esc", "Fechar menus e diálogos"], ["Ctrl+PageDown / PageUp", "Próxima / aba anterior"], ["Enter + Alt (barra de endereço)", "Abrir em nova aba"]];
+    const rows = T.actions.list().filter((a) => a.kbd).map((a) => [a.kbd, a.label]).concat(extra);
+    return h("div", { class: "keys" }, rows.map(([k, l]) => h("div", { class: "k" }, h("span", null, l), h("span", { class: "kbd" }, k))));
+  }
+
+  function privacyCtl() {
+    return h("button", { class: "btn danger", onClick: () => T.panels.clearHistory() }, T.icon("trash", 14), "Limpar histórico…");
+  }
+
+  function aboutCtl() {
+    return h("div", { style: { display: "grid", gap: ".875rem", width: "100%" } },
+      h("div", { style: { display: "flex", gap: ".875rem", alignItems: "center" } }, h("div", { class: "about-mark" }), h("div", null, h("b", { style: { fontSize: "1.125rem", fontFamily: "var(--font-display)" } }, "Tandem"), h("div", { class: "sub", style: { color: "var(--text-3)" } }, "Navegador híbrido: Servo e Chromium lado a lado."))),
+      h("div", { class: "mono-note" }, "Servo renderiza páginas leves e abertas. Chromium cuida do que precisa de compatibilidade total. A interface que você vê aqui é HTML dentro de uma camada WebView2."));
+  }
+
+  /* ---------- schema ---------- */
+  const R = (o) => o;
+  const CATS = [
+    { id: "geral", title: "Geral", icon: "sliders", lead: "Como o Tandem abre e o que mostra ao começar.", rows: [
+      R({ label: "Restaurar a sessão anterior", desc: "Reabre as abas da última vez ao iniciar.", type: "toggle", path: "restoreSession" }),
+      R({ label: "Página inicial", desc: "Endereço aberto pelo botão de casa. Use tandem://start para a página inicial do Tandem.", type: "text", path: "homePage", placeholder: "tandem://start" }),
+    ] },
+    { id: "aparencia", title: "Aparência", icon: "paint", lead: "Tema, cor de destaque e densidade da interface.", rows: [
+      R({ label: "Tema", desc: "Sistema segue o modo do Windows.", type: "seg", path: "theme", options: [["dark", "Escuro"], ["light", "Claro"], ["system", "Sistema"]] }),
+      R({ label: "Cor de destaque", desc: "Usada em abas ativas, foco e botões principais.", type: "custom", col: true, kw: "accent cor", render: accentCtl }),
+      R({ label: "Densidade", desc: "Compacta reduz alturas de barras e listas.", type: "seg", path: "density", options: [["comfortable", "Confortável"], ["compact", "Compacta"]] }),
+      R({ label: "Zoom da interface", desc: "Escala toda a interface, não as páginas.", type: "slider", path: "uiZoom", min: 80, max: 150, step: 5, to: (v) => Math.round(v * 100), from: (v) => v / 100, fmt: (v) => v + "%" }),
+      R({ label: "Barra de status", desc: "Zoom, memória e relógio no rodapé.", type: "toggle", path: "showStatusBar" }),
+    ] },
+    { id: "abas", title: "Abas", icon: "tabs", lead: "Posição, hibernação e agrupamento automático.", rows: [
+      R({ label: "Posição das abas", desc: "No topo ou em lista vertical à esquerda.", type: "seg", path: "tabPosition", options: [["top", "Topo"], ["left", "Esquerda"]] }),
+      R({ label: "Hibernar abas inativas", desc: "Descarrega o motor depois deste tempo sem uso. 0 = nunca.", type: "slider", path: "hibernateMinutes", min: 0, max: 120, step: 5, fmt: (v) => (v === 0 ? "Nunca" : v + " min") }),
+      R({ label: "Agrupar abas automaticamente", desc: "O Tandem sugere grupos; você aceita ou recusa.", type: "toggle", path: "autoGroup" }),
+      R({ label: "Grupos de abas", desc: "Renomeie os grupos existentes.", type: "custom", col: true, kw: "grupo rename renomear", render: groupsCtl }),
+    ] },
+    { id: "paineis", title: "Painéis", icon: "panel", lead: "O painel lateral e quais atalhos aparecem na barra.", rows: [
+      R({ label: "Lado do painel", desc: "A barra de ícones e o painel ficam deste lado.", type: "seg", path: "panelSide", options: [["left", "Esquerda"], ["right", "Direita"]] }),
+      R({ label: "Painéis visíveis", desc: "Escolha o que aparece na barra lateral.", type: "custom", col: true, kw: "favoritos downloads histórico notas leitura janela memória", render: panelsCtl }),
+    ] },
+    { id: "inicio", title: "Página inicial", icon: "home", lead: "Atalhos, widgets e fundo da página tandem://start.", rows: [
+      R({ label: "Widget de relógio", type: "toggle", path: "startPage.showClock" }),
+      R({ label: "Widget de clima", desc: "Usa Open-Meteo. Só consulta se houver cidade definida.", type: "toggle", path: "startPage.showWeather" }),
+      R({ label: "Widget do Tandem", desc: "Abas por motor, hibernadas e memória. Dados reais.", type: "toggle", path: "startPage.showStats" }),
+      R({ label: "Cidade do clima", desc: "Ex.: Salvador. A cidade é enviada ao Open-Meteo para buscar a previsão.", type: "text", path: "startPage.city", placeholder: "Sua cidade" }),
+      R({ label: "Fundo", desc: "Textura sutil atrás dos atalhos.", type: "custom", kw: "background fundo", render: bgCtl }),
+      R({ label: "Atalhos (speed dial)", desc: "Para organizar por grupo, use a própria página inicial.", type: "custom", col: true, kw: "speed dial atalhos sites", render: dialCtl }),
+    ] },
+    { id: "busca", title: "Barra de endereço e busca", icon: "search", lead: "O que acontece quando você digita texto que não é um endereço.", rows: [
+      R({ label: "Mecanismo de busca", desc: "Usado na barra de endereço e na caixa da página inicial.", type: "select", path: "searchEngine", options: [["duckduckgo", "DuckDuckGo"], ["google", "Google"], ["bing", "Bing"], ["brave", "Brave Search"], ["startpage", "Startpage"]] }),
+    ] },
+    { id: "motores", title: "Motores", icon: "bolt", lead: "Quem desenha as páginas. Você pode trocar o motor de uma aba a qualquer momento pelo selo na barra de endereço.", rows: [
+      R({ label: "Política de motor", type: "opts", col: true, path: "enginePolicy", kw: "servo chromium motor engine automático", options: [
+        ["auto", "Automático", "O Tandem escolhe por página: Servo para o que ele renderiza bem, Chromium para o resto.", ""],
+        ["servo", "Sempre Servo", "Motor em Rust, leve e independente. Algumas páginas complexas podem quebrar.", "servo"],
+        ["chromium", "Sempre Chromium", "Máxima compatibilidade com a web, com mais memória.", "chromium"]] }),
+    ] },
+    { id: "privacidade", title: "Privacidade", icon: "shield", lead: "O que o Tandem guarda e o que sai da sua máquina.", rows: [
+      R({ label: "Histórico de navegação", desc: "Apaga todas as páginas visitadas. Não dá para desfazer.", type: "custom", kw: "limpar clear history", render: privacyCtl }),
+      R({ label: "Ícones dos sites", desc: "Os favicons vêm do DuckDuckGo (icons.duckduckgo.com), que recebe o domínio de cada site que você abre. O clima, se ativo, envia a cidade ao Open-Meteo.", type: "info" }),
+    ] },
+    { id: "atalhos", title: "Atalhos", icon: "keyboard", lead: "Funcionam enquanto o foco está na interface do Tandem.", rows: [
+      R({ label: "Atalhos de teclado", type: "custom", col: true, kw: "teclado keyboard shortcut", render: shortcutsCtl }),
+    ] },
+    { id: "sobre", title: "Sobre", icon: "info", lead: "", rows: [R({ label: "Tandem", type: "custom", col: true, render: aboutCtl, kw: "versão sobre about" })] },
+  ];
+
+  /* ---------- rendering ---------- */
+  function control(r) {
+    const map = { toggle: toggleCtl, seg: segCtl, slider: sliderCtl, select: selectCtl, text: textCtl, opts: optsCtl };
+    if (r.type === "custom") return r.render(r);
+    if (r.type === "info") return null;
+    return map[r.type](r);
+  }
+
+  function row(r) {
+    const ctl = control(r);
+    const wide = r.col || r.type === "opts";
+    const title = r.type === "custom" && r.col && !r.desc ? null : h("div", { class: "st" }, h("b", null, r.label), r.desc ? h("span", null, r.desc) : null);
+    if (wide) return h("div", { class: "srow col" }, title, h("div", { class: "ctl" }, ctl));
+    return h("div", { class: "srow" }, title, ctl && !(ctl.classList && ctl.classList.contains("ctl")) ? h("div", { class: "ctl" }, ctl) : ctl);
+  }
+
+  const matches = (r, q) => [r.label, r.desc, r.kw].filter(Boolean).join(" ").toLowerCase().includes(q.toLowerCase());
+
+  function renderMain(keepScroll) {
+    if (!main) return;
+    const sc = document.getElementById("internal");
+    const keep = sc ? sc.scrollTop : 0;
+    const q = query.trim();
+    if (q) {
+      const secs = CATS.map((c) => ({ c, rows: c.rows.filter((r) => matches(r, q)) })).filter((s) => s.rows.length);
+      mount(main, h("h2", null, "Resultados"), h("p", { class: "lead" }, "Para \"" + q + "\""),
+        secs.length ? secs.map((s) => h("div", { class: "set-sec" }, h("h3", null, s.c.title), s.rows.map(row))) : h("div", { class: "set-empty" }, T.icon("search", 24), h("p", { style: { marginTop: ".5rem" } }, "Nenhuma configuração encontrada.")));
+    } else {
+      const c = CATS.find((x) => x.id === S.ui.settingsCat) || CATS[0];
+      mount(main, h("h2", null, c.title), c.lead ? h("p", { class: "lead" }, c.lead) : null, h("div", null, c.rows.map(row)));
+    }
+    if (sc) sc.scrollTop = keepScroll ? keep : 0;
+  }
+
+  function renderNav() {
+    mount(navList, CATS.map((c) => h("button", { class: "set-cat", "aria-current": String(!query && c.id === S.ui.settingsCat), onClick: () => { S.ui.settingsCat = c.id; query = ""; search.value = ""; renderNav(); renderMain(); } }, T.icon(c.icon, 16), c.title)));
+  }
+
+  function build() {
+    search = h("input", { class: "field", type: "search", placeholder: "Buscar configurações", "aria-label": "Buscar configurações", spellcheck: false });
+    search.addEventListener("input", () => { query = search.value; renderNav(); renderMain(); });
+    navList = h("div", { style: { display: "grid", gap: ".125rem" } });
+    main = h("div", { class: "set-main" });
+    root = h("div", { class: "set" }, h("nav", { class: "set-nav", "aria-label": "Categorias" }, h("h1", null, "Configurações"), h("div", { class: "search" }, T.icon("search", 14), search), navList), main);
+    renderNav();
+    renderMain();
+    lastKey = keyOf();
+    return root;
+  }
+
+  function update(force) {
+    if (!root) return;
+    const k = keyOf();
+    if (!force && k === lastKey) return;
+    lastKey = k;
+    renderNav();
+    renderMain(!force);
+  }
+
+  function goto(cat) { S.ui.settingsCat = cat; query = ""; if (search) search.value = ""; update(true); }
+
+  T.settingsPage = { build, update, render: (force) => update(force), goto, categories: () => CATS.map((c) => ({ id: c.id, title: c.title, icon: c.icon })) };
+})((window.T = window.T || {}));

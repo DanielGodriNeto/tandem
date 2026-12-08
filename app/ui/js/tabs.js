@@ -1,0 +1,246 @@
+(function (T) {
+  "use strict";
+  const { h, mount } = T.dom, S = T.store, U = T.util;
+  const send = (c, f) => T.ipc.send(c, f);
+  let drag = null;
+  let lastActive = null;
+
+  const isVertical = () => S.settings().tabPosition === "left";
+
+  /* ---------- tab element ---------- */
+  function favFor(t) {
+    if (t.loading) return h("span", { class: "fav load" }, h("span", { class: "spinner" }));
+    return T.favicon.make(t.url, t.title, 16);
+  }
+
+  function suggestButtons(t) {
+    return h("span", { class: "sug" },
+      h("button", { class: "yes", title: "Aceitar grupo \"" + t.group + "\"", "aria-label": "Aceitar grupo sugerido", onClick: (e) => { e.stopPropagation(); send("set_group", { id: t.id, group: t.group }); } }, T.icon("check", 12)),
+      h("button", { class: "no", title: "Recusar sugestão", "aria-label": "Recusar grupo sugerido", onClick: (e) => { e.stopPropagation(); send("set_group", { id: t.id, group: null }); } }, T.icon("close", 12)));
+  }
+
+  function tabEl(t, vertical) {
+    const cls = ["tab", t.engine, t.active && "active", t.pinned && "pinned", t.hibernated && "hib", t.groupSuggested && t.group && "suggested"].filter(Boolean).join(" ");
+    const state = t.hibernated ? " (hibernada)" : "";
+    const el = h("div", { class: cls, draggable: true, role: "tab", tabindex: 0, "aria-selected": String(!!t.active), title: (t.title || t.url) + state + (t.engine !== "internal" ? "\n" + t.url : ""), dataset: { id: t.id } },
+      favFor(t),
+      h("span", { class: "tt" }, t.title || t.url),
+      t.groupSuggested && t.group ? suggestButtons(t) : null,
+      h("span", { class: "eng " + t.engine, title: t.engine === "servo" ? "Servo" : t.engine === "chromium" ? "Chromium" : "Interno" }),
+      h("button", { class: "x", tabindex: -1, "aria-label": "Fechar aba", onClick: (e) => { e.stopPropagation(); T.actions.closeTab(t.id); } }, T.icon("close", 12)));
+    wireTab(el, t, vertical);
+    return el;
+  }
+
+  function wireTab(el, t, vertical) {
+    el.addEventListener("click", () => T.actions.selectTab(t.id));
+    el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); T.actions.selectTab(t.id); } });
+    el.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); });
+    el.addEventListener("auxclick", (e) => { if (e.button === 1) { e.preventDefault(); T.actions.closeTab(t.id); } });
+    el.addEventListener("contextmenu", (e) => { e.preventDefault(); tabMenu(t, e.clientX, e.clientY); });
+    el.addEventListener("dragstart", (e) => { drag = { id: t.id }; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(t.id)); requestAnimationFrame(() => el.classList.add("dragging")); });
+    el.addEventListener("dragend", () => { drag = null; clearMarks(); el.classList.remove("dragging"); });
+    el.addEventListener("dragover", (e) => {
+      if (!drag || drag.id === t.id) return;
+      e.preventDefault();
+      const r = el.getBoundingClientRect();
+      const after = vertical && !t.pinned ? e.clientY > r.top + r.height / 2 : e.clientX > r.left + r.width / 2;
+      clearMarks();
+      el.classList.add(after ? "drop-after" : "drop-before");
+    });
+    el.addEventListener("dragleave", () => el.classList.remove("drop-before", "drop-after"));
+    el.addEventListener("drop", (e) => {
+      if (!drag) return;
+      e.preventDefault();
+      dropOnTab(t, el.classList.contains("drop-after"));
+      clearMarks();
+    });
+  }
+
+  function clearMarks() {
+    document.querySelectorAll(".drop-before,.drop-after,.dropt").forEach((n) => n.classList.remove("drop-before", "drop-after", "dropt"));
+  }
+
+  function dropOnTab(target, after) {
+    const tabs = S.get().tabs;
+    const from = tabs.findIndex((x) => x.id === drag.id);
+    const dragged = tabs[from];
+    if (!dragged) return;
+    let to = tabs.findIndex((x) => x.id === target.id) + (after ? 1 : 0);
+    if (from < to) to--;
+    if (!!dragged.pinned !== !!target.pinned) send("pin", { id: dragged.id, pinned: !!target.pinned });
+    if ((dragged.group || null) !== (target.group || null)) send("set_group", { id: dragged.id, group: target.group || null });
+    if (to !== from) send("move_tab", { id: dragged.id, index: to });
+  }
+
+  function dropOnEnd() {
+    if (!drag) return;
+    const tabs = S.get().tabs;
+    const from = tabs.findIndex((x) => x.id === drag.id);
+    if (from >= 0 && from !== tabs.length - 1) send("move_tab", { id: drag.id, index: tabs.length - 1 });
+    clearMarks();
+  }
+
+  /* ---------- groups ---------- */
+  function groupMenu(name, x, y) {
+    const collapsed = S.ui.collapsed.has(name);
+    T.menus.show([
+      { label: collapsed ? "Expandir grupo" : "Recolher grupo", icon: collapsed ? "chevD" : "chevR", onClick: () => { S.toggleCollapsed(name); render(); } },
+      { label: "Renomear grupo…", icon: "edit", onClick: () => T.actions.renameGroup(name) },
+      { sep: true },
+      { label: "Desagrupar abas", icon: "close", onClick: () => T.actions.ungroup(name) },
+    ], x, y);
+  }
+
+  function stackEl(g, vertical) {
+    const color = S.groupInfo(g.name).color;
+    const collapsed = S.ui.collapsed.has(g.name);
+    const sugg = g.tabs.every((t) => t.groupSuggested);
+    const chip = h("button", { class: "gchip", "aria-expanded": String(!collapsed), title: (sugg ? "Grupo sugerido: " : "Grupo: ") + g.name + " · clique para " + (collapsed ? "expandir" : "recolher"),
+      onClick: () => { S.toggleCollapsed(g.name); render(); },
+      onContextMenu: (e) => { e.preventDefault(); groupMenu(g.name, e.clientX, e.clientY); } },
+      h("span", { class: "ellipsis" }, (sugg ? "? " : "") + g.name), collapsed ? h("span", { class: "n" }, g.tabs.length) : null);
+    wireChipDrop(chip, g.name);
+    const all = sugg ? h("span", { class: "sugall" },
+      h("button", { title: "Aceitar grupo", "aria-label": "Aceitar grupo", onClick: () => g.tabs.forEach((t) => send("set_group", { id: t.id, group: g.name })) }, T.icon("check", 12)),
+      h("button", { title: "Recusar grupo", "aria-label": "Recusar grupo", onClick: () => g.tabs.forEach((t) => send("set_group", { id: t.id, group: null })) }, T.icon("close", 12))) : null;
+    return h("div", { class: "stack" + (sugg ? " suggested" : "") + (collapsed ? " collapsed" : ""), style: { "--gc": color }, dataset: { group: g.name } },
+      chip, all, h("div", { class: "stack-tabs" }, g.tabs.map((t) => tabEl(t, vertical))));
+  }
+
+  function wireChipDrop(chip, name) {
+    chip.addEventListener("dragover", (e) => { if (!drag) return; e.preventDefault(); clearMarks(); chip.classList.add("dropt"); });
+    chip.addEventListener("dragleave", () => chip.classList.remove("dropt"));
+    chip.addEventListener("drop", (e) => { e.preventDefault(); if (drag) send("set_group", { id: drag.id, group: name }); clearMarks(); });
+  }
+
+  function layoutItems(tabs) {
+    const seen = new Set(), out = [];
+    for (const t of tabs) {
+      if (t.pinned) continue;
+      if (!t.group) { out.push({ tab: t }); continue; }
+      if (seen.has(t.group)) continue;
+      seen.add(t.group);
+      out.push({ group: { name: t.group, tabs: tabs.filter((x) => !x.pinned && x.group === t.group) } });
+    }
+    return out;
+  }
+
+  const itemNodes = (items, v) => items.map((it) => (it.group ? stackEl(it.group, v) : tabEl(it.tab, v)));
+
+  /* ---------- context menu ---------- */
+  function tabMenu(t, x, y) {
+    const st = S.get(), ws = S.allWorkspaces();
+    const groupSub = st.groups.map((g) => ({ label: g.name, color: g.color, onClick: () => send("set_group", { id: t.id, group: g.name }) }))
+      .concat([{ sep: true }, { label: "Sem grupo", icon: "close", disabled: !t.group, onClick: () => send("set_group", { id: t.id, group: null }) }, { label: "Novo grupo…", icon: "plus", onClick: () => T.actions.newGroupFor(t.id) }]);
+    const wsSub = ws.filter((w) => w !== S.tabWs(t)).map((w) => ({ label: w, icon: "layers", onClick: () => send("set_workspace", { id: t.id, workspace: w }) }));
+    const internal = t.engine === "internal";
+    T.menus.show([
+      { label: t.pinned ? "Desafixar aba" : "Fixar aba", icon: "pin", onClick: () => send("pin", { id: t.id, pinned: !t.pinned }) },
+      { label: "Hibernar aba", icon: "moon", disabled: t.hibernated || internal || t.active, onClick: () => T.actions.hibernate(t.id) },
+      { label: "Trocar para " + (t.engine === "servo" ? "Chromium" : "Servo"), icon: "swap", disabled: internal, onClick: () => T.actions.swapEngine(t.id) },
+      { sep: true },
+      { label: "Mover para grupo", icon: "tabs", sub: groupSub },
+      { label: "Mover para espaço", icon: "layers", sub: wsSub.length ? wsSub : [{ label: "Nenhum outro espaço", disabled: true }] },
+      { label: "Copiar endereço", icon: "copy", disabled: internal, onClick: () => U.copyText(t.url).then(() => T.toast.show("Endereço copiado"), () => T.toast.show("Não foi possível copiar")) },
+      { sep: true },
+      { label: "Fechar aba", icon: "close", kbd: "Ctrl+W", onClick: () => T.actions.closeTab(t.id) },
+      { label: "Fechar outras abas", icon: "close", onClick: () => T.actions.closeOthers(t.id) },
+      { label: "Reabrir aba fechada" + (st.closedCount ? " (" + st.closedCount + ")" : ""), icon: "undo", kbd: "Ctrl+Shift+T", disabled: !st.closedCount, onClick: () => send("reopen_closed") },
+    ], x, y);
+  }
+
+  /* ---------- workspace switcher ---------- */
+  function workspaceMenu(btn) {
+    const counts = {};
+    S.get().tabs.forEach((t) => { const w = S.tabWs(t); counts[w] = (counts[w] || 0) + 1; });
+    const items = [{ header: "Espaços de trabalho" }].concat(S.allWorkspaces().map((w) => ({
+      label: w, checked: w === S.ui.workspace, kbd: (counts[w] || 0) + (counts[w] === 1 ? " aba" : " abas"), onClick: () => T.actions.switchWorkspace(w),
+    })), [{ sep: true }, { label: "Novo espaço de trabalho…", icon: "plus", onClick: () => T.actions.newWorkspace() }]);
+    T.menus.showAt(btn, items);
+  }
+
+  function workspaceButton() {
+    const ws = S.ui.workspace || "Geral";
+    return h("button", { class: "ws-btn", title: "Espaços de trabalho", "aria-haspopup": "menu", onClick: (e) => workspaceMenu(e.currentTarget) },
+      h("span", { class: "ws-tile" }, ws[0].toUpperCase()), h("span", { class: "ws-name ellipsis" }, ws), T.icon("chevD", 14));
+  }
+
+  /* ---------- bars ---------- */
+  const newBtn = () => h("button", { class: "ibtn", title: "Nova aba (Ctrl+T)", "aria-label": "Nova aba", onClick: () => T.actions.newTab() }, T.icon("plus", 16));
+
+  function renderTop() {
+    const bar = document.getElementById("tabbar");
+    const tabs = S.wsTabs();
+    const prev = bar.querySelector(".tabs-scroll");
+    const keep = prev ? prev.scrollLeft : 0;
+    const pins = h("div", { class: "tabs-pins" }, tabs.filter((t) => t.pinned).map((t) => tabEl(t, false)));
+    const scroll = h("div", { class: "tabs-scroll" }, itemNodes(layoutItems(tabs), false));
+    const wrap = h("div", { class: "tabs-wrap" },
+      h("button", { class: "ibtn sm scroll-btn l", "aria-label": "Rolar abas para a esquerda", onClick: () => scroll.scrollBy({ left: -260, behavior: "smooth" }) }, T.icon("chevL", 14)),
+      scroll,
+      h("button", { class: "ibtn sm scroll-btn r", "aria-label": "Rolar abas para a direita", onClick: () => scroll.scrollBy({ left: 260, behavior: "smooth" }) }, T.icon("chevR", 14)));
+    const spacer = h("div", { class: "tabs-spacer" });
+    wireStripDrop(spacer);
+    const listBtn = h("button", { class: "ibtn", title: "Todas as abas", "aria-label": "Todas as abas", onClick: () => T.palette.open({ scope: "tabs" }) }, T.icon("chevD", 16));
+    mount(bar, workspaceButton(), pins, wrap, h("div", { class: "tabs-end" }, newBtn()), spacer, h("div", { class: "tabs-end" }, listBtn));
+    scroll.scrollLeft = keep;
+    scroll.addEventListener("scroll", () => updateOverflow(wrap, scroll), { passive: true });
+    scroll.addEventListener("wheel", (e) => { if (e.deltaY && !e.shiftKey) { scroll.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
+    wrap.addEventListener("dblclick", (e) => { if (e.target === wrap || e.target === scroll) T.actions.newTab(); });
+    spacer.addEventListener("dblclick", () => T.actions.newTab());
+    revealActive(scroll);
+    updateOverflow(wrap, scroll);
+  }
+
+  function wireStripDrop(node) {
+    node.addEventListener("dragover", (e) => { if (drag) e.preventDefault(); });
+    node.addEventListener("drop", (e) => { e.preventDefault(); dropOnEnd(); });
+  }
+
+  function updateOverflow(wrap, scroll) {
+    const f = [];
+    if (scroll.scrollLeft > 2) f.push("l");
+    if (scroll.scrollLeft + scroll.clientWidth < scroll.scrollWidth - 2) f.push("r");
+    wrap.dataset.ovl = f.join(" ");
+  }
+
+  function revealActive(scroll) {
+    const a = S.activeTab();
+    const id = a ? a.id : null;
+    if (id === lastActive) return;
+    lastActive = id;
+    const el = scroll.querySelector(".tab.active");
+    if (!el) return;
+    const sr = scroll.getBoundingClientRect(), er = el.getBoundingClientRect();
+    if (er.left < sr.left) scroll.scrollLeft -= sr.left - er.left + 8;
+    else if (er.right > sr.right) scroll.scrollLeft += er.right - sr.right + 8;
+  }
+
+  function renderSide() {
+    const box = document.getElementById("vtabs");
+    const tabs = S.wsTabs();
+    const prev = box.querySelector(".vt-list");
+    const keep = prev ? prev.scrollTop : 0;
+    const pinned = tabs.filter((t) => t.pinned);
+    const list = h("div", { class: "vt-list" }, itemNodes(layoutItems(tabs), true));
+    wireStripDrop(list);
+    mount(box,
+      h("div", { class: "vt-head" }, workspaceButton(), h("span", { class: "grow", style: { flex: 1 } }),
+        h("button", { class: "ibtn", title: "Todas as abas", "aria-label": "Todas as abas", onClick: () => T.palette.open({ scope: "tabs" }) }, T.icon("search", 16))),
+      pinned.length ? h("div", { class: "vt-pins" }, pinned.map((t) => tabEl(t, true))) : null,
+      list,
+      h("div", { class: "vt-foot" }, h("button", { class: "btn ghost", onClick: () => T.actions.newTab() }, T.icon("plus", 14), "Nova aba")));
+    list.scrollTop = keep;
+    list.addEventListener("dblclick", (e) => { if (e.target === list) T.actions.newTab(); });
+    const a = list.querySelector(".tab.active");
+    if (a && S.activeTab() && S.activeTab().id !== lastActive) { lastActive = S.activeTab().id; a.scrollIntoView({ block: "nearest" }); }
+  }
+
+  function render() {
+    if (isVertical()) renderSide(); else renderTop();
+    T.layout.sync();
+  }
+
+  T.tabs = { render };
+})((window.T = window.T || {}));

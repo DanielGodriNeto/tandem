@@ -1,0 +1,18 @@
+#app{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;height:100vh;width:100vw;background:var(--bg1)}
+#main{display:flex;min-height:0;min-width:0;position:relative}
+#content{position:relative;flex:1 1 0;min-width:0;background:var(--bg1);overflow:hidden;order:3}
+#rail{order:0}
+#panel{order:1}
+#vtabs{order:2}
+#app[data-panelside=right] #rail{order:5}
+#app[data-panelside=right] #panel{order:4}
+#app[data-panelside=right] #content{order:3}
+#app[data-panelside=right] #vtabs{order:1}
+#app[data-tabpos=top] #vtabs{display:none}
+#app[data-tabpos=left] #tabbar{display:none}
+#internal{position:absolute;inset:0;overflow:auto;display:none}
+#internal.on{display:block}
+#mock-page{position:absolute;inset:0;overflow:auto;background:var(--page-bg);color:var(--page-ink);display:none}
+#mock-page.on{display:block}
+#mock-page.held{visibility:hidden}
+#app.no-status #statusbar:not(.peek){display:none}

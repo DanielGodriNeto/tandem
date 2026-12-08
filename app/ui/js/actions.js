@@ -1,0 +1,150 @@
+/* Single registry of user commands: used by shortcuts, palette, menus and the settings page. */
+(function (T) {
+  "use strict";
+  const S = T.store, send = (c, f) => T.ipc.send(c, f);
+  const active = () => S.activeTab();
+
+  function newTab(url) {
+    S.ui.pendingWs = S.ui.workspace;
+    send("new_tab", url ? { url } : {});
+  }
+  const selectTab = (id) => send("select", { id });
+  const closeTab = (id) => send("close", { id });
+
+  function openInternal(url, cat) {
+    if (cat) S.setUi({ settingsCat: cat });
+    const have = S.get().tabs.find((t) => t.url === url);
+    if (have) { selectTab(have.id); T.settingsPage && T.settingsPage.render(true); return; }
+    newTab(url);
+  }
+
+  function navigate(text, inNewTab) {
+    if (inNewTab) return newTab(text);
+    send("navigate", { text });
+  }
+
+  function cycle(dir) {
+    const list = S.wsTabs();
+    if (list.length < 2) return;
+    const i = list.findIndex((t) => t.active);
+    selectTab(list[(i + dir + list.length) % list.length].id);
+  }
+
+  function gotoIndex(n) {
+    const list = S.wsTabs();
+    const t = n === 9 ? list[list.length - 1] : list[n - 1];
+    if (t) selectTab(t.id);
+  }
+
+  function toggleBookmark() {
+    const t = active();
+    if (!t || T.util.isInternal(t.url)) return T.toast.show("Páginas internas não podem ser favoritas");
+    const b = S.get().bookmarks.find((x) => x.url === t.url);
+    if (b) send("bookmark_remove", { id: b.id });
+    else send("bookmark_add", { url: t.url, title: t.title });
+  }
+
+  function togglePanel(id) {
+    const next = S.ui.panel === id ? null : id;
+    S.setUi({ panel: next }, "panel");
+    T.panels.render();
+  }
+
+  function swapEngine(id) {
+    const t = id != null ? S.get().tabs.find((x) => x.id === id) : active();
+    if (!t || t.engine === "internal") return T.toast.show("Páginas internas não têm motor");
+    if (!t.active) selectTab(t.id);
+    send("swap");
+  }
+
+  function hibernate(id) {
+    const t = S.get().tabs.find((x) => x.id === id);
+    if (!t || t.engine === "internal") return;
+    if (t.active) return T.toast.show("A aba ativa não pode hibernar");
+    send("hibernate", { id });
+  }
+
+  function setZoom(level) { send("zoom", { level: T.util.clamp(Math.round(level * 100) / 100, 0.25, 5) }); }
+  function zoomBy(step) { const t = active(); if (t) setZoom((t.zoom || 1) + step); }
+
+  function toggleStatus() { S.updateSettings((s) => { s.showStatusBar = !s.showStatusBar; }); }
+
+  async function newWorkspace() {
+    const r = await T.dialog.ask({ title: "Novo espaço de trabalho", fields: [{ key: "name", label: "Nome", placeholder: "Ex.: Estudos" }], ok: "Criar" });
+    if (!r) return;
+    if (!S.allWorkspaces().includes(r.name)) S.ui.localWs.push(r.name);
+    S.ui.workspace = r.name;
+    S.ui.pendingWs = r.name;
+    send("new_tab", {});
+  }
+
+  function switchWorkspace(name) {
+    S.ui.workspace = name;
+    const id = S.ui.lastActiveByWs[name];
+    const tabs = S.wsTabs(name);
+    const target = tabs.find((t) => t.id === id) || tabs[0];
+    if (target) selectTab(target.id);
+    else newTab();
+    T.tabs.render();
+  }
+
+  async function newGroupFor(id) {
+    const r = await T.dialog.ask({ title: "Novo grupo", fields: [{ key: "name", label: "Nome do grupo", placeholder: "Ex.: Pesquisa" }], ok: "Criar" });
+    if (r) send("set_group", { id, group: r.name });
+  }
+
+  async function renameGroup(from) {
+    const r = await T.dialog.ask({ title: "Renomear grupo", fields: [{ key: "name", label: "Nome", value: from }], ok: "Renomear" });
+    if (r && r.name !== from) send("group_rename", { from, to: r.name });
+  }
+
+  function ungroup(name) {
+    S.get().tabs.filter((t) => t.group === name).forEach((t) => send("set_group", { id: t.id, group: null }));
+  }
+
+  function closeOthers(id) {
+    const keep = S.get().tabs.find((t) => t.id === id);
+    if (!keep) return;
+    S.wsTabs().filter((t) => t.id !== id && !t.pinned).forEach((t) => closeTab(t.id));
+  }
+
+  const A = [
+    { id: "new-tab", label: "Nova aba", icon: "plus", kbd: "Ctrl+T", run: () => newTab() },
+    { id: "close-tab", label: "Fechar aba", icon: "close", kbd: "Ctrl+W", run: () => { const t = active(); if (t) closeTab(t.id); } },
+    { id: "reopen", label: "Reabrir aba fechada", icon: "undo", kbd: "Ctrl+Shift+T", run: () => send("reopen_closed") },
+    { id: "focus-address", label: "Focar barra de endereço", icon: "globe", kbd: "Ctrl+L", run: () => T.addressbar.focus() },
+    { id: "next-tab", label: "Próxima aba", icon: "chevR", kbd: "Ctrl+Tab", run: () => cycle(1) },
+    { id: "prev-tab", label: "Aba anterior", icon: "chevL", kbd: "Ctrl+Shift+Tab", run: () => cycle(-1) },
+    { id: "bookmark", label: "Adicionar/remover favorito", icon: "star", kbd: "Ctrl+D", run: toggleBookmark },
+    { id: "reload", label: "Recarregar", icon: "reload", kbd: "F5", run: () => send("reload") },
+    { id: "back", label: "Voltar", icon: "back", kbd: "Alt+←", run: () => send("back") },
+    { id: "forward", label: "Avançar", icon: "forward", kbd: "Alt+→", run: () => send("forward") },
+    { id: "palette", label: "Comandos rápidos", icon: "cmd", kbd: "Ctrl+K", run: () => T.palette.open() },
+    { id: "panel-bookmarks", label: "Painel de favoritos", icon: "bookmark", kbd: "Ctrl+B", run: () => togglePanel("bookmarks") },
+    { id: "panel-history", label: "Painel de histórico", icon: "history", kbd: "Ctrl+H", run: () => togglePanel("history") },
+    { id: "panel-downloads", label: "Painel de downloads", icon: "download", kbd: "Ctrl+J", run: () => togglePanel("downloads") },
+    { id: "panel-notes", label: "Painel de notas", icon: "note", run: () => togglePanel("notes") },
+    { id: "panel-reading", label: "Lista de leitura", icon: "reading", run: () => togglePanel("reading") },
+    { id: "panel-window", label: "Painel de janela (árvore de abas)", icon: "window", run: () => togglePanel("window") },
+    { id: "panel-memory", label: "Painel de memória", icon: "memory", run: () => togglePanel("memory") },
+    { id: "toggle-panel", label: "Mostrar/ocultar painel lateral", icon: "panel", run: () => togglePanel(S.ui.panel ? S.ui.panel : S.settings().panels[0] || "bookmarks") },
+    { id: "swap", label: "Trocar motor da aba (Servo/Chromium)", icon: "swap", run: () => swapEngine() },
+    { id: "hibernate", label: "Hibernar aba atual", icon: "moon", run: () => { const t = active(); if (t) hibernate(t.id); } },
+    { id: "settings", label: "Abrir configurações", icon: "sliders", kbd: "Ctrl+,", run: () => openInternal("tandem://settings") },
+    { id: "start", label: "Abrir página inicial", icon: "home", run: () => openInternal("tandem://start") },
+    { id: "status", label: "Mostrar/ocultar barra de status", icon: "layout", run: toggleStatus },
+    { id: "zoom-in", label: "Aumentar zoom", icon: "zoom", kbd: "Ctrl++", run: () => zoomBy(0.1) },
+    { id: "zoom-out", label: "Diminuir zoom", icon: "zoom", kbd: "Ctrl+-", run: () => zoomBy(-0.1) },
+    { id: "zoom-reset", label: "Zoom padrão", icon: "zoom", kbd: "Ctrl+0", run: () => setZoom(1) },
+    { id: "new-workspace", label: "Novo espaço de trabalho", icon: "layers", run: newWorkspace },
+    { id: "history-clear", label: "Limpar histórico", icon: "trash", run: () => T.panels.clearHistory() },
+  ];
+  if (T.ipc.isMock) A.push({ id: "mock-flood", label: "[mock] Criar 40 abas", icon: "tabs", run: () => T.mock.flood(40) });
+
+  T.actions = {
+    list: () => A,
+    run: (id) => { const a = A.find((x) => x.id === id); if (a) a.run(); },
+    newTab, selectTab, closeTab, openInternal, navigate, cycle, gotoIndex, toggleBookmark, togglePanel,
+    swapEngine, hibernate, setZoom, zoomBy, newWorkspace, switchWorkspace, newGroupFor, renameGroup, ungroup, closeOthers, toggleStatus,
+  };
+})((window.T = window.T || {}));

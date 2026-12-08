@@ -1,0 +1,242 @@
+(function (T) {
+  "use strict";
+  const { h, mount } = T.dom, S = T.store, U = T.util;
+  const BGS = [["default", "Liso"], ["brasa", "Brasa"], ["mar", "Mar"], ["duo", "Duo"], ["grade", "Grade"]];
+  const slots = {};
+  let root = null;
+  const wx = { city: "", status: "idle", data: null, place: "", at: 0 };
+
+  const sp = () => S.settings().startPage;
+  const groupOf = (it) => it.group || sp().groups[0];
+
+  /* ---------- skeleton ---------- */
+  function build() {
+    const search = h("input", { type: "text", placeholder: "Pesquisar na web ou digitar um endereço", "aria-label": "Pesquisar", spellcheck: false });
+    search.addEventListener("keydown", (e) => { if (e.key === "Enter" && search.value.trim()) { T.actions.navigate(search.value.trim(), e.altKey); search.value = ""; } });
+    slots.hello = h("div", { class: "st-hello" });
+    slots.eng = h("span", { class: "chip" });
+    slots.dial = h("div");
+    slots.widgets = h("div", { class: "widgets" });
+    slots.foot = h("div", { class: "st-foot" });
+    root = h("div", { class: "start" },
+      h("div", { class: "st-top" }, slots.hello, quickButtons()),
+      h("div", { class: "st-search" }, T.icon("search", 18), search, h("div", { class: "eng" }, slots.eng)),
+      slots.dial, slots.widgets, slots.foot);
+    return root;
+  }
+
+  function quickButtons() {
+    const q = (icon, label, id) => h("button", { class: "btn", onClick: () => T.actions.togglePanel(id) }, T.icon(icon, 14), label);
+    return h("div", { class: "st-quick" }, q("bookmark", "Favoritos", "bookmarks"), q("history", "Histórico", "history"), q("download", "Downloads", "downloads"));
+  }
+
+  /* ---------- patching ---------- */
+  function patch(name, key, builder) {
+    const s = slots[name];
+    if (s.__key === key) return;
+    s.__key = key;
+    mount(s, builder());
+  }
+
+  function update() {
+    if (!root) return;
+    root.dataset.bg = sp().background || "default";
+    patch("hello", new Date().getHours() + "|" + new Date().toDateString(), hello);
+    slots.eng.textContent = (U.ENGINES[S.settings().searchEngine] || U.ENGINES.duckduckgo).name;
+    patch("dial", JSON.stringify([sp().groups, sp().speedDial, S.ui.startGroup]), dial);
+    patch("widgets", widgetsKey(), widgets);
+    patch("foot", JSON.stringify(sp().background) + sp().showClock + sp().showWeather + sp().showStats, foot);
+  }
+
+  function hello() {
+    const hr = new Date().getHours();
+    const g = hr < 5 ? "Boa madrugada" : hr < 12 ? "Bom dia" : hr < 18 ? "Boa tarde" : "Boa noite";
+    return [h("h1", null, g), h("p", null, new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" }))];
+  }
+
+  /* ---------- speed dial ---------- */
+  function currentGroup() {
+    const g = sp().groups;
+    return g.includes(S.ui.startGroup) ? S.ui.startGroup : g[0];
+  }
+
+  function dial() {
+    const cg = currentGroup();
+    const tabs = sp().groups.map((g) => h("button", { class: "dial-tab", role: "tab", "aria-selected": String(g === cg), onClick: () => { S.ui.startGroup = g; update(); }, onContextMenu: (e) => { e.preventDefault(); groupMenu(g, e); } }, g));
+    const items = sp().speedDial.map((it, i) => ({ it, i })).filter((x) => groupOf(x.it) === cg);
+    return [
+      h("div", { class: "dial-head", role: "tablist" }, tabs,
+        h("button", { class: "btn ghost sm", onClick: addGroup }, T.icon("plus", 12), "Grupo")),
+      h("div", { class: "dial", style: { marginTop: ".875rem" } }, items.map((x) => tile(x.it, x.i)),
+        h("button", { class: "tile add", onClick: () => editTile(null) }, T.icon("plus", 20), h("span", { class: "tl" }, "Atalho"))),
+    ];
+  }
+
+  function tile(it, i) {
+    const a = h("a", { class: "tile", href: "#", title: it.url, draggable: false, onClick: (e) => { e.preventDefault(); T.actions.navigate(it.url, e.ctrlKey); }, onAuxClick: (e) => { if (e.button === 1) { e.preventDefault(); T.actions.navigate(it.url, true); } } },
+      T.favicon.make(it.url, it.title, 28), h("span", { class: "tl ellipsis" }, it.title),
+      h("span", { class: "tools" },
+        mini("edit", "Editar", () => editTile(i)),
+        mini("close", "Remover", () => removeTile(i))));
+    return a;
+  }
+
+  function mini(icon, title, fn) {
+    return h("button", { class: "ibtn sm", title, "aria-label": title, onClick: (e) => { e.preventDefault(); e.stopPropagation(); fn(); } }, T.icon(icon, 12));
+  }
+
+  async function editTile(i) {
+    const cur = i == null ? { title: "", url: "" } : sp().speedDial[i];
+    const r = await T.dialog.ask({ title: i == null ? "Novo atalho" : "Editar atalho", ok: "Salvar", fields: [
+      { key: "title", label: "Nome", value: cur.title, placeholder: "Ex.: Meu site" },
+      { key: "url", label: "Endereço", value: cur.url, placeholder: "https://exemplo.com" }] });
+    if (!r) return;
+    const url = /^[a-z][a-z0-9+.-]*:\/\//i.test(r.url) ? r.url : "https://" + r.url;
+    if (!r.url) return T.toast.show("Informe um endereço");
+    S.updateSettings((s) => {
+      const item = { title: r.title || U.host(url) || url, url, group: currentGroup() };
+      if (i == null) s.startPage.speedDial.push(item); else s.startPage.speedDial[i] = Object.assign({}, s.startPage.speedDial[i], item);
+    });
+  }
+
+  function removeTile(i) {
+    S.updateSettings((s) => { s.startPage.speedDial.splice(i, 1); });
+    T.toast.show("Atalho removido");
+  }
+
+  async function addGroup() {
+    const r = await T.dialog.ask({ title: "Novo grupo de atalhos", ok: "Criar", fields: [{ key: "name", label: "Nome", placeholder: "Ex.: Trabalho" }] });
+    if (!r || sp().groups.includes(r.name)) return;
+    S.ui.startGroup = r.name;
+    S.updateSettings((s) => { s.startPage.groups.push(r.name); });
+  }
+
+  function groupMenu(g, e) {
+    T.menus.show([
+      { label: "Renomear grupo…", icon: "edit", onClick: () => renameGroup(g) },
+      { label: "Remover grupo", icon: "trash", danger: true, disabled: sp().groups.length < 2, onClick: () => removeGroup(g) },
+    ], e.clientX, e.clientY);
+  }
+
+  async function renameGroup(g) {
+    const r = await T.dialog.ask({ title: "Renomear grupo", ok: "Renomear", fields: [{ key: "name", label: "Nome", value: g }] });
+    if (!r || r.name === g || sp().groups.includes(r.name)) return;
+    S.ui.startGroup = r.name;
+    S.updateSettings((s) => {
+      const first = s.startPage.groups[0];
+      s.startPage.speedDial.forEach((it) => { if ((it.group || first) === g) it.group = r.name; });
+      s.startPage.groups = s.startPage.groups.map((x) => (x === g ? r.name : x));
+    });
+  }
+
+  async function removeGroup(g) {
+    const ok = await T.dialog.confirm({ title: "Remover grupo \"" + g + "\"", text: "Os atalhos dele vão para o primeiro grupo.", ok: "Remover" });
+    if (!ok) return;
+    S.ui.startGroup = null;
+    S.updateSettings((s) => {
+      const rest = s.startPage.groups.filter((x) => x !== g);
+      s.startPage.speedDial.forEach((it) => { if ((it.group || s.startPage.groups[0]) === g) it.group = rest[0]; });
+      s.startPage.groups = rest;
+    });
+  }
+
+  /* ---------- widgets ---------- */
+  function widgetsKey() {
+    const p = sp(), st = S.get();
+    const tabs = st.tabs.filter((t) => t.engine !== "internal");
+    return JSON.stringify([p.showClock, p.showWeather, p.showStats, p.city, wx.status, wx.at, new Date().toTimeString().slice(0, 5),
+      tabs.filter((t) => t.engine === "servo").length, tabs.filter((t) => t.engine === "chromium").length, st.memory]);
+  }
+
+  function widgets() {
+    const p = sp(), out = [];
+    if (p.showClock) out.push(clockWidget());
+    if (p.showWeather) out.push(weatherWidget());
+    if (p.showStats) out.push(statsWidget());
+    if (!out.length) out.push(h("div", { class: "empty", style: { gridColumn: "1/-1" } }, T.icon("grid", 24), h("b", null, "Nenhum widget ativo"), h("p", null, "Use \"+ Widget\" para adicionar.")));
+    return out;
+  }
+
+  const wgHead = (icon, text, extra) => h("h3", null, T.icon(icon, 14), text, h("span", { class: "grow" }), extra || null);
+
+  function clockWidget() {
+    const d = new Date();
+    return h("section", { class: "wg" }, wgHead("clock", "Relógio"),
+      h("div", { class: "big num" }, d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" })),
+      h("div", { class: "sub" }, d.toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long", year: "numeric" })));
+  }
+
+  function statsWidget() {
+    const st = S.get(), tabs = st.tabs.filter((t) => t.engine !== "internal");
+    const sv = tabs.filter((t) => t.engine === "servo").length, ch = tabs.filter((t) => t.engine === "chromium").length;
+    const tot = Math.max(1, sv + ch);
+    return h("section", { class: "wg" }, wgHead("bolt", "Tandem"),
+      h("div", { class: "split", role: "img", "aria-label": sv + " abas em Servo, " + ch + " em Chromium" },
+        h("i", { style: { width: (sv / tot) * 100 + "%", background: "var(--servo)" } }), h("i", { style: { width: (ch / tot) * 100 + "%", background: "var(--chromium)" } })),
+      h("div", { class: "row" }, h("span", null, "Servo"), h("b", null, sv)),
+      h("div", { class: "row" }, h("span", null, "Chromium"), h("b", null, ch)),
+      h("div", { class: "row" }, h("span", null, "Hibernadas"), h("b", null, st.memory.hibernatedTabs)),
+      h("div", { class: "row" }, h("span", null, "Memória do app"), h("b", null, st.memory.appMB + " MB")));
+  }
+
+  function weatherWidget() {
+    const city = sp().city;
+    if (!city) return cityForm();
+    ensureWeather(city);
+    const edit = h("button", { class: "ibtn sm", title: "Trocar cidade", "aria-label": "Trocar cidade", onClick: () => editCity() }, T.icon("edit", 12));
+    if (wx.status === "loading" || wx.city !== city) return h("section", { class: "wg" }, wgHead("cloud", "Clima · " + city, edit), h("div", { class: "sub" }, "Carregando…"));
+    if (wx.status === "error") return h("section", { class: "wg" }, wgHead("cloud", "Clima · " + city, edit), h("div", { class: "sub" }, wx.message), h("div", null, h("button", { class: "btn sm", onClick: () => { wx.city = ""; wx.status = "idle"; update(); } }, "Tentar de novo")));
+    const c = wx.data;
+    return h("section", { class: "wg" }, wgHead("cloud", wx.place, edit),
+      h("div", { class: "big num" }, Math.round(c.temperature_2m) + "°"),
+      h("div", { class: "sub" }, "Sensação de " + Math.round(c.apparent_temperature) + "°"),
+      h("div", { class: "row" }, h("span", null, "Vento"), h("b", null, Math.round(c.wind_speed_10m) + " km/h")),
+      h("div", { class: "row" }, h("span", null, "Precipitação"), h("b", null, c.precipitation + " mm")));
+  }
+
+  function cityForm() {
+    const input = h("input", { class: "field", placeholder: "Ex.: Salvador", "aria-label": "Cidade" });
+    const save = () => { const v = input.value.trim(); if (v) S.updateSettings((s) => { s.startPage.city = v; }); };
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") save(); });
+    return h("section", { class: "wg" }, wgHead("cloud", "Clima"), h("div", { class: "sub" }, "Mostre a temperatura da sua cidade."),
+      h("div", { class: "inline" }, input, h("button", { class: "btn", onClick: save }, "Definir cidade")));
+  }
+
+  async function editCity() {
+    const r = await T.dialog.ask({ title: "Cidade do clima", ok: "Salvar", fields: [{ key: "city", label: "Cidade", value: sp().city }] });
+    if (r) S.updateSettings((s) => { s.startPage.city = r.city; });
+  }
+
+  function ensureWeather(city) {
+    const fresh = wx.city === city && Date.now() - wx.at < 15 * 60 * 1000 && wx.status !== "idle";
+    if (fresh || wx.status === "loading") return;
+    wx.city = city; wx.status = "loading";
+    fetchWeather(city).then((r) => Object.assign(wx, { status: "ok", data: r.data, place: r.place, at: Date.now() }))
+      .catch((e) => Object.assign(wx, { status: "error", message: e.message || "Sem conexão com o Open-Meteo.", at: Date.now() }))
+      .finally(update);
+  }
+
+  async function fetchWeather(city) {
+    const g = await (await fetch("https://geocoding-api.open-meteo.com/v1/search?name=" + encodeURIComponent(city) + "&count=1")).json();
+    const p = g.results && g.results[0];
+    if (!p) throw new Error("Cidade \"" + city + "\" não encontrada.");
+    const url = "https://api.open-meteo.com/v1/forecast?latitude=" + p.latitude + "&longitude=" + p.longitude + "&current=temperature_2m,apparent_temperature,precipitation,wind_speed_10m";
+    const f = await (await fetch(url)).json();
+    if (!f.current) throw new Error("Clima indisponível agora.");
+    return { data: f.current, place: p.name + (p.country ? ", " + p.country : "") };
+  }
+
+  /* ---------- footer buttons ---------- */
+  function foot() {
+    const p = sp();
+    return [
+      h("button", { class: "btn", onClick: (e) => T.menus.showAt(e.currentTarget, [{ header: "Widgets" },
+        { label: "Relógio", checked: p.showClock, onClick: () => S.updateSettings((s) => { s.startPage.showClock = !s.startPage.showClock; }) },
+        { label: "Clima", checked: p.showWeather, onClick: () => S.updateSettings((s) => { s.startPage.showWeather = !s.startPage.showWeather; }) },
+        { label: "Estatísticas do Tandem", checked: p.showStats, onClick: () => S.updateSettings((s) => { s.startPage.showStats = !s.startPage.showStats; }) }]) }, T.icon("plus", 14), "Widget"),
+      h("button", { class: "btn", onClick: (e) => T.menus.showAt(e.currentTarget, [{ header: "Fundo" }].concat(BGS.map((b) => ({ label: b[1], checked: (p.background || "default") === b[0], onClick: () => S.updateSettings((s) => { s.startPage.background = b[0]; }) })))) }, T.icon("paint", 14), "Fundo"),
+    ];
+  }
+
+  T.startpage = { build, update, BGS };
+})((window.T = window.T || {}));

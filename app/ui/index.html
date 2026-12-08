@@ -1,111 +1,57 @@
 <!DOCTYPE html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-theme="dark">
 <head>
 <meta charset="utf-8">
-<style>
-:root{--bg:#16130f;--chrome:#1e1a15;--panel:#2a251e;--line:#342d24;--text:#ece4d8;--dim:#9a8f80;--servo:#e8743b;--chromium:#4fa3a5}
-*{box-sizing:border-box;margin:0}
-html,body{height:100%;background:var(--chrome);color:var(--text);font:13px "Segoe UI Variable Text","Segoe UI",sans-serif;overflow:hidden;user-select:none}
-.top{position:fixed;left:240px;right:0;top:0;height:48px;display:flex;align-items:center;gap:4px;padding:0 10px;border-bottom:1px solid var(--line)}
-.side{position:fixed;left:0;top:0;bottom:0;width:240px;border-right:1px solid var(--line);display:flex;flex-direction:column}
-.brand{height:48px;display:flex;align-items:center;gap:10px;padding:0 14px;font-weight:600;letter-spacing:.02em;border-bottom:1px solid var(--line)}
-.logo{width:20px;height:20px;border-radius:6px;background:linear-gradient(135deg,var(--servo) 50%,var(--chromium) 50%)}
-.list{flex:1;overflow:auto;padding:8px}
-.tab{display:flex;align-items:center;gap:8px;padding:8px 8px 8px 10px;border-radius:7px;cursor:default;margin-bottom:2px}
-.tab:hover{background:var(--panel)}
-.tab.active{background:var(--panel);box-shadow:inset 2px 0 0 var(--accent)}
-.dot{width:7px;height:7px;border-radius:50%;flex:none}
-.t{flex:1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.x{opacity:0;border:0;background:none;color:var(--dim);font-size:14px;width:20px;height:20px;border-radius:5px;cursor:pointer}
-.tab:hover .x{opacity:1}.x:hover{background:var(--line);color:var(--text)}
-.new{margin:8px;padding:8px;border:1px dashed var(--line);border-radius:7px;background:none;color:var(--dim);cursor:pointer;font:inherit;text-align:left}
-.new:hover{color:var(--text);border-color:var(--dim)}
-.nav{width:32px;height:32px;border:0;border-radius:7px;background:none;color:var(--dim);font-size:16px;cursor:pointer}
-.nav:hover{background:var(--panel);color:var(--text)}
-.url{flex:1;height:32px;display:flex;align-items:center;gap:8px;background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:0 4px 0 12px}
-.url:focus-within{border-color:var(--dim)}
-.url input{flex:1;background:none;border:0;outline:0;color:var(--text);font:12.5px "Cascadia Mono",Consolas,monospace}
-.badge{border:0;border-radius:6px;padding:5px 10px;font:600 11px "Cascadia Mono",Consolas,monospace;color:#16130f;cursor:pointer;letter-spacing:.04em;transition:background .2s ease-out,transform .1s}
-.badge:active{transform:scale(.96)}
-.servo{background:var(--servo)}.chromium{background:var(--chromium)}
-.foot{padding:10px 14px;border-top:1px solid var(--line);color:var(--dim);font:11px "Cascadia Mono",Consolas,monospace;display:flex;gap:14px}
-.foot b{color:var(--text);font-weight:500}
-/* lives in the sidebar: page views cover everything right of it */
-.toast{position:fixed;left:8px;bottom:46px;width:224px;line-height:1.4;background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--chromium);padding:9px 14px;border-radius:8px;opacity:0;transform:translateY(-6px);transition:opacity .2s ease-out,transform .2s ease-out;pointer-events:none}
-.toast.show{opacity:1;transform:none}
-</style>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tandem</title>
+<link rel="stylesheet" href="css/tokens.css">
+<link rel="stylesheet" href="css/base.css">
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/tabs.css">
+<link rel="stylesheet" href="css/toolbar.css">
+<link rel="stylesheet" href="css/statusbar.css">
+<link rel="stylesheet" href="css/panels.css">
+<link rel="stylesheet" href="css/overlays.css">
+<link rel="stylesheet" href="css/pages.css">
 </head>
 <body>
-<aside class="side">
-  <div class="brand"><span class="logo"></span>Tandem</div>
-  <div class="list" id="list"></div>
-  <button class="new" id="new">+ Nova aba <span style="float:right;opacity:.6">Ctrl+T</span></button>
-  <div class="foot"><span>Servo <b id="ns">0</b></span><span>Chromium <b id="nc">0</b></span></div>
-</aside>
-<header class="top">
-  <button class="nav" data-cmd="back" title="Voltar">‹</button>
-  <button class="nav" data-cmd="forward" title="Avançar">›</button>
-  <button class="nav" data-cmd="reload" title="Recarregar">↻</button>
-  <form class="url" id="form">
-    <input id="addr" spellcheck="false" placeholder="Digite um endereço ou pesquise">
-    <button type="button" class="badge servo" id="badge" title="Trocar de motor nesta aba">SERVO</button>
-  </form>
-</header>
-<div class="toast" id="toast" role="status" aria-live="polite"></div>
-<script>
-const send = m => window.ipc.postMessage(JSON.stringify(m));
-const $ = id => document.getElementById(id);
-const esc = s => s.replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
-let editing = false;
-
-window.render = tabs => {
-  const active = tabs.find(t => t.active);
-  $("list").innerHTML = tabs.map(t => `
-    <div class="tab ${t.active ? "active" : ""}" data-id="${t.id}" style="--accent:var(--${t.engine})">
-      <span class="dot" style="background:var(--${t.engine})"></span>
-      <span class="t" title="${esc(t.url)}">${esc(t.title || t.url)}</span>
-      <button class="x" data-close="${t.id}" title="Fechar">×</button>
-    </div>`).join("");
-  $("ns").textContent = tabs.filter(t => t.engine === "servo").length;
-  $("nc").textContent = tabs.filter(t => t.engine === "chromium").length;
-  if (!active) return;
-  $("badge").className = "badge " + active.engine;
-  $("badge").textContent = active.engine.toUpperCase();
-  if (!editing) $("addr").value = active.url;
-  document.title = active.title;
-};
-
-window.toast = text => {
-  const t = $("toast");
-  t.textContent = text;
-  t.classList.add("show");
-  clearTimeout(t.hideTimer);
-  t.hideTimer = setTimeout(() => t.classList.remove("show"), 4000);
-};
-
-$("list").onclick = e => {
-  const close = e.target.closest("[data-close]");
-  if (close) return send({cmd: "close", id: +close.dataset.close});
-  const tab = e.target.closest(".tab");
-  if (tab) send({cmd: "select", id: +tab.dataset.id});
-};
-document.querySelectorAll("[data-cmd]").forEach(b => b.onclick = () => send({cmd: b.dataset.cmd}));
-$("new").onclick = () => send({cmd: "new_tab"});
-$("badge").onclick = () => send({cmd: "swap"});
-$("addr").onfocus = () => { editing = true; $("addr").select(); };
-$("addr").onblur = () => { editing = false; };
-$("form").onsubmit = e => {
-  e.preventDefault();
-  const text = $("addr").value.trim();
-  if (text) send({cmd: "navigate", text});
-  $("addr").blur();
-};
-document.addEventListener("keydown", e => {
-  if (!e.ctrlKey) return;
-  const k = e.key.toLowerCase();
-  if (k === "t") { e.preventDefault(); send({cmd: "new_tab"}); }
-  if (k === "l") { e.preventDefault(); $("addr").focus(); }
-});
-</script>
+<div id="app" data-tabpos="top" data-panelside="left">
+  <header id="tabbar"></header>
+  <nav id="toolbar"></nav>
+  <div id="main">
+    <aside id="rail"></aside>
+    <aside id="panel"></aside>
+    <aside id="vtabs"></aside>
+    <main id="content">
+      <div id="mock-page"></div>
+      <div id="internal"></div>
+    </main>
+  </div>
+  <footer id="statusbar"></footer>
+</div>
+<div id="overlay-root"></div>
+<script src="js/dom.js"></script>
+<script src="js/icons.js"></script>
+<script src="js/util.js"></script>
+<script src="js/ipc.js"></script>
+<script src="js/mock.js"></script>
+<script src="js/state.js"></script>
+<script src="js/theme.js"></script>
+<script src="js/layout.js"></script>
+<script src="js/toast.js"></script>
+<script src="js/menus.js"></script>
+<script src="js/dialog.js"></script>
+<script src="js/favicon.js"></script>
+<script src="js/actions.js"></script>
+<script src="js/tabs.js"></script>
+<script src="js/addressbar.js"></script>
+<script src="js/panels.js"></script>
+<script src="js/statusbar.js"></script>
+<script src="js/startpage.js"></script>
+<script src="js/settings.js"></script>
+<script src="js/palette.js"></script>
+<script src="js/shortcuts.js"></script>
+<script src="js/content.js"></script>
+<script src="js/main.js"></script>
 </body>
 </html>

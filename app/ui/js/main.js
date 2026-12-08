@@ -1,0 +1,39 @@
+(function (T) {
+  "use strict";
+  const S = T.store;
+  let raf = 0;
+
+  function renderAll() {
+    T.theme.apply(S.settings());
+    T.tabs.render();
+    T.addressbar.render();
+    T.panels.render();
+    T.statusbar.render();
+    T.content.render();
+    T.layout.sync();
+  }
+
+  function schedule() {
+    cancelAnimationFrame(raf);
+    raf = requestAnimationFrame(renderAll);
+  }
+
+  function boot() {
+    window.tandem = {
+      onState: (s) => S.setState(s),
+      onToast: (t) => T.toast.show(String(t)),
+    };
+    T.addressbar.build();
+    T.statusbar.build();
+    T.content.init();
+    T.layout.init(document.getElementById("content"));
+    T.shortcuts.init();
+    T.theme.watchSystem();
+    S.subscribe(schedule);
+    T.ipc.send("ready");
+    if (T.ipc.isMock) window.tandem.onState(T.mock.initial());
+    setInterval(() => { if (document.hidden) return; T.startpage.update(); }, 20000);
+  }
+
+  document.addEventListener("DOMContentLoaded", boot);
+})((window.T = window.T || {}));

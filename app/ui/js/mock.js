@@ -1,0 +1,231 @@
+/* Mock core: runs when window.ipc is missing so every feature can be clicked through. */
+(function (T) {
+  "use strict";
+  const U = T.util;
+  const now = Math.floor(Date.now() / 1000);
+  const HEAVY = /youtube|github|figma|google|slack|linear|amazon|mercadolivre|gmail/;
+
+  let nextId = 100;
+  const closed = [];
+  const S = {
+    tabs: [
+      tab(1, "https://www.rust-lang.org/", "Rust Programming Language", "servo", { group: "Rust" }),
+      tab(2, "https://doc.rust-lang.org/book/", "The Rust Programming Language - Book", "servo", { group: "Rust" }),
+      tab(3, "https://github.com/servo/servo", "servo/servo: The Servo Browser Engine", "chromium", { group: "Rust", active: true }),
+      tab(4, "https://news.ycombinator.com/", "Hacker News", "servo", { pinned: true }),
+      tab(5, "https://mail.google.com/", "Caixa de entrada (12) - Gmail", "chromium", { pinned: true }),
+      tab(6, "https://www.youtube.com/watch?v=abc", "Lo-fi Rust coding mix - YouTube", "chromium", { hibernated: true }),
+      tab(7, "https://en.wikipedia.org/wiki/Web_browser", "Web browser - Wikipedia", "servo", { group: "Estudos", groupSuggested: true }),
+      tab(8, "https://developer.mozilla.org/en-US/docs/Web/CSS", "CSS: Cascading Style Sheets | MDN", "servo", { group: "Estudos", groupSuggested: true }),
+      tab(9, "tandem://start", "Nova aba", "internal", {}),
+      tab(10, "https://www.mercadolivre.com.br/", "Monitor ultrawide 34 polegadas curvo 165Hz com um título muito comprido para testar a elipse", "chromium", { group: "Mercado", hibernated: true }),
+      tab(11, "https://www.amazon.com.br/", "Amazon.com.br", "chromium", { group: "Mercado" }),
+      tab(12, "https://linear.app/tandem/active", "Linear - Sprint 42", "chromium", { workspace: "Trabalho", pinned: true }),
+      tab(13, "https://www.figma.com/file/x", "Tandem UI - Figma", "chromium", { workspace: "Trabalho", group: "Design" }),
+      tab(14, "https://docs.google.com/document/d/x", "Roadmap Q1 - Documentos Google", "chromium", { workspace: "Trabalho" }),
+      tab(15, "https://dribbble.com/shots", "Dribbble - Discover the World's Top Designers", "servo", { workspace: "Trabalho", group: "Design" }),
+      tab(16, "https://app.slack.com/client", "Slack | #browser", "chromium", { workspace: "Trabalho", hibernated: true }),
+      tab(17, "https://example.com/", "Example Domain", "servo", { workspace: "Trabalho", loading: true }),
+    ],
+    closedCount: 0,
+    workspaces: ["Geral", "Trabalho"],
+    groups: [
+      { name: "Rust", color: "#4fa3a5" }, { name: "Estudos", color: "#8fb36a" },
+      { name: "Mercado", color: "#d9a441" }, { name: "Design", color: "#c9788a" },
+    ],
+    bookmarks: [
+      bm(1, "https://www.rust-lang.org/", "Rust", "Favoritos"), bm(2, "https://news.ycombinator.com/", "Hacker News", "Favoritos"),
+      bm(3, "https://github.com/", "GitHub", "Dev"), bm(4, "https://developer.mozilla.org/", "MDN Web Docs", "Dev"),
+      bm(5, "https://crates.io/", "crates.io: Rust Package Registry", "Dev"), bm(6, "https://www.mercadolivre.com.br/", "Mercado Livre", "Compras"),
+      bm(7, "https://www.amazon.com.br/", "Amazon.com.br", "Compras"), bm(8, "https://web.dev/", "web.dev", "Dev"),
+      bm(9, "https://www.youtube.com/", "YouTube", "Favoritos"), bm(10, "https://servo.org/", "Servo, the embeddable, independent, memory-safe, modular, parallel web rendering engine", "Dev"),
+    ],
+    history: [],
+    notes: [
+      { id: 1, text: "Testar o swap de motor em páginas com WebGL.\nVer se Servo aguenta o Figma.", url: "https://www.figma.com/file/x", time: now - 3600 },
+      { id: 2, text: "Ideia: agrupar abas por domínio e por assunto.", url: null, time: now - 86400 },
+      { id: 3, text: "Comprar monitor ultrawide até sexta.", url: "https://www.mercadolivre.com.br/", time: now - 3 * 86400 },
+    ],
+    reading: [
+      { id: 1, url: "https://blog.rust-lang.org/", title: "Rust Blog", time: now - 7200 },
+      { id: 2, url: "https://css-tricks.com/", title: "CSS-Tricks - Tips, Tricks, and Techniques", time: now - 90000 },
+      { id: 3, url: "https://paulgraham.com/", title: "Paul Graham: Essays", time: now - 200000 },
+    ],
+    downloads: [
+      { id: 1, url: "https://example.com/tandem-0.3.zip", file: "C:\\Users\\Mancato\\Downloads\\tandem-0.3.zip", state: "done" },
+      { id: 2, url: "https://example.com/video-grande.mp4", file: "C:\\Users\\Mancato\\Downloads\\video-grande-com-nome-longo.mp4", state: "running" },
+      { id: 3, url: "https://example.com/relatorio.pdf", file: "C:\\Users\\Mancato\\Downloads\\relatorio.pdf", state: "failed" },
+      { id: 4, url: "https://example.com/fonte.ttf", file: "C:\\Users\\Mancato\\Downloads\\fonte.ttf", state: "done" },
+    ],
+    memory: { appMB: 0, liveTabs: 0, hibernatedTabs: 0 },
+    settings: {
+      theme: "dark", accent: "#e8743b", density: "comfortable", tabPosition: "top", panelSide: "left", showStatusBar: true,
+      searchEngine: "duckduckgo", enginePolicy: "auto", hibernateMinutes: 15, autoGroup: true, restoreSession: true,
+      startPage: {
+        speedDial: [
+          { title: "YouTube", url: "https://youtube.com" }, { title: "GitHub", url: "https://github.com" },
+          { title: "Rust", url: "https://www.rust-lang.org" }, { title: "MDN", url: "https://developer.mozilla.org" },
+          { title: "Wikipedia", url: "https://pt.wikipedia.org" }, { title: "Hacker News", url: "https://news.ycombinator.com", group: "Compras" },
+          { title: "Mercado Livre", url: "https://www.mercadolivre.com.br", group: "Compras" }, { title: "Amazon", url: "https://www.amazon.com.br", group: "Compras" },
+          { title: "Booking", url: "https://www.booking.com", group: "Viagens" },
+        ],
+        showClock: true, showWeather: true, showStats: true, city: "Salvador", background: "default",
+      },
+    },
+  };
+  S.history = [
+    ["https://github.com/servo/servo", "servo/servo: The Servo Browser Engine"], ["https://www.rust-lang.org/", "Rust Programming Language"],
+    ["https://doc.rust-lang.org/book/", "The Rust Programming Language - Book"], ["https://news.ycombinator.com/", "Hacker News"],
+    ["https://developer.mozilla.org/en-US/docs/Web/CSS", "CSS: Cascading Style Sheets | MDN"], ["https://www.youtube.com/watch?v=abc", "Lo-fi Rust coding mix - YouTube"],
+    ["https://crates.io/", "crates.io: Rust Package Registry"], ["https://web.dev/", "web.dev"], ["https://www.figma.com/file/x", "Tandem UI - Figma"],
+    ["https://en.wikipedia.org/wiki/Web_browser", "Web browser - Wikipedia"], ["https://www.mercadolivre.com.br/", "Mercado Livre"],
+    ["https://dribbble.com/shots", "Dribbble"], ["https://example.com/", "Example Domain"], ["https://servo.org/", "Servo"],
+  ].map((r, i) => ({ id: i + 1, url: r[0], title: r[1], time: now - i * 2400 - (i > 7 ? 86400 : 0) }));
+
+  function tab(id, url, title, engine, o) {
+    return Object.assign({ id, url, title, engine, active: false, pinned: false, hibernated: false, loading: false, group: null, groupSuggested: false, workspace: "Geral", zoom: 1 }, o);
+  }
+  function bm(id, url, title, folder) { return { id, url, title, folder }; }
+
+  const find = (id) => S.tabs.find((t) => t.id === id);
+  const active = () => S.tabs.find((t) => t.active);
+
+  function engineFor(url) {
+    if (U.isInternal(url)) return "internal";
+    const p = S.settings.enginePolicy;
+    if (p === "servo" || p === "chromium") return p;
+    return HEAVY.test(url) ? "chromium" : "servo";
+  }
+
+  function resolve(text) {
+    text = text.trim();
+    if (U.isInternal(text)) return text;
+    if (U.looksLikeUrl(text)) return /^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : "https://" + text;
+    return (U.ENGINES[S.settings.searchEngine] || U.ENGINES.duckduckgo).url + encodeURIComponent(text);
+  }
+
+  function titleFor(url, text) {
+    if (url === "tandem://start") return "Nova aba";
+    if (url === "tandem://settings") return "Configurações";
+    return U.host(url) === U.host(U.ENGINES.duckduckgo.url) || /[?&]q=/.test(url) ? "Pesquisa: " + text : U.host(url) || text;
+  }
+
+  function setActive(id) { S.tabs.forEach((t) => { t.active = t.id === id; }); const t = find(id); if (t) t.hibernated = false; }
+
+  function addHistory(url, title) {
+    if (U.isInternal(url)) return;
+    S.history = S.history.filter((h) => h.url !== url);
+    S.history.unshift({ id: nextId++, url, title, time: Math.floor(Date.now() / 1000) });
+    S.history = S.history.slice(0, 300);
+  }
+
+  function load(t) {
+    t.loading = true;
+    emit();
+    setTimeout(() => { t.loading = false; emit(); }, 1100);
+  }
+
+  function openIn(t, text) {
+    const url = resolve(text);
+    t.url = url; t.engine = engineFor(url); t.title = titleFor(url, text); t.hibernated = false;
+    addHistory(url, t.title);
+    if (!U.isInternal(url)) load(t);
+  }
+
+  function closeTab(id) {
+    const i = S.tabs.findIndex((t) => t.id === id);
+    if (i < 0) return;
+    const [t] = S.tabs.splice(i, 1);
+    if (!U.isInternal(t.url) || t.url !== "tandem://start") closed.push(t);
+    if (t.active) {
+      const same = S.tabs.filter((x) => x.workspace === t.workspace);
+      const next = same[Math.min(i, same.length - 1)] || S.tabs[0];
+      if (next) setActive(next.id);
+    }
+    if (!S.tabs.length) S.tabs.push(tab(nextId++, "tandem://start", "Nova aba", "internal", { active: true }));
+  }
+
+  function newTab(url) {
+    const u = url || "tandem://start";
+    const t = tab(nextId++, u, titleFor(u, u), engineFor(u), {});
+    S.tabs.push(t);
+    setActive(t.id);
+    if (!U.isInternal(u)) { addHistory(u, t.title); load(t); }
+  }
+
+  function recompute() {
+    const live = S.tabs.filter((t) => !t.hibernated && t.engine !== "internal").length;
+    const hib = S.tabs.filter((t) => t.hibernated).length;
+    S.memory = { appMB: 160 + live * 62 + hib * 4, liveTabs: live, hibernatedTabs: hib };
+    S.closedCount = closed.length;
+    const names = new Set(S.workspaces);
+    S.tabs.forEach((t) => names.add(t.workspace));
+    S.workspaces = Array.from(names);
+    const gnames = new Set(S.groups.map((g) => g.name));
+    S.tabs.forEach((t) => { if (t.group && !gnames.has(t.group)) { S.groups.push({ name: t.group, color: U.groupColor(t.group) }); gnames.add(t.group); } });
+  }
+
+  function emit() {
+    recompute();
+    const snap = JSON.parse(JSON.stringify(S));
+    queueMicrotask(() => window.tandem && window.tandem.onState(snap));
+  }
+  const toast = (t) => setTimeout(() => window.tandem && window.tandem.onToast(t), 0);
+
+  const H = {
+    ready() {},
+    layout(m) { T.content && T.content.onLayout(m); },
+    navigate(m) { const t = active(); t ? openIn(t, m.text) : newTab(resolve(m.text)); },
+    new_tab(m) { newTab(m.url); },
+    select(m) { setActive(m.id); },
+    close(m) { closeTab(m.id); },
+    reopen_closed() { const t = closed.pop(); if (!t) return toast("Nenhuma aba fechada"); t.id = nextId++; S.tabs.push(t); setActive(t.id); },
+    move_tab(m) { const i = S.tabs.findIndex((t) => t.id === m.id); if (i < 0) return; const [t] = S.tabs.splice(i, 1); S.tabs.splice(U.clamp(m.index, 0, S.tabs.length), 0, t); },
+    pin(m) { const t = find(m.id); if (t) t.pinned = !!m.pinned; },
+    set_group(m) { const t = find(m.id); if (t) { t.group = m.group; t.groupSuggested = false; } },
+    set_workspace(m) { const t = find(m.id); if (t) t.workspace = m.workspace; },
+    swap() { const t = active(); if (!t || t.engine === "internal") return; t.engine = t.engine === "servo" ? "chromium" : "servo"; toast("Aba movida para " + (t.engine === "servo" ? "Servo" : "Chromium")); load(t); },
+    back() { const t = active(); if (t) load(t); },
+    forward() { const t = active(); if (t) load(t); },
+    reload() { const t = active(); if (t) load(t); },
+    stop() { const t = active(); if (t) t.loading = false; },
+    zoom(m) { const t = active(); if (t) t.zoom = U.clamp(m.level, 0.25, 5); },
+    hibernate(m) { const t = find(m.id); if (t && !t.active) { t.hibernated = true; toast("Aba hibernada"); } else toast("A aba ativa não pode hibernar"); },
+    settings_set(m) { S.settings = m.settings; },
+    bookmark_add(m) { S.bookmarks.unshift(bm(nextId++, m.url, m.title, m.folder || "Favoritos")); toast("Adicionado aos favoritos"); },
+    bookmark_remove(m) { S.bookmarks = S.bookmarks.filter((b) => b.id !== m.id); toast("Favorito removido"); },
+    note_save(m) {
+      const n = m.id && S.notes.find((x) => x.id === m.id);
+      if (n) { n.text = m.text; } else S.notes.unshift({ id: nextId++, text: m.text, url: m.url || null, time: Math.floor(Date.now() / 1000) });
+    },
+    note_remove(m) { S.notes = S.notes.filter((n) => n.id !== m.id); },
+    reading_add(m) { S.reading.unshift({ id: nextId++, url: m.url, title: m.title, time: Math.floor(Date.now() / 1000) }); toast("Salvo na lista de leitura"); },
+    reading_remove(m) { S.reading = S.reading.filter((n) => n.id !== m.id); },
+    history_clear() { S.history = []; toast("Histórico limpo"); },
+    history_remove(m) { S.history = S.history.filter((h) => h.id !== m.id); },
+    download_open(m) { const d = S.downloads.find((x) => x.id === m.id); toast("Abrindo pasta de " + U.baseName(d && d.file)); },
+    group_rename(m) {
+      S.tabs.forEach((t) => { if (t.group === m.from) t.group = m.to; });
+      const g = S.groups.find((x) => x.name === m.from); if (g) g.name = m.to;
+    },
+  };
+
+  function handle(msg) {
+    const fn = H[msg.cmd];
+    if (!fn) return;
+    fn(msg);
+    if (msg.cmd !== "layout") emit();
+  }
+
+  function flood(n) {
+    const ws = "Geral";
+    const sites = ["wikipedia.org", "github.com", "reddit.com", "stackoverflow.com", "medium.com", "bbc.com", "nytimes.com", "twitch.tv"];
+    for (let i = 0; i < n; i++) {
+      const s = sites[i % sites.length];
+      S.tabs.push(tab(nextId++, "https://" + s + "/page" + i, "Página " + (i + 1) + " em " + s, i % 3 ? "servo" : "chromium", { workspace: ws, hibernated: i % 5 === 0 }));
+    }
+    emit();
+  }
+
+  T.mock = { handle, flood, initial: () => { recompute(); return JSON.parse(JSON.stringify(S)); } };
+})((window.T = window.T || {}));

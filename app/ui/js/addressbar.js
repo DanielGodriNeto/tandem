@@ -1,0 +1,186 @@
+(function (T) {
+  "use strict";
+  const { h, mount } = T.dom, S = T.store, U = T.util;
+  const send = (c, f) => T.ipc.send(c, f);
+  const el = {};
+  let rows = [], sel = 0, release = null;
+
+  /* ---------- static structure (built once so focus survives state updates) ---------- */
+  function build() {
+    const tb = document.getElementById("toolbar");
+    el.back = ibtn("back", "Voltar (Alt+←)", () => send("back"));
+    el.fwd = ibtn("forward", "Avançar (Alt+→)", () => send("forward"));
+    el.reload = ibtn("reload", "Recarregar (F5)", () => { const t = S.activeTab(); send(t && t.loading ? "stop" : "reload"); });
+    el.home = ibtn("home", "Página inicial", () => T.actions.navigate(S.settings().homePage || "tandem://start"));
+    el.sec = h("span", { class: "sec" });
+    el.view = h("div", { class: "view", onMouseDown: (e) => { e.preventDefault(); focus(); } });
+    el.input = h("input", { spellcheck: false, autocomplete: "off", "aria-label": "Endereço ou pesquisa", placeholder: "Pesquisar ou digitar um endereço" });
+    el.zoom = h("button", { class: "zoom-pill", title: "Redefinir zoom da página", onClick: () => T.actions.setZoom(1) });
+    el.badge = h("button", { class: "eng-badge", onClick: () => T.actions.swapEngine() });
+    el.star = ibtn("star", "Adicionar aos favoritos (Ctrl+D)", () => T.actions.toggleBookmark(), "sm");
+    el.dd = h("div", { class: "sugg", role: "listbox", onMouseDown: (e) => e.preventDefault() });
+    el.omni = h("div", { class: "omni" }, el.sec, el.view, el.input, h("div", { class: "omni-end" }, el.zoom, el.badge, el.star), el.dd);
+    el.progress = h("div", { class: "progress" }, h("i"));
+    el.menu = ibtn("menu", "Menu", () => mainMenu(), "");
+    mount(tb, h("div", { class: "tb-group" }, el.back, el.fwd, el.reload, el.home), el.omni, h("div", { class: "tb-group" }, el.menu), el.progress);
+    wire();
+  }
+
+  function ibtn(name, title, onClick, extra) {
+    return h("button", { class: "ibtn " + (extra || ""), title, "aria-label": title, onClick }, T.icon(name, 16));
+  }
+
+  function wire() {
+    el.input.addEventListener("focus", () => { el.omni.classList.add("focus"); const t = S.activeTab(); el.input.value = t && t.url !== "tandem://start" ? t.url : ""; el.input.select(); });
+    el.input.addEventListener("blur", () => { el.omni.classList.remove("focus"); closeDD(); render(); });
+    el.input.addEventListener("input", () => update());
+    el.input.addEventListener("keydown", onKey);
+  }
+
+  function focus() {
+    el.input.focus();
+    el.input.select();
+  }
+
+  /* ---------- keyboard ---------- */
+  function onKey(e) {
+    if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      if (!rows.length) update();
+      sel = (sel + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % Math.max(rows.length, 1);
+      paintSel();
+      e.preventDefault();
+    } else if (e.key === "Enter") {
+      commit(e.altKey);
+    } else if (e.key === "Escape") {
+      if (el.dd.classList.contains("on")) closeDD();
+      else el.input.blur();
+      e.stopPropagation();
+    }
+  }
+
+  function commit(newTab) {
+    const row = rows[sel];
+    const text = el.input.value.trim();
+    el.input.blur();
+    if (row && row.tab != null) return T.actions.selectTab(row.tab);
+    const target = row && row.url ? row.url : text;
+    if (target) T.actions.navigate(target, newTab);
+  }
+
+  /* ---------- suggestions ---------- */
+  function matches(list, q, n) {
+    return list.map((x) => ({ x, s: Math.max(U.fuzzy(q, x.title || ""), U.fuzzy(q, x.url || "")) }))
+      .filter((r) => r.s >= 0).sort((a, b) => b.s - a.s).slice(0, n).map((r) => r.x);
+  }
+
+  function collect(q) {
+    const st = S.get(), out = [];
+    const engine = (U.ENGINES[S.settings().searchEngine] || U.ENGINES.duckduckgo).name;
+    out.push(U.looksLikeUrl(q) ? { icon: "globe", title: q, sub: "Abrir endereço", url: q } : { icon: "search", title: q, sub: "Pesquisar com " + engine, url: q });
+    const seen = new Set();
+    const tabs = matches(st.tabs.filter((t) => !t.active && t.engine !== "internal"), q, 2).map((t) => ({ head: "Abas abertas", icon: "tabs", title: t.title, sub: "Mudar para esta aba", tab: t.id }));
+    const bms = matches(st.bookmarks, q, 4).map((b) => { seen.add(b.url); return { head: "Favoritos", icon: "star", title: b.title, sub: b.url, url: b.url }; });
+    const hist = matches(st.history.filter((x) => !seen.has(x.url)), q, 5).map((x) => ({ head: "Histórico", icon: "history", title: x.title, sub: x.url, url: x.url }));
+    return out.concat(tabs, bms, hist);
+  }
+
+  function update() {
+    const q = el.input.value.trim();
+    if (!q) return closeDD();
+    rows = collect(q);
+    sel = 0;
+    paintDD();
+  }
+
+  function paintDD() {
+    let last = "";
+    mount(el.dd, rows.map((r, i) => {
+      const head = r.head && r.head !== last ? h("div", { class: "sg-h" }, (last = r.head)) : null;
+      return [head, h("div", { class: "sg" + (i === sel ? " hot" : ""), role: "option", onClick: () => { sel = i; commit(false); } }, T.icon(r.icon, 16), h("span", { class: "sg-t ellipsis" }, r.title), h("span", { class: "sg-u ellipsis" }, r.sub))];
+    }));
+    if (!el.dd.classList.contains("on")) {
+      el.dd.classList.add("on");
+      release = T.layout.holdWhile(el.dd);
+    }
+  }
+
+  function paintSel() {
+    el.dd.querySelectorAll(".sg").forEach((n, i) => { n.classList.toggle("hot", i === sel); if (i === sel) n.scrollIntoView({ block: "nearest" }); });
+  }
+
+  function closeDD() {
+    rows = [];
+    el.dd.classList.remove("on");
+    if (release) { release(); release = null; }
+  }
+
+  /* ---------- render ---------- */
+  function viewNodes(t) {
+    if (!t || t.url === "tandem://start") return h("span", { class: "ph" }, "Pesquisar ou digitar um endereço");
+    const p = U.splitUrl(t.url);
+    if (!p) return t.url;
+    return [p.secure ? "" : p.scheme, h("b", null, p.host), p.rest];
+  }
+
+  function secIcon(t) {
+    const internal = !t || U.isInternal(t.url);
+    const secure = t && /^https:/.test(t.url);
+    el.sec.className = "sec" + (internal ? " int" : secure ? "" : " warn");
+    el.sec.replaceChildren(T.icon(internal ? "info" : secure ? "lock" : "warn", 14));
+    el.sec.title = internal ? "Página interna do Tandem" : secure ? "Conexão segura (HTTPS)" : "Conexão não segura";
+  }
+
+  function engineBadge(t) {
+    const e = t ? t.engine : "internal";
+    const name = e === "servo" ? "SERVO" : e === "chromium" ? "CHROMIUM" : "INTERNO";
+    el.badge.replaceChildren(h("span", { class: "dot " + (e === "internal" ? "" : e) }), name);
+    el.badge.disabled = e === "internal";
+    el.badge.title = e === "internal" ? "Página interna: sem motor" : "Motor: " + name + ". Clique para trocar para " + (e === "servo" ? "Chromium" : "Servo");
+  }
+
+  function render() {
+    const t = S.activeTab();
+    secIcon(t);
+    if (document.activeElement !== el.input) el.view.replaceChildren(...[].concat(viewNodes(t)).map((n) => (n instanceof Node ? n : document.createTextNode(n))));
+    engineBadge(t);
+    const internal = !t || U.isInternal(t.url);
+    const bm = t && S.get().bookmarks.find((b) => b.url === t.url);
+    el.star.classList.toggle("on", !!bm);
+    el.star.firstChild.classList.toggle("filled", !!bm);
+    el.star.title = bm ? "Remover dos favoritos (Ctrl+D)" : "Adicionar aos favoritos (Ctrl+D)";
+    el.star.style.display = internal ? "none" : "";
+    const z = t ? t.zoom || 1 : 1;
+    el.zoom.style.display = !internal && Math.abs(z - 1) > 0.005 ? "" : "none";
+    el.zoom.textContent = Math.round(z * 100) + "%";
+    const loading = !!(t && t.loading);
+    el.reload.replaceChildren(T.icon(loading ? "close" : "reload", 16));
+    el.reload.title = loading ? "Parar" : "Recarregar (F5)";
+    el.progress.classList.toggle("on", loading);
+    el.home.style.display = "";
+  }
+
+  /* ---------- main menu ---------- */
+  function mainMenu() {
+    const t = S.activeTab(), internal = !t || U.isInternal(t.url);
+    const A = T.actions;
+    T.menus.showAt(el.menu, [
+      { label: "Nova aba", icon: "plus", kbd: "Ctrl+T", onClick: () => A.newTab() },
+      { label: "Reabrir aba fechada", icon: "undo", kbd: "Ctrl+Shift+T", disabled: !S.get().closedCount, onClick: () => A.run("reopen") },
+      { sep: true },
+      { label: "Salvar na lista de leitura", icon: "reading", disabled: internal, onClick: () => send("reading_add", { url: t.url, title: t.title }) },
+      { label: "Anotar esta página", icon: "note", disabled: internal, onClick: () => { A.togglePanel("notes"); } },
+      { label: "Aumentar zoom", icon: "zoom", kbd: "Ctrl++", disabled: internal, onClick: () => A.zoomBy(0.1) },
+      { label: "Diminuir zoom", icon: "zoom", kbd: "Ctrl+-", disabled: internal, onClick: () => A.zoomBy(-0.1) },
+      { sep: true },
+      { label: "Comandos rápidos", icon: "cmd", kbd: "Ctrl+K", onClick: () => T.palette.open() },
+      { label: "Favoritos", icon: "bookmark", kbd: "Ctrl+B", onClick: () => A.togglePanel("bookmarks") },
+      { label: "Histórico", icon: "history", kbd: "Ctrl+H", onClick: () => A.togglePanel("history") },
+      { label: "Downloads", icon: "download", kbd: "Ctrl+J", onClick: () => A.togglePanel("downloads") },
+      { sep: true },
+      { label: "Configurações", icon: "sliders", kbd: "Ctrl+,", onClick: () => A.openInternal("tandem://settings") },
+      { label: "Atalhos de teclado", icon: "keyboard", onClick: () => A.openInternal("tandem://settings", "atalhos") },
+    ], "right");
+  }
+
+  T.addressbar = { build, render, focus, isFocused: () => document.activeElement === el.input, closeSuggestions: closeDD, isOpen: () => el.dd.classList.contains("on") };
+})((window.T = window.T || {}));

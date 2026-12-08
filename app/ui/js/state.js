@@ -1,0 +1,100 @@
+(function (T) {
+  "use strict";
+  const U = T.util;
+  const PANEL_IDS = ["bookmarks", "downloads", "history", "notes", "reading", "window", "memory"];
+
+  const DEFAULT_SETTINGS = {
+    theme: "dark", accent: "#e8743b", density: "comfortable", uiZoom: 1,
+    tabPosition: "top", panelSide: "left", showStatusBar: true, panels: PANEL_IDS.slice(),
+    searchEngine: "duckduckgo", enginePolicy: "auto", hibernateMinutes: 15, autoGroup: true,
+    restoreSession: true, homePage: "tandem://start",
+    startPage: {
+      speedDial: [
+        { title: "YouTube", url: "https://youtube.com" },
+        { title: "GitHub", url: "https://github.com" },
+        { title: "Wikipédia", url: "https://pt.wikipedia.org" },
+      ],
+      groups: ["Início", "Compras", "Viagens"],
+      showClock: true, showWeather: true, showStats: true, city: "", background: "default",
+    },
+  };
+
+  const store = (() => { try { return window.localStorage; } catch (e) { return null; } })();
+  const saved = (k, d) => { try { return JSON.parse(store.getItem("tandem." + k)) ?? d; } catch (e) { return d; } };
+  const persist = (k, v) => { try { store.setItem("tandem." + k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } };
+
+  const ui = {
+    workspace: null, lastActiveId: null, lastActiveByWs: {}, known: new Set(), pendingWs: null, localWs: [],
+    panel: saved("panel", null), panelW: saved("panelW", 300),
+    collapsed: new Set(saved("collapsed", [])), settingsCat: "geral", startGroup: null,
+  };
+
+  let state = emptyState();
+  const subs = new Set();
+
+  function emptyState() {
+    return { tabs: [], closedCount: 0, workspaces: [], groups: [], bookmarks: [], history: [], notes: [], reading: [], downloads: [], memory: { appMB: 0, liveTabs: 0, hibernatedTabs: 0 }, settings: U.clone(DEFAULT_SETTINGS) };
+  }
+
+  const allWorkspaces = () => Array.from(new Set(state.workspaces.concat(ui.localWs)));
+  const defaultWs = () => allWorkspaces()[0] || "Geral";
+  const tabWs = (t) => t.workspace || defaultWs();
+  const activeTab = () => state.tabs.find((t) => t.active) || null;
+  const wsTabs = (ws) => state.tabs.filter((t) => tabWs(t) === (ws || ui.workspace));
+  const groupInfo = (name) => state.groups.find((g) => g.name === name) || { name, color: U.groupColor(name) };
+
+  function reconcileWorkspace() {
+    const list = allWorkspaces();
+    const a = activeTab();
+    const fresh = ui.known.size ? state.tabs.filter((t) => !ui.known.has(t.id)) : [];
+    if (ui.pendingWs && fresh.length) {
+      const target = fresh.find((t) => t.active) || fresh[0];
+      if (tabWs(target) !== ui.pendingWs) T.ipc.send("set_workspace", { id: target.id, workspace: ui.pendingWs });
+      ui.workspace = ui.pendingWs;
+      ui.pendingWs = null;
+      if (a) ui.lastActiveId = a.id;
+    }
+    if (!ui.workspace || !list.includes(ui.workspace)) ui.workspace = list[0] || "Geral";
+    if (a && a.id !== ui.lastActiveId) {
+      ui.lastActiveId = a.id;
+      if (list.includes(tabWs(a))) ui.workspace = tabWs(a);
+    }
+    if (a) ui.lastActiveByWs[tabWs(a)] = a.id;
+    ui.localWs = ui.localWs.filter((w) => !state.workspaces.includes(w));
+    ui.known = new Set(state.tabs.map((t) => t.id));
+  }
+
+  function setState(raw) {
+    const s = Object.assign(emptyState(), raw);
+    s.settings = U.deepMerge(DEFAULT_SETTINGS, raw.settings || {});
+    state = s;
+    reconcileWorkspace();
+    subs.forEach((fn) => fn(state));
+  }
+
+  function updateSettings(mutator) {
+    const next = U.clone(state.settings);
+    mutator(next);
+    state.settings = next;
+    subs.forEach((fn) => fn(state));
+    T.ipc.send("settings_set", { settings: next });
+  }
+
+  function setUi(patch, key) {
+    Object.assign(ui, patch);
+    if (key) persist(key, ui[key]);
+  }
+  function toggleCollapsed(name) {
+    if (!ui.collapsed.delete(name)) ui.collapsed.add(name);
+    persist("collapsed", Array.from(ui.collapsed));
+  }
+
+  T.store = {
+    ui, PANEL_IDS, DEFAULT_SETTINGS, persist,
+    get: () => state,
+    settings: () => state.settings,
+    subscribe: (fn) => { subs.add(fn); },
+    setState, updateSettings, setUi, toggleCollapsed,
+    allWorkspaces, defaultWs, tabWs, activeTab, wsTabs, groupInfo,
+  };
+})((window.T = window.T || {}));
