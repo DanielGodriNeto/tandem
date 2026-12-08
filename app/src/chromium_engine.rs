@@ -75,6 +75,7 @@ impl ChromiumEngine {
         let info = Rc::new(RefCell::new(PageInfo::default()));
         let (title_info, title_proxy) = (info.clone(), proxy.clone());
         let (load_info, load_proxy) = (info.clone(), proxy.clone());
+        let audio_proxy = proxy.clone();
         let builder = with_downloads(wry::WebViewBuilder::new(), downloads, proxy, for_agent);
         let view = builder
             .with_navigation_handler(move |next| !for_agent || crate::agent::rules::allows_navigation(&next))
@@ -92,6 +93,9 @@ impl ChromiumEngine {
                 let _ = load_proxy.send_event(UserEvent::PageChanged);
             })
             .build_as_child(window)?;
+        crate::webview2_ext::on_audio_change(&view, move || {
+            let _ = audio_proxy.send_event(UserEvent::StateChanged);
+        });
         if !cookies.is_empty() {
             for raw in cookies {
                 if let Ok(cookie) = cookie::Cookie::parse(raw.as_str()) {
@@ -190,6 +194,18 @@ impl Engine for ChromiumEngine {
             return crate::webview2_ext::capture(&self.view, png, done);
         }
         self.capture_parked(png, done)
+    }
+
+    fn audible(&self) -> bool {
+        crate::webview2_ext::playing_audio(&self.view)
+    }
+
+    fn muted(&self) -> bool {
+        crate::webview2_ext::is_muted(&self.view)
+    }
+
+    fn set_muted(&self, muted: bool) {
+        crate::webview2_ext::set_muted(&self.view, muted);
     }
 
     fn cookies(&self, url: &str) -> Vec<String> {

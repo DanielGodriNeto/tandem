@@ -57,6 +57,16 @@ pub trait Engine {
     fn capture(&self, _png: bool, _done: Box<dyn FnOnce(Option<Vec<u8>>)>) -> bool {
         false
     }
+    /// True while the page makes sound (a muted page still counts).
+    fn audible(&self) -> bool {
+        false
+    }
+    /// True while the page is muted.
+    fn muted(&self) -> bool {
+        false
+    }
+    /// Mutes or unmutes the page. Engines that cannot mute ignore it.
+    fn set_muted(&self, _muted: bool) {}
     /// Servo's id for this tab's view, so Servo callbacks can find the tab.
     fn servo_id(&self) -> Option<servo::WebViewId> {
         None
