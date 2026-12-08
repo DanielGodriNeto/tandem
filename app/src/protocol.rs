@@ -1,0 +1,113 @@
+//! Serves the UI files embedded at build time over the `tandem` custom
+//! protocol. Only the embedded table is consulted: no filesystem access.
+
+use std::borrow::Cow;
+
+use wry::http::{header, Request, Response, StatusCode};
+
+include!(concat!(env!("OUT_DIR"), "/ui_files.rs"));
+
+/// Scheme name registered with wry; WebView2 exposes it as `http://tandem.localhost/`.
+pub const SCHEME: &str = "tandem";
+/// Address of the UI entry page.
+pub const INDEX_URL: &str = "http://tandem.localhost/index.html";
+
+type Table = [(&'static str, &'static [u8])];
+
+/// Content type for a file name, by extension.
+pub fn content_type(path: &str) -> &'static str {
+    let extension = path.rsplit_once('.').map(|(_, e)| e.to_ascii_lowercase());
+    match extension.as_deref() {
+        Some("html") => "text/html; charset=utf-8",
+        Some("css") => "text/css; charset=utf-8",
+        Some("js") => "text/javascript; charset=utf-8",
+        Some("svg") => "image/svg+xml",
+        Some("png") => "image/png",
+        Some("woff2") => "font/woff2",
+        Some("json") => "application/json; charset=utf-8",
+        _ => "application/octet-stream",
+    }
+}
+
+/// Looks up a request path in `files`. Anything that is not a plain relative
+/// path (parent segments, backslashes, empty segments) is rejected.
+fn lookup(files: &Table, request_path: &str) -> Option<&'static [u8]> {
+    let trimmed = request_path.strip_prefix('/').unwrap_or(request_path);
+    let path = if trimmed.is_empty() { "index.html" } else { trimmed };
+    let clean = path.split('/').all(|s| !s.is_empty() && s != "." && s != "..");
+    if !clean || path.contains('\\') {
+        return None;
+    }
+    files.iter().find(|(name, _)| *name == path).map(|(_, bytes)| *bytes)
+}
+
+fn respond_from(files: &Table, request_path: &str) -> Response<Cow<'static, [u8]>> {
+    let Some(bytes) = lookup(files, request_path) else {
+        return Response::builder()
+            .status(StatusCode::NOT_FOUND)
+            .body(Cow::Borrowed(&b"not found"[..]))
+            .unwrap_or_default();
+    };
+    let name = request_path.strip_prefix('/').unwrap_or(request_path);
+    let name = if name.is_empty() { "index.html" } else { name };
+    Response::builder()
+        .status(StatusCode::OK)
+        .header(header::CONTENT_TYPE, content_type(name))
+        .body(Cow::Borrowed(bytes))
+        .unwrap_or_default()
+}
+
+/// The wry handler: answers a request from the embedded table.
+pub fn handle(_: wry::WebViewId, request: Request<Vec<u8>>) -> Response<Cow<'static, [u8]>> {
+    respond_from(UI_FILES, request.uri().path())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const FILES: &Table = &[("index.html", b"<html>"), ("css/app.css", b"a{}"), ("secret.txt", b"x")];
+
+    #[test]
+    fn finds_files_and_defaults_to_index() {
+        assert_eq!(lookup(FILES, "/index.html"), Some(&b"<html>"[..]));
+        assert_eq!(lookup(FILES, "/"), Some(&b"<html>"[..]));
+        assert_eq!(lookup(FILES, "/css/app.css"), Some(&b"a{}"[..]));
+    }
+
+    #[test]
+    fn unknown_paths_are_404() {
+        assert_eq!(lookup(FILES, "/nope.js"), None);
+        assert_eq!(respond_from(FILES, "/nope.js").status(), StatusCode::NOT_FOUND);
+    }
+
+    #[test]
+    fn rejects_traversal() {
+        assert_eq!(lookup(FILES, "/../secret.txt"), None);
+        assert_eq!(lookup(FILES, "/css/../secret.txt"), None);
+        assert_eq!(lookup(FILES, "/css\\..\\secret.txt"), None);
+        assert_eq!(lookup(FILES, "//secret.txt"), None);
+        assert_eq!(lookup(FILES, "/%2e%2e/secret.txt"), None);
+    }
+
+    #[test]
+    fn content_types_by_extension() {
+        assert!(content_type("a.html").starts_with("text/html"));
+        assert!(content_type("a.css").starts_with("text/css"));
+        assert!(content_type("a.js").starts_with("text/javascript"));
+        assert_eq!(content_type("a.svg"), "image/svg+xml");
+        assert_eq!(content_type("a.png"), "image/png");
+        assert_eq!(content_type("a.woff2"), "font/woff2");
+        assert!(content_type("a.json").starts_with("application/json"));
+        assert_eq!(content_type("a.bin"), "application/octet-stream");
+        assert_eq!(content_type("noext"), "application/octet-stream");
+    }
+
+    #[test]
+    fn ok_response_carries_type_and_body() {
+        let response = respond_from(FILES, "/css/app.css");
+        assert_eq!(response.status(), StatusCode::OK);
+        assert!(response.headers()[header::CONTENT_TYPE].to_str().unwrap().starts_with("text/css"));
+        assert_eq!(response.body().as_ref(), b"a{}");
+    }
+}
