@@ -11,6 +11,7 @@ use crate::library::{self, Dirty};
 use crate::model::Model;
 use crate::saved_sessions;
 use crate::settings::{self, Settings};
+use crate::tile_layouts;
 
 #[derive(Deserialize)]
 #[serde(tag = "cmd", rename_all = "snake_case")]
@@ -39,6 +40,11 @@ pub enum UiCommand {
     /// Mutes or unmutes the sound of tab `id`.
     Mute { id: u32, muted: bool },
     Tile { ids: Vec<u32> },
+    /// Keeps the tiles on screen as a named layout of the active workspace.
+    TileSave { name: String },
+    /// Brings saved layout `id` back (opens missing pages in its workspace).
+    TileApply { id: u32 },
+    TileDelete { id: u32 },
     /// Column shares (adding up to 1) and top-row share of the tiles on screen.
     TileResize { cols: Vec<f64>, row: f64 },
     /// Pins a site to the side panel (http or https only).
@@ -105,6 +111,13 @@ impl Model {
             C::TileResize { cols, row } => {
                 self.tabs.tile_resize(&cols, row);
             }
+            C::TileSave { name } => return self.save_tile_layout(&name),
+            C::TileApply { id } => return self.apply_tile_layout(id),
+            C::TileDelete { id } => {
+                if self.tile_layouts.remove(id) {
+                    tile_layouts::save(&self.tile_layouts);
+                }
+            }
             C::Untile => self.tabs.untile(),
             C::WebpanelAdd { url, title } => return self.add_webpanel(&url, title.as_deref().unwrap_or("")),
             C::WebpanelRemove { id } => self.remove_webpanel(id),
@@ -142,6 +155,24 @@ impl Model {
             other => self.library_command(other, now),
         }
         None
+    }
+
+    fn save_tile_layout(&mut self, name: &str) -> Option<String> {
+        let Some((workspace, urls, split)) = self.tabs.tile_snapshot() else {
+            return Some("Coloque abas lado a lado antes de salvar o layout.".into());
+        };
+        match self.tile_layouts.save(name, &workspace, &urls, &split) {
+            Ok(_) => {
+                tile_layouts::save(&self.tile_layouts);
+                Some(format!("Layout \"{}\" salvo no espaço {workspace}.", name.trim().chars().take(60).collect::<String>()))
+            }
+            Err(message) => Some(message.into()),
+        }
+    }
+
+    fn apply_tile_layout(&mut self, id: u32) -> Option<String> {
+        let saved = self.tile_layouts.get(id)?.clone();
+        self.tabs.apply_tile(&saved.workspace, &saved.urls, &saved.split(), &self.settings).err().map(String::from)
     }
 
     fn stop_agent(&mut self) -> Option<String> {
@@ -363,6 +394,10 @@ mod tests {
         assert!(matches!(parse(r#"{"cmd":"mute","id":2,"muted":true}"#), Some(UiCommand::Mute { id: 2, muted: true })));
         assert!(matches!(parse(r#"{"cmd":"tile","ids":[3,1]}"#), Some(UiCommand::Tile { ids }) if ids == [3, 1]));
         assert!(matches!(parse(r#"{"cmd":"untile"}"#), Some(UiCommand::Untile)));
+        assert!(matches!(parse(r#"{"cmd":"tile_save","name":"Estudo"}"#), Some(UiCommand::TileSave { .. })));
+        assert!(matches!(parse(r#"{"cmd":"tile_apply","id":2}"#), Some(UiCommand::TileApply { id: 2 })));
+        assert!(matches!(parse(r#"{"cmd":"tile_delete","id":2}"#), Some(UiCommand::TileDelete { id: 2 })));
+        assert!(parse(r#"{"cmd":"tile_save"}"#).is_none());
         assert!(matches!(parse(r#"{"cmd":"tile_resize","cols":[0.4,0.6],"row":0.5}"#), Some(UiCommand::TileResize { cols, .. }) if cols.len() == 2));
         assert!(parse(r#"{"cmd":"tile_resize","cols":[0.4,0.6],"row":0.5}"#).unwrap().is_silent());
         assert!(parse(r#"{"cmd":"tile_resize","cols":[0.4,0.6]}"#).is_none());

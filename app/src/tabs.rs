@@ -468,6 +468,47 @@ impl Tabs {
         Some(TileView { ids, cols: split.cols, row: split.row })
     }
 
+    /// Workspace, addresses and shares of the tiles on screen, for saving a layout.
+    pub fn tile_snapshot(&self) -> Option<(String, Vec<String>, tile::Split)> {
+        let view = self.tile_view()?;
+        let urls = view.ids.iter().filter_map(|id| self.position(*id)).map(|i| self.tabs[i].url.clone()).collect();
+        let workspace = self.tabs[self.active].workspace.clone();
+        Some((workspace, urls, tile::Split { cols: view.cols, row: view.row }))
+    }
+
+    /// Brings a saved layout back: each address uses the tab already open for it in
+    /// `workspace` (or a new tab there), on a Chromium view, then they are tiled.
+    pub fn apply_tile(&mut self, workspace: &str, urls: &[String], split: &tile::Split, settings: &Settings) -> Result<(), &'static str> {
+        let mut ids: Vec<u32> = Vec::new();
+        for url in urls {
+            let reuse = self.tabs.iter().position(|t| t.workspace == workspace && t.url == *url && t.agent.is_none() && !ids.contains(&t.id));
+            let index = reuse.unwrap_or_else(|| {
+                self.push_tab(url.clone(), initial_title(url), workspace.to_string(), false);
+                self.tabs.len() - 1
+            });
+            if !self.ensure_chromium(index) {
+                return Err("Não foi possível abrir uma das páginas do layout.");
+            }
+            ids.push(self.tabs[index].id);
+        }
+        self.tile_tabs(&ids, settings)?;
+        self.tile.set_split(&split.cols, split.row);
+        self.sync_views();
+        Ok(())
+    }
+
+    /// Makes tab `index` show its page in a Chromium view (reviving or rebuilding it).
+    /// The site is not remembered as a Chromium site.
+    fn ensure_chromium(&mut self, index: usize) -> bool {
+        let Some(tab) = self.tabs.get(index) else { return false };
+        let cookies = match tab.engine.as_ref() {
+            Some(e) if e.kind() == EngineKind::Chromium => return true,
+            Some(e) => crate::cookie_transfer::scoped_for(&tab.url, &e.cookies(&tab.url)),
+            None => Vec::new(),
+        };
+        self.spawn_engine(index, EngineKind::Chromium, &cookies)
+    }
+
     pub fn untile(&mut self) {
         self.tile.clear();
         self.sync_views();
