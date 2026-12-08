@@ -8015,6 +8015,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "tandem"
+version = "0.1.0"
+dependencies = [
+ "euclid",
+ "keyboard-types",
+ "rustls",
+ "serde",
+ "serde_json",
+ "servo",
+ "url",
+ "winit",
+ "wry",
+]
+
+[[package]]
 name = "tandem-spike"
 version = "0.0.1"
 dependencies = [

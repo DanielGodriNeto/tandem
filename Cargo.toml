@@ -1,0 +1,7 @@
+[workspace]
+resolver = "2"
+members = ["spike", "app"]
+
+[profile.release]
+debug = false
+
