@@ -6,8 +6,7 @@ use std::ffi::c_void;
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG,
 };
-use webview2_com::{CallDevToolsProtocolMethodCompletedHandler, CapturePreviewCompletedHandler};
-use windows::core::HSTRING;
+use webview2_com::CapturePreviewCompletedHandler;
 use windows::Win32::System::Com::{IStream, STATFLAG_NONAME, STATSTG, STREAM_SEEK_SET};
 use windows::Win32::UI::Shell::SHCreateMemStream;
 use wry::WebViewExtWindows;
@@ -29,26 +28,6 @@ pub fn capture(view: &wry::WebView, png: bool, done: Box<dyn FnOnce(Option<Vec<u
     }));
     // SAFETY: the stream and handler outlive the call; WebView2 holds its own references.
     unsafe { view.webview().CapturePreview(format, &stream, &handler) }.is_ok()
-}
-
-/// Like `capture`, but through the DevTools protocol (PNG only). Unlike
-/// `CapturePreview` it also works while the view is hidden, which is where an
-/// agent's tabs live.
-pub fn capture_hidden(view: &wry::WebView, done: Box<dyn FnOnce(Option<Vec<u8>>)>) -> bool {
-    let handler = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |result, json| {
-        done(result.ok().and_then(|()| png_from_reply(&json)));
-        Ok(())
-    }));
-    let (method, params) = (HSTRING::from("Page.captureScreenshot"), HSTRING::from(r#"{"format":"png"}"#));
-    // SAFETY: the strings and handler outlive the call; WebView2 keeps its own references.
-    unsafe { view.webview().CallDevToolsProtocolMethod(&method, &params, &handler) }.is_ok()
-}
-
-/// The image in a `Page.captureScreenshot` reply (`{"data":"<base64>"}`).
-fn png_from_reply(json: &str) -> Option<Vec<u8>> {
-    let reply: serde_json::Value = serde_json::from_str(json).ok()?;
-    let bytes = crate::capture::decode_base64(reply.get("data")?.as_str()?)?;
-    (u64::try_from(bytes.len()).ok()? <= MAX_CAPTURE && !bytes.is_empty()).then_some(bytes)
 }
 
 /// Everything in `stream`, from the start; `None` when empty or too large.

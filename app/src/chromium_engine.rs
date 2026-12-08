@@ -51,9 +51,11 @@ fn with_downloads(
 }
 
 pub struct ChromiumEngine {
-    view: wry::WebView,
+    view: Rc<wry::WebView>,
     /// `CapturePreview` only completes for a shown view.
     visible: Cell<bool>,
+    /// Where the view belongs, for putting it back after an off-screen capture.
+    bounds: Rc<Cell<Bounds>>,
     info: Rc<RefCell<PageInfo>>,
 }
 
@@ -98,11 +100,34 @@ impl ChromiumEngine {
             }
             view.load_url(url)?;
         }
-        Ok(Self { view, visible: Cell::new(true), info })
+        Ok(Self { view: Rc::new(view), visible: Cell::new(true), bounds: Rc::new(Cell::new(bounds)), info })
     }
 
     fn run(&self, js: &str) {
         let _ = self.view.evaluate_script(js);
+    }
+}
+
+/// Far outside the window: shown for the compositor, never seen by the user.
+const PARKED: Bounds = Bounds { x: -30_000.0, y: 0.0, width: 1280.0, height: 800.0 };
+
+impl ChromiumEngine {
+    /// A hidden page renders no frames, so its capture would wait for a timeout.
+    /// The view is shown far outside the window for the capture, then hidden again.
+    fn capture_parked(&self, png: bool, done: Box<dyn FnOnce(Option<Vec<u8>>)>) -> bool {
+        let (view, home) = (self.view.clone(), self.bounds.clone());
+        let _ = view.set_bounds(to_rect(PARKED));
+        let _ = view.set_visible(true);
+        let started = crate::webview2_ext::capture(&self.view, png, Box::new(move |bytes| {
+            let _ = view.set_bounds(to_rect(home.get()));
+            let _ = view.set_visible(false);
+            done(bytes);
+        }));
+        if !started {
+            let _ = self.view.set_bounds(to_rect(self.bounds.get()));
+            let _ = self.view.set_visible(false);
+        }
+        started
     }
 }
 
@@ -147,6 +172,7 @@ impl Engine for ChromiumEngine {
     }
 
     fn set_bounds(&self, bounds: Bounds) {
+        self.bounds.set(bounds);
         let _ = self.view.set_bounds(to_rect(bounds));
     }
 
@@ -163,7 +189,7 @@ impl Engine for ChromiumEngine {
         if self.visible.get() {
             return crate::webview2_ext::capture(&self.view, png, done);
         }
-        png && crate::webview2_ext::capture_hidden(&self.view, done)
+        self.capture_parked(png, done)
     }
 
     fn cookies(&self, url: &str) -> Vec<String> {
