@@ -32,6 +32,7 @@ mod state;
 mod store;
 mod tab_meta;
 mod tabs;
+mod tile;
 mod webview2_ext;
 
 use std::cell::{Cell, RefCell};
