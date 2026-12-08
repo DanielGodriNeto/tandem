@@ -27,6 +27,10 @@ pub struct TabView {
     pub agent: bool,
     /// Shown as an article (reader view); the text arrives with `onReader`.
     pub reader: bool,
+    /// The page is making sound (a muted page still counts).
+    pub audible: bool,
+    /// The tab is muted.
+    pub muted: bool,
     /// Why the agent is waiting for the human, when it is.
     pub agent_waiting: Option<String>,
     /// Who wrote that reason: `ai` (the agent, unverified) or `godri` (detected by the browser).
@@ -101,6 +105,8 @@ mod tests {
             zoom: 1.0,
             agent: false,
             reader: false,
+            audible: true,
+            muted: false,
             agent_waiting: None,
             agent_waiting_by: None,
         };
@@ -108,5 +114,7 @@ mod tests {
         assert_eq!(json["groupSuggested"], false);
         assert!(json["group"].is_null());
         assert_eq!(json["engine"], "internal");
+        assert_eq!(json["audible"], true);
+        assert_eq!(json["muted"], false);
     }
 }

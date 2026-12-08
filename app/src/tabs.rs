@@ -507,6 +507,13 @@ impl Tabs {
         }
     }
 
+    /// Mutes or unmutes tab `id`. False when it has no engine that can.
+    pub fn set_muted(&mut self, id: u32, muted: bool) -> bool {
+        let Some(engine) = self.tab_mut(id).and_then(|t| t.engine.as_ref()) else { return false };
+        engine.set_muted(muted);
+        true
+    }
+
     /// User-chosen group (`None` = ungrouped); teaches the grouping model.
     pub fn set_group(&mut self, id: u32, group: Option<String>) {
         let group = group.filter(|g| !g.trim().is_empty());
@@ -611,6 +618,8 @@ impl Tabs {
                 zoom: t.zoom,
                 agent: t.agent.is_some(),
                 reader: t.reader.is_some(),
+                audible: t.engine.as_ref().is_some_and(|e| e.audible()),
+                muted: t.engine.as_ref().is_some_and(|e| e.muted()),
                 agent_waiting: t.agent.as_ref().and_then(|a| a.waiting.as_ref()).map(|w| w.text.clone()),
                 agent_waiting_by: t.agent.as_ref().and_then(|a| a.waiting.as_ref()).map(|w| if w.by_agent { "ai" } else { "godri" }),
             })
