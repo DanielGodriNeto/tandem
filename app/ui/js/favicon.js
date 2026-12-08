@@ -7,7 +7,7 @@
     return h("span", { class: "fav", style: { background: T.util.tileColor(T.util.host(url) || title) } }, T.util.letter(title, url));
   }
 
-  /* Favicon from DuckDuckGo, with a letter tile fallback. Internal pages get the Tandem mark. */
+  /* Favicon from DuckDuckGo (only when remoteFavicons is on), with a letter tile fallback. Internal pages get the Tandem mark. */
   function make(url, title, size) {
     const px = ((size || 16) / 16) + "rem";
     let el;
@@ -15,7 +15,8 @@
       el = h("span", { class: "fav", style: { background: "linear-gradient(135deg,var(--servo) 50%,var(--chromium) 50%)" } });
     } else {
       const host = T.util.host(url);
-      if (!host || failed.has(host)) el = tile(title, url);
+      const remote = (T.store.settings() || {}).remoteFavicons === true;
+      if (!host || !remote || failed.has(host)) el = tile(title, url);
       else {
         el = h("span", { class: "fav", style: { background: "transparent" } });
         const img = h("img", { src: "https://icons.duckduckgo.com/ip3/" + host + ".ico", alt: "", loading: "lazy", draggable: false });

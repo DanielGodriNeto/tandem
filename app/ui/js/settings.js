@@ -179,6 +179,7 @@
         ["chromium", "Sempre Chromium", "Máxima compatibilidade com a web, com mais memória.", "chromium"]] }),
     ] },
     { id: "privacidade", title: "Privacidade", icon: "shield", lead: "O que o Tandem guarda e o que sai da sua máquina.", rows: [
+      R({ label: "Ícones dos sites", desc: "Busca o ícone de cada site no DuckDuckGo. Desligado, mostra a inicial e nada sai da sua máquina.", type: "toggle", path: "remoteFavicons", kw: "favicon icone" }),
       R({ label: "Histórico de navegação", desc: "Apaga todas as páginas visitadas. Não dá para desfazer.", type: "custom", kw: "limpar clear history", render: privacyCtl }),
       R({ label: "Ícones dos sites", desc: "Os favicons vêm do DuckDuckGo (icons.duckduckgo.com), que recebe o domínio de cada site que você abre. O clima, se ativo, envia a cidade ao Open-Meteo.", type: "info" }),
     ] },
