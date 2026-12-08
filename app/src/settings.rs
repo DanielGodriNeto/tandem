@@ -21,6 +21,19 @@ fn is_host_name(host: &str) -> bool {
         && host.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
 }
 
+/// A host the user may exempt from blocking: a plausible DNS name with a registrable domain.
+/// A bare public suffix (`com`, `co.uk`, `github.io`) would switch blocking off for a whole
+/// part of the web, so it is refused. IP addresses are fine.
+fn is_exemptable_host(host: &str) -> bool {
+    if !is_host_name(host) {
+        return false;
+    }
+    if host.parse::<std::net::Ipv4Addr>().is_ok() {
+        return true;
+    }
+    psl::domain(host.as_bytes()).is_some_and(|domain| domain.suffix().as_bytes() != host.as_bytes())
+}
+
 /// Which engine opens web pages.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum EnginePolicy {
@@ -123,7 +136,7 @@ impl Settings {
     pub fn adblock_allow(&self) -> std::collections::HashSet<String> {
         let list = self.0.get("adblockAllow").and_then(Value::as_array);
         let hosts = list.into_iter().flatten().filter_map(Value::as_str).map(|h| h.trim().to_ascii_lowercase());
-        hosts.filter(|h| is_host_name(h)).take(MAX_ADBLOCK_ALLOW).collect()
+        hosts.filter(|h| is_exemptable_host(h)).take(MAX_ADBLOCK_ALLOW).collect()
     }
 
     /// Most tabs the agent may have open at once.
@@ -166,6 +179,14 @@ mod tests {
         hosts.sort();
         assert_eq!(hosts, ["a.b-c.org", "example.com"]);
         assert!(Settings::default().adblock_allow().is_empty());
+    }
+
+    #[test]
+    fn adblock_allow_refuses_public_suffixes() {
+        let s = settings(json!({"adblockAllow": ["com", "co.uk", "COM", "github.io", "uk", "localhost", "foo", "a.com", "x.co.uk", "sub.example.org", "192.168.0.1"]}));
+        let mut hosts: Vec<_> = s.adblock_allow().into_iter().collect();
+        hosts.sort();
+        assert_eq!(hosts, ["192.168.0.1", "a.com", "sub.example.org", "x.co.uk"]);
     }
 
     #[test]

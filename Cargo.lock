@@ -8086,6 +8086,7 @@ dependencies = [
  "cookie 0.18.3",
  "euclid",
  "keyboard-types",
+ "psl",
  "rustls",
  "serde",
  "serde_json",

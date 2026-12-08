@@ -219,7 +219,7 @@
     const input = h("input", { class: "field mono", placeholder: "exemplo.com", "aria-label": "Site para liberar", spellcheck: false });
     const add = () => {
       const host = U.host(/^[a-z][a-z0-9+.-]*:\/\//i.test(input.value.trim()) ? input.value.trim() : "https://" + input.value.trim());
-      if (!host || list.includes(host)) return T.toast.show("Digite um endereço de site válido");
+      if (!host || !host.includes(".") || list.includes(host)) return T.toast.show("Digite um endereço de site válido");
       S.updateSettings((s) => { s.adblockAllow = (s.adblockAllow || []).concat(host); });
       lastKey = keyOf();
       renderMain(true);
