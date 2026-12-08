@@ -21,20 +21,31 @@ flowchart TB
   Tabs --> Grouping["grouping.rs\nnaive Bayes que aprende"]
   Tabs --> Hibernate["hibernate.rs"]
   Tabs --> Tile["tile.rs
-layout lado a lado (2 a 4)"]
+layout lado a lado (2 a 4), divisórias arrastáveis (frações)"]
+  Model --> TileLayouts["tile_layouts.rs
+layouts salvos por workspace"]
   Model --> WebPanels["webpanels.rs
 sites fixados no painel"]
-  Tabs --> Panel["view Chromium do painel web"]
+  Tabs --> Panel["views Chromium dos painéis web
+ficam vivas em segundo plano (selo de não lidas, zoom, UA de celular)"]
   Chromium --> Keys["shortcut_keys.rs
 atalhos do Godri com a página em foco"]
   Chromium --> Gesture["gesture.rs
 gestos do mouse (script injetado)"]
   Tabs --> Capture["capture.rs
-capturas em Imagens\Godri"]
+capturas em Imagens\Godri; página inteira via DevTools (webview2_ext.rs)"]
   Model -- "state JSON" --> UI
   Store["store.rs\n%APPDATA%\\Tandem\\*.json"] --- Library & Settings & Session["session.rs"]
   Protocol["protocol.rs\nhttp://tandem.localhost/ (UI embutida)"] --> UI
 ```
+
+## Detalhes do lado a lado e dos painéis
+
+- Divisórias: a UI desenha os quadros e as divisórias nas frestas de 6 px; o arraste manda `tile_resize` (silencioso) e o core recalcula as views nativas.
+- Foco: o WebView2 avisa `GotFocus`; o core vira `UserEvent::TileFocus` e a aba clicada passa a ser a ativa (a barra de endereço a segue).
+- Layouts salvos: URLs e frações em `tilelayouts.json`; abrir um layout cria as abas no workspace ativo.
+- Painéis web: cada painel aberto mantém sua view (escondida quando fechada). O selo vem do número no início do `document.title`, como "(3) Chat".
+- Captura da página inteira: `Page.getLayoutMetrics` e `Page.captureScreenshot` (`captureBeyondViewport`) por `CallDevToolsProtocolMethod`; a resposta e a área têm teto de tamanho.
 
 ## Modo IA
 ```mermaid
