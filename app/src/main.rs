@@ -40,7 +40,7 @@ use std::cell::{Cell, RefCell};
 use std::error::Error;
 use std::rc::Rc;
 use std::sync::Arc;
-use std::time::{SystemTime, UNIX_EPOCH};
+use std::time::{Instant, SystemTime, UNIX_EPOCH};
 
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
@@ -82,7 +82,8 @@ pub enum UserEvent {
     Shot(bool, Option<Vec<u8>>),
     /// A Godri shortcut pressed while a Chromium page had the keyboard.
     Key(shortcut_keys::KeyPress),
-    Gesture(gesture::Gesture),
+    /// A gesture message: the sending view's id and the gesture.
+    Gesture(u64, gesture::Gesture),
 }
 
 fn window_bounds(window: &Window) -> Bounds {
@@ -138,6 +139,8 @@ struct Browser {
     model: Model,
     /// Last session JSON written, to skip identical writes.
     saved_session: String,
+    /// Rate limit for gesture-opened tabs.
+    gestures: gesture::Gate,
 }
 
 /// The Godri tile, 64x64 RGBA, drawn by `scripts/make-icon.py`.
@@ -166,7 +169,7 @@ impl Browser {
         let ui_hwnd = zorder::first_webview(&window);
         let model = build_model(event_loop, &window, proxy.clone(), agent::start(proxy.clone(), settings::load().agent_mode()));
         hibernate::spawn_ticker(proxy);
-        let browser = Self { window, ui, ui_hwnd, model, saved_session: String::new() };
+        let browser = Self { window, ui, ui_hwnd, model, saved_session: String::new(), gestures: gesture::Gate::default() };
         browser.lower_ui();
         browser
     }
@@ -236,7 +239,11 @@ impl Browser {
     }
 
     /// Runs what a mouse gesture on the active page asks for.
-    fn page_gesture(&mut self, gesture: gesture::Gesture) {
+    fn page_gesture(&mut self, sender: u64, gesture: gesture::Gesture) {
+        let (on, active) = (self.model.tabs.gestures_on(), self.model.tabs.active_view_id());
+        if !self.gestures.admit(on, sender, active, gesture, Instant::now()) {
+            return;
+        }
         let command = match gesture {
             gesture::Gesture::Back => UiCommand::Back,
             gesture::Gesture::Forward => UiCommand::Forward,
@@ -348,7 +355,7 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::Reader(id, url, json) => b.reader_ready(id, &url, &json),
             UserEvent::Shot(area, png) => b.shot_ready(area, png),
             UserEvent::Key(press) => b.page_key(&press),
-            UserEvent::Gesture(gesture) => b.page_gesture(gesture),
+            UserEvent::Gesture(sender, gesture) => b.page_gesture(sender, gesture),
             UserEvent::Agent(job) => {
                 let effects = agent::execute(&mut b.model.tabs, &mut b.model.settings, job, unix_now());
                 if effects.changed {

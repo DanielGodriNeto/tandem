@@ -6,6 +6,8 @@
 
 use std::collections::hash_map::RandomState;
 use std::hash::{BuildHasher, Hasher};
+use std::sync::atomic::{AtomicU64, Ordering};
+use std::time::{Duration, Instant};
 
 /// What a finished drag asks the browser to do.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -53,17 +55,58 @@ pub fn new_nonce() -> String {
     format!("{:016x}", hasher.finish())
 }
 
-/// Switches the already-injected script on or off.
-pub fn enabled_script(on: bool) -> String {
-    format!("window.__tgOn={on}")
+/// What a Chromium view is for. Only a normal tab runs the gesture script.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ViewRole {
+    Tab,
+    Agent,
+    Panel,
 }
 
-/// The script to inject into every document of a view.
-pub fn script(nonce: &str, enabled: bool) -> String {
-    format!(
-        "{};\n{}",
-        enabled_script(enabled),
-        r#"(function(){
+impl ViewRole {
+    /// Agent tabs and web panels get no script and no IPC handler at all.
+    pub fn has_gestures(self) -> bool {
+        self == Self::Tab
+    }
+}
+
+/// A process-unique id for one view; the IPC handler reports it as the sender.
+pub fn new_view_id() -> u64 {
+    static NEXT: AtomicU64 = AtomicU64::new(1);
+    NEXT.fetch_add(1, Ordering::Relaxed)
+}
+
+/// Fewest time between two gesture-opened tabs.
+pub const NEW_TAB_GAP: Duration = Duration::from_millis(500);
+
+/// Rust-side checks on a gesture message that already passed the nonce.
+#[derive(Default)]
+pub struct Gate {
+    last_new_tab: Option<Instant>,
+}
+
+impl Gate {
+    /// True when the gesture may run: the setting is on, the sender is the
+    /// active tab's view, and new tabs are not coming faster than `NEW_TAB_GAP`.
+    pub fn admit(&mut self, on: bool, sender: u64, active: Option<u64>, gesture: Gesture, now: Instant) -> bool {
+        if !on || active != Some(sender) {
+            return false;
+        }
+        if gesture != Gesture::NewTab {
+            return true;
+        }
+        if self.last_new_tab.is_some_and(|t| now.duration_since(t) < NEW_TAB_GAP) {
+            return false;
+        }
+        self.last_new_tab = Some(now);
+        true
+    }
+}
+
+/// The script to inject into every document of a normal tab. It ignores
+/// events the page made up (`isTrusted`); the on/off setting lives in Rust.
+pub fn script(nonce: &str) -> String {
+    r#"(function(){
 if(window.top!==window||!window.ipc)return;
 var S="__NONCE__",MIN=30,pts=null,eat=false;
 function strokes(p){var out="",ax=p[0][0],ay=p[0][1];
@@ -72,14 +115,13 @@ if(Math.max(Math.abs(dx),Math.abs(dy))<MIN)continue;
 var d=Math.abs(dx)>Math.abs(dy)?(dx>0?"R":"L"):(dy>0?"D":"U");
 if(out.charAt(out.length-1)!==d)out+=d;ax=p[i][0];ay=p[i][1];}
 return out;}
-window.addEventListener("mousedown",function(e){eat=false;pts=e.button===2&&window.__tgOn!==false?[[e.clientX,e.clientY]]:null;},true);
-window.addEventListener("mousemove",function(e){if(!pts)return;if(!(e.buttons&2)){pts=null;return;}pts.push([e.clientX,e.clientY]);},true);
-window.addEventListener("mouseup",function(e){if(e.button!==2||!pts)return;var s=strokes(pts);pts=null;
+window.addEventListener("mousedown",function(e){if(!e.isTrusted)return;eat=false;pts=e.button===2?[[e.clientX,e.clientY]]:null;},true);
+window.addEventListener("mousemove",function(e){if(!e.isTrusted||!pts)return;if(!(e.buttons&2)){pts=null;return;}pts.push([e.clientX,e.clientY]);},true);
+window.addEventListener("mouseup",function(e){if(!e.isTrusted||e.button!==2||!pts)return;var s=strokes(pts);pts=null;
 if(s&&s.length<=4){eat=true;window.ipc.postMessage("tg:"+S+":"+s);}},true);
 window.addEventListener("contextmenu",function(e){if(eat){eat=false;e.preventDefault();e.stopPropagation();}},true);
 })();"#
-            .replace("__NONCE__", nonce)
-    )
+        .replace("__NONCE__", nonce)
 }
 
 #[cfg(test)]
@@ -117,11 +159,61 @@ mod tests {
     }
 
     #[test]
-    fn the_script_carries_the_nonce_and_the_switch() {
-        let s = script("deadbeef", false);
-        assert!(s.starts_with("window.__tgOn=false;\n("));
+    fn the_script_carries_the_nonce_and_checks_trust() {
+        let s = script("deadbeef");
         assert!(s.contains("\"deadbeef\""));
         assert!(!s.contains("__NONCE__"));
-        assert_eq!(enabled_script(true), "window.__tgOn=true");
+        assert!(!s.contains("__tgOn"));
+        for event in ["mousedown", "mousemove", "mouseup"] {
+            let line = s.lines().find(|l| l.contains(&format!("addEventListener(\"{event}\""))).unwrap();
+            assert!(line.contains("!e.isTrusted"), "{event}");
+        }
+    }
+
+    #[test]
+    fn only_normal_tabs_get_a_handler() {
+        assert!(ViewRole::Tab.has_gestures());
+        assert!(!ViewRole::Agent.has_gestures());
+        assert!(!ViewRole::Panel.has_gestures());
+    }
+
+    #[test]
+    fn view_ids_differ() {
+        assert_ne!(new_view_id(), new_view_id());
+    }
+
+    #[test]
+    fn the_active_tabs_view_may_gesture() {
+        let mut gate = Gate::default();
+        let now = Instant::now();
+        assert!(gate.admit(true, 7, Some(7), Gesture::Back, now));
+        assert!(gate.admit(true, 7, Some(7), Gesture::CloseTab, now));
+    }
+
+    #[test]
+    fn other_senders_are_dropped() {
+        let mut gate = Gate::default();
+        let now = Instant::now();
+        assert!(!gate.admit(true, 8, Some(7), Gesture::CloseTab, now));
+        assert!(!gate.admit(true, 8, None, Gesture::Back, now));
+    }
+
+    #[test]
+    fn a_disabled_setting_drops_everything() {
+        let mut gate = Gate::default();
+        let now = Instant::now();
+        for g in [Gesture::Back, Gesture::Forward, Gesture::NewTab, Gesture::CloseTab] {
+            assert!(!gate.admit(false, 7, Some(7), g, now));
+        }
+    }
+
+    #[test]
+    fn new_tabs_are_rate_limited() {
+        let mut gate = Gate::default();
+        let t0 = Instant::now();
+        assert!(gate.admit(true, 7, Some(7), Gesture::NewTab, t0));
+        assert!(!gate.admit(true, 7, Some(7), Gesture::NewTab, t0 + Duration::from_millis(100)));
+        assert!(gate.admit(true, 7, Some(7), Gesture::Back, t0 + Duration::from_millis(100)));
+        assert!(gate.admit(true, 7, Some(7), Gesture::NewTab, t0 + NEW_TAB_GAP));
     }
 }

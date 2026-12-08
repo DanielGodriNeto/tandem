@@ -7,6 +7,7 @@ use crate::agent::rules as scope;
 use crate::closed::{ClosedStack, ClosedTab};
 use crate::engine::{Bounds, Engine, EngineKind};
 use crate::factory::EngineFactory;
+use crate::gesture::ViewRole;
 use crate::hibernate::{self, Candidate};
 use crate::reader::{self, Article};
 use crate::router::{pick_engine, to_url};
@@ -130,12 +131,18 @@ impl Tabs {
         self.tabs.get(self.active).map(|t| t.id)
     }
 
-    /// Turns mouse gestures on or off for every Chromium view, now and later.
+    /// Turns mouse gestures on or off. The flag is checked in Rust on every message.
     pub fn set_gestures(&self, on: bool) {
         self.factory.gestures.set(on);
-        for engine in self.tabs.iter().filter_map(|t| t.engine.as_ref()) {
-            engine.set_gestures(on);
-        }
+    }
+
+    pub fn gestures_on(&self) -> bool {
+        self.factory.gestures.get()
+    }
+
+    /// The gesture sender id of the active tab's view, if it has one.
+    pub fn active_view_id(&self) -> Option<u64> {
+        self.tabs.get(self.active)?.engine.as_ref()?.view_id()
     }
 
     pub fn is_active(&self, id: u32) -> bool {
@@ -289,7 +296,7 @@ impl Tabs {
     /// False when the view could not be created; the tab then keeps what it had.
     fn spawn_engine(&mut self, index: usize, kind: EngineKind, cookies: &[String]) -> bool {
         let Some(tab) = self.tabs.get_mut(index) else { return false };
-        let Ok(engine) = self.factory.create(kind, &tab.url, cookies, tab.agent.is_some()) else { return false };
+        let Ok(engine) = self.factory.create(kind, &tab.url, cookies, if tab.agent.is_some() { ViewRole::Agent } else { ViewRole::Tab }) else { return false };
         if tab.zoom != 1.0 {
             engine.set_zoom(tab.zoom);
         }
@@ -325,7 +332,7 @@ impl Tabs {
         let Some(area) = self.layout else { return Vec::new() };
         let members = self.tile_members();
         if members.contains(&self.active) {
-            let rects = tile::layout(area, members.len());
+            let rects = tile::layout(area, members.len(), self.tile.split());
             return members.into_iter().zip(rects).collect();
         }
         let page = self.tabs.get(self.active).filter(|t| t.reader.is_none() && t.engine.is_some());
@@ -372,7 +379,7 @@ impl Tabs {
     /// Opens `url` in the web panel view, replacing the one open. False when
     /// the view could not be created.
     pub fn open_panel(&mut self, id: u32, url: &str) -> bool {
-        let Ok(engine) = self.factory.create(EngineKind::Chromium, url, &[], false) else { return false };
+        let Ok(engine) = self.factory.create(EngineKind::Chromium, url, &[], ViewRole::Panel) else { return false };
         engine.set_visible(false);
         self.panel = Some(PanelView { id, engine });
         self.sync_panel();

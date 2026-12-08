@@ -9,6 +9,7 @@ use winit::window::Window;
 
 use crate::downloads::{downloads_dir, Downloads};
 use crate::engine::{Bounds, Engine, EngineKind};
+use crate::gesture::ViewRole;
 use crate::UserEvent;
 
 pub fn to_rect(b: Bounds) -> wry::Rect {
@@ -50,23 +51,31 @@ fn with_downloads(
         })
 }
 
-/// Injects the gesture script and listens for its messages. Agent tabs get none.
+/// Injects the gesture script and listens for its messages. Only normal tabs
+/// get it: agent tabs and web panels have no script and no IPC handler.
+/// The message carries this view's id, so the core can tell who sent it.
 fn with_gestures(
     builder: wry::WebViewBuilder,
-    nonce: String,
-    enabled: bool,
+    role: ViewRole,
+    view_id: u64,
     proxy: EventLoopProxy<UserEvent>,
 ) -> wry::WebViewBuilder {
-    let script = crate::gesture::script(&nonce, enabled);
+    if !role.has_gestures() {
+        return builder;
+    }
+    let nonce = crate::gesture::new_nonce();
+    let script = crate::gesture::script(&nonce);
     builder.with_initialization_script(script).with_ipc_handler(move |request| {
         if let Some(gesture) = crate::gesture::from_message(&nonce, request.body()) {
-            let _ = proxy.send_event(UserEvent::Gesture(gesture));
+            let _ = proxy.send_event(UserEvent::Gesture(view_id, gesture));
         }
     })
 }
 
 pub struct ChromiumEngine {
     view: Rc<wry::WebView>,
+    /// Sender id of this view's gesture messages.
+    view_id: u64,
     /// `CapturePreview` only completes for a shown view.
     visible: Cell<bool>,
     /// Where the view belongs, for putting it back after an off-screen capture.
@@ -84,9 +93,9 @@ impl ChromiumEngine {
         bounds: Bounds,
         proxy: EventLoopProxy<UserEvent>,
         downloads: Rc<RefCell<Downloads>>,
-        for_agent: bool,
-        gestures: bool,
+        role: ViewRole,
     ) -> wry::Result<Self> {
+        let for_agent = role == ViewRole::Agent;
         let first_url = if cookies.is_empty() { url } else { "about:blank" };
         let info = Rc::new(RefCell::new(PageInfo::default()));
         let (title_info, title_proxy) = (info.clone(), proxy.clone());
@@ -94,9 +103,9 @@ impl ChromiumEngine {
         let audio_proxy = proxy.clone();
         let key_proxy = proxy.clone();
         let gesture_proxy = proxy.clone();
-        let nonce = crate::gesture::new_nonce();
+        let view_id = crate::gesture::new_view_id();
         let builder = with_downloads(wry::WebViewBuilder::new(), downloads, proxy, for_agent);
-        let view = with_gestures(builder, nonce, gestures && !for_agent, gesture_proxy)
+        let view = with_gestures(builder, role, view_id, gesture_proxy)
             .with_navigation_handler(move |next| !for_agent || crate::agent::rules::allows_navigation(&next))
             .with_url(first_url)
             .with_bounds(to_rect(bounds))
@@ -130,7 +139,7 @@ impl ChromiumEngine {
             }
             view.load_url(url)?;
         }
-        Ok(Self { view: Rc::new(view), visible: Cell::new(true), bounds: Rc::new(Cell::new(bounds)), info })
+        Ok(Self { view: Rc::new(view), view_id, visible: Cell::new(true), bounds: Rc::new(Cell::new(bounds)), info })
     }
 
     fn run(&self, js: &str) {
@@ -222,8 +231,8 @@ impl Engine for ChromiumEngine {
         self.capture_parked(png, done)
     }
 
-    fn set_gestures(&self, on: bool) {
-        self.run(&crate::gesture::enabled_script(on));
+    fn view_id(&self) -> Option<u64> {
+        Some(self.view_id)
     }
 
     fn audible(&self) -> bool {
