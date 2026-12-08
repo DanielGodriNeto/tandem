@@ -40,7 +40,7 @@
     root.style.setProperty("--accent-ink", inkFor(s.accent));
     root.style.setProperty("--ui-zoom", String(s.uiZoom || 1));
     const app = document.getElementById("app");
-    app.dataset.tabpos = s.tabPosition === "left" ? "left" : "top";
+    app.dataset.tabpos = ["top", "bottom", "left", "right"].includes(s.tabPosition) ? s.tabPosition : "top";
     app.dataset.panelside = s.panelSide === "right" ? "right" : "left";
     app.classList.toggle("no-status", !s.showStatusBar);
   }

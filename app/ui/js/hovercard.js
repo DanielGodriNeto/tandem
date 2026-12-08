@@ -12,11 +12,13 @@
     if (release) { release(); release = null; }
   }
 
+  /* Card sits beside a side list (toward the page) or below/above a bar (toward the page). */
   function place(el, vertical) {
     const r = el.getBoundingClientRect();
     const w = card.offsetWidth, ht = card.offsetHeight;
-    let left = vertical ? r.right + 4 : r.left;
-    let top = vertical ? r.top : r.bottom + 4;
+    const right = S.settings().tabPosition === "right", bottom = S.settings().tabPosition === "bottom";
+    let left = vertical ? (right ? r.left - w - 4 : r.right + 4) : r.left;
+    let top = vertical ? r.top : (bottom ? r.top - ht - 4 : r.bottom + 4);
     left = Math.max(4, Math.min(left, innerWidth - w - 4));
     top = Math.max(4, Math.min(top, innerHeight - ht - 4));
     card.style.left = left + "px";
@@ -58,7 +60,7 @@
   }
 
   function init() {
-    for (const id of ["tabbar", "vtabs"]) {
+    for (const id of ["tabbar", "stackbar", "vtabs"]) {
       const bar = document.getElementById(id);
       bar.addEventListener("pointerover", onOver);
       bar.addEventListener("pointerout", onOut);

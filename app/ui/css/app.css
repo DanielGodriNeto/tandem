@@ -8,8 +8,10 @@
 #app[data-panelside=right] #panel{order:4}
 #app[data-panelside=right] #content{order:3}
 #app[data-panelside=right] #vtabs{order:1}
-#app[data-tabpos=top] #vtabs{display:none}
-#app[data-tabpos=left] #tabbar{display:none}
+#app[data-tabpos=top] #vtabs,#app[data-tabpos=bottom] #vtabs{display:none}
+#app[data-tabpos=left] #tabbar,#app[data-tabpos=right] #tabbar,#app[data-tabpos=left] #stackbar,#app[data-tabpos=right] #stackbar{display:none}
+#app[data-tabpos=right] #vtabs{order:6;border-right:0;border-left:1px solid var(--line)}
+#app[data-tabpos=bottom]{grid-template-rows:auto auto auto minmax(0,1fr) auto auto auto;grid-template-areas:"tool" "agent" "find" "main" "stack" "tabs" "status"}
 #internal{position:absolute;inset:0;overflow:auto;display:none}
 #internal.on{display:block}
 #mock-page{position:absolute;inset:0;overflow:auto;background:var(--page-bg);color:var(--page-ink);display:none}
