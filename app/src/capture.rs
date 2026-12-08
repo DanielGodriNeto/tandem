@@ -24,6 +24,23 @@ pub fn data_url(mime: &str, bytes: &[u8]) -> String {
     out
 }
 
+/// Decodes standard base64 (padding optional); `None` on any other character.
+pub fn decode_base64(text: &str) -> Option<Vec<u8>> {
+    let mut out = Vec::with_capacity(text.len() / 4 * 3);
+    let (mut bits, mut count) = (0u32, 0u32);
+    for byte in text.trim_end_matches('=').bytes() {
+        let value = B64.iter().position(|&c| c == byte)? as u32;
+        bits = (bits << 6) | value;
+        count += 6;
+        if count >= 8 {
+            count -= 8;
+            out.push((bits >> count) as u8);
+            bits &= (1 << count) - 1;
+        }
+    }
+    Some(out)
+}
+
 /// Checks a screenshot destination: an absolute local `.png` path, with no
 /// parent segments, no network share and no alternate data stream.
 pub fn check_screenshot_path(text: &str) -> Result<PathBuf, &'static str> {
@@ -68,6 +85,16 @@ mod tests {
         assert_eq!(data_url("x/y", b"fo"), "data:x/y;base64,Zm8=");
         assert_eq!(data_url("x/y", b"foo"), "data:x/y;base64,Zm9v");
         assert_eq!(data_url("x/y", b"foobar"), "data:x/y;base64,Zm9vYmFy");
+    }
+
+    #[test]
+    fn base64_round_trips_and_rejects_junk() {
+        for sample in [&b""[..], b"f", b"fo", b"foo", b"foob", &[0u8, 255, 254, 32, 98][..]] {
+            let url = data_url("x/y", sample);
+            let text = url.strip_prefix("data:x/y;base64,").unwrap();
+            assert_eq!(decode_base64(text).as_deref(), Some(sample));
+        }
+        assert_eq!(decode_base64("Zm9v!"), None);
     }
 
     #[test]
