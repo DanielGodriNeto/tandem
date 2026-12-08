@@ -198,8 +198,10 @@ fn screenshot(tabs: &Tabs, id: u32, file: Option<&str>, force: bool, reply: &Sen
 
 /// Asks the human before an agent replaces a file on disk; "No" is the default.
 fn confirm_overwrite(path: &std::path::Path) -> bool {
-    let name: String = path.to_string_lossy().chars().filter(|c| !c.is_control()).take(200).collect();
-    let text = format!("A IA quer substituir o arquivo\n\n{name}\n\ncom uma captura de tela. Permitir?");
+    // The path already passed check_screenshot_path: no hidden or bidi characters.
+    let file = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+    let folder = path.parent().map(|d| d.to_string_lossy().into_owned()).unwrap_or_default();
+    let text = format!("A IA quer substituir o arquivo\n\n{file}\n\nna pasta\n{folder}\n\ncom uma captura de tela. Permitir?");
     super::winsec::confirm("Godri: arquivo existente", &text)
 }
 

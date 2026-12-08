@@ -38,11 +38,18 @@ pub fn check_screenshot_path(text: &str) -> Result<PathBuf, &'static str> {
         && !text.starts_with("\\\\")
         && !text.starts_with("//")
         && drive_colon == [1]
-        && !text.contains('\0')
-        && text.split(['\\', '/']).all(|part| part != "." && part != "..")
+        && !text.chars().any(is_hidden_char)
+        && text.split(['\\', '/']).all(|part| !part.is_empty() && part != "." && part != "..")
         && path.extension().and_then(|e| e.to_str()).is_some_and(|e| e.eq_ignore_ascii_case("png"))
         && path.file_name().is_some();
     ok.then(|| path.to_path_buf()).ok_or("bad_path")
+}
+
+/// Control characters, and Unicode format characters (bidi overrides,
+/// zero-width marks) that could make a path display as something else.
+fn is_hidden_char(c: char) -> bool {
+    c.is_control()
+        || matches!(c, '\u{200B}'..='\u{200F}' | '\u{202A}'..='\u{202E}' | '\u{2060}'..='\u{2069}' | '\u{FEFF}' | '\u{00AD}' | '\u{061C}')
 }
 
 /// Writes `bytes` to `path`. Without `force` an existing file is never touched.
@@ -190,6 +197,9 @@ mod tests {
             r"C:\a\b",
             r"C:\a\.\b.png",
             r"\a\b.png",
+            r"C:\a\\b.png",
+            "C:\\a\\\u{202E}gnp.exe.png",
+            "C:\\a\\b\u{200B}.png",
             "",
         ] {
             assert_eq!(check_screenshot_path(bad), Err("bad_path"), "{bad}");
