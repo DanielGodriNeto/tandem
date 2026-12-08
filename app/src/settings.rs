@@ -65,6 +65,11 @@ impl Settings {
         self.0.get("autoGroup").and_then(Value::as_bool).unwrap_or(true)
     }
 
+    /// Right-button mouse gestures in Chromium tabs; on unless the user turned them off.
+    pub fn gestures(&self) -> bool {
+        self.0.get("gestures").and_then(Value::as_bool).unwrap_or(true)
+    }
+
     pub fn restore_session(&self) -> bool {
         self.0.get("restoreSession").and_then(Value::as_bool).unwrap_or(true)
     }
@@ -155,6 +160,13 @@ mod tests {
         assert_eq!(s.hibernate_minutes(), 15);
         assert!(s.restore_session());
         assert_eq!(settings(json!({"hibernateMinutes": -5})).hibernate_minutes(), 15);
+    }
+
+    #[test]
+    fn gestures_are_on_unless_switched_off() {
+        assert!(settings(json!({})).gestures());
+        assert!(settings(json!({"gestures": "no"})).gestures());
+        assert!(!settings(json!({"gestures": false})).gestures());
     }
 
     #[test]
