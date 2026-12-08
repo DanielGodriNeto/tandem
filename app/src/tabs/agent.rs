@@ -21,6 +21,11 @@ pub struct AgentInfo {
     pub waiting: Option<String>,
 }
 
+/// The URL without its fragment, to tell pages apart.
+fn page_key(url: &str) -> String {
+    url.split('#').next().unwrap_or(url).to_string()
+}
+
 impl Tabs {
     /// The tab, only when an agent may address it.
     fn agent_tab(&self, id: u32) -> Option<&Tab> {
@@ -76,6 +81,24 @@ impl Tabs {
         true
     }
 
+    /// The human is done: the agent may act again. The page is not flagged
+    /// again until its URL changes (a login field stays on a page after logging in).
+    pub fn agent_resume(&mut self, id: u32) -> bool {
+        let Some(tab) = self.tabs.iter_mut().find(|t| t.id == id) else { return false };
+        let url = page_key(&tab.url);
+        let Some(agent) = tab.agent.as_mut().filter(|a| a.waiting.is_some()) else { return false };
+        agent.waiting = None;
+        agent.resumed_url = Some(url);
+        true
+    }
+
+    /// True while the page is the one the human handed back on.
+    pub fn agent_resumed_here(&self, id: u32) -> bool {
+        let Some(tab) = self.agent_tab(id) else { return false };
+        let resumed = tab.agent.as_ref().and_then(|a| a.resumed_url.as_deref());
+        resumed == Some(page_key(&tab.url).as_str())
+    }
+
     /// Closes an agent tab without putting it on the reopen stack.
     pub fn agent_close(&mut self, id: u32, settings: &Settings) -> bool {
         if self.agent_tab(id).is_none() {
@@ -83,5 +106,17 @@ impl Tabs {
         }
         self.close_tab(id, settings, false);
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::page_key;
+
+    #[test]
+    fn pages_are_told_apart_ignoring_the_fragment() {
+        assert_eq!(page_key("https://a.com/x#top"), "https://a.com/x");
+        assert_eq!(page_key("https://a.com/x"), "https://a.com/x");
+        assert_ne!(page_key("https://a.com/x?step=2"), page_key("https://a.com/x"));
     }
 }

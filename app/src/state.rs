@@ -44,6 +44,15 @@ pub struct Memory {
     pub hibernated_tabs: usize,
 }
 
+/// Agent mode as the UI shows it.
+#[derive(Serialize)]
+pub struct AgentView {
+    /// The pipe is up (or was, this run).
+    pub enabled: bool,
+    /// False after "Parar IA".
+    pub active: bool,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct State<'a> {
@@ -58,6 +67,7 @@ pub struct State<'a> {
     pub downloads: &'a [Download],
     pub memory: Memory,
     pub settings: &'a Value,
+    pub agent: AgentView,
 }
 
 #[cfg(test)]

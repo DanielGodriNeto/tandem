@@ -73,6 +73,18 @@ pub fn type_abort(nonce: u64) -> String {
     )
 }
 
+/// Looks for what needs a human: a password field, a card field or a captcha.
+/// Answers the code (`password`, `card`, `captcha`) or an empty string.
+pub fn detect() -> String {
+    "(function(){try{var q=function(s){return document.querySelector(s)};\
+     if(q('input[type=password]'))return 'password';\
+     if(q('input[autocomplete^=\"cc-\"],input[autocomplete*=\" cc-\"]'))return 'card';\
+     if(q('iframe[src*=\"recaptcha\"],iframe[src*=\"hcaptcha\"],iframe[src*=\"challenges.cloudflare.com\"],\
+.g-recaptcha,.h-captcha,.cf-turnstile'))return 'captcha';\
+     return '';}catch(x){return '';}})()"
+        .to_string()
+}
+
 /// Selector probe for `wait`; `load` is answered from the engine's own state first.
 pub fn probe(target: &WaitTarget) -> String {
     match target {
@@ -116,6 +128,14 @@ pub fn shape_action(raw: &str) -> Response {
 pub fn shape_facts(raw: &str) -> Response {
     match parse(raw) {
         Some(value @ Value::Object(_)) => Response::ok(value),
+        _ => Response::err("bad_result"),
+    }
+}
+
+/// `detect` result: the UI text of what was found, or `null`.
+pub fn shape_detect(raw: &str) -> Response {
+    match parse(raw) {
+        Some(Value::String(code)) => Response::ok(json!({ "detected": super::rules::detection_reason(&code) })),
         _ => Response::err("bad_result"),
     }
 }
@@ -170,6 +190,13 @@ mod tests {
         let bad = shape_action(r#"{"ok":false,"error":"not_found"}"#);
         assert_eq!(bad.error.as_deref(), Some("not_found"));
         assert_eq!(shape_action("garbage").error.as_deref(), Some("bad_result"));
+    }
+
+    #[test]
+    fn detection_answers_with_ui_text_or_null() {
+        assert_eq!(shape_detect(r#""password""#).data.unwrap()["detected"], "Campo de senha na página");
+        assert!(shape_detect(r#""""#).data.unwrap()["detected"].is_null());
+        assert!(shape_detect("5").error.is_some());
     }
 
     #[test]

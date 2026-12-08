@@ -15,7 +15,7 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 
-use serde_json::Value;
+use serde_json::{json, Value};
 use winit::event_loop::EventLoopProxy;
 
 pub use exec::{execute, AgentJob, Op};
@@ -35,6 +35,7 @@ pub struct Gateway {
     token: Mutex<String>,
     limiter: Mutex<proto::RateLimiter>,
     revoked: AtomicBool,
+    server: Mutex<Option<pipe::Server>>,
     nonce: AtomicU64,
 }
 
@@ -47,10 +48,12 @@ pub fn start(proxy: EventLoopProxy<UserEvent>) -> Option<Arc<Gateway>> {
         token: Mutex::new(token),
         limiter: Mutex::new(proto::RateLimiter::new(RATE_PER_SECOND, Instant::now())),
         revoked: AtomicBool::new(false),
+        server: Mutex::new(None),
         nonce: AtomicU64::new(unix_now() as u64),
     });
     let handler = gateway.clone();
-    pipe::start(Arc::new(move |line| handler.handle_line(line))).ok()?;
+    let server = pipe::start(Arc::new(move |line| handler.handle_line(line))).ok()?;
+    *gateway.server.lock().ok()? = Some(server);
     Some(gateway)
 }
 
@@ -83,10 +86,19 @@ impl Gateway {
     }
 
     fn token_matches(&self, offered: &str) -> bool {
-        self.token.lock().is_ok_and(|t| token::ct_eq(&t, offered))
+        self.token.lock().is_ok_and(|t| token::accepts(&t, offered))
     }
 
     fn dispatch(&self, cmd: Cmd) -> Response {
+        let id = cmd.tab_id();
+        if let Some(id) = id.filter(|_| cmd.touches_page()) {
+            if let Some(stop) = self.hand_off_if_needed(id) {
+                return stop;
+            }
+        }
+        if let Cmd::Status { id: Some(id) } = &cmd {
+            let _ = self.hand_off_if_needed(*id);
+        }
         match cmd {
             Cmd::Type { id, selector, text } => self.type_text(id, selector, text),
             Cmd::Wait { id, target, timeout_ms } => {
@@ -95,6 +107,37 @@ impl Gateway {
             }
             other => self.step(Op::Cmd(other)),
         }
+    }
+
+    /// Looks at the page before a command runs. When a login, card field,
+    /// captcha or payment page is there, the tab goes to the human and the
+    /// command is answered with `waiting_human` instead of running.
+    fn hand_off_if_needed(&self, id: u32) -> Option<Response> {
+        let seen = self.step(Op::Detect { id });
+        if !seen.ok {
+            return Some(seen);
+        }
+        let reason = seen.data.as_ref()?.get("detected")?.as_str()?.to_string();
+        let handed = self.step(Op::Cmd(Cmd::Handoff { id, reason: Some(reason.clone()) }));
+        let refusal = Response::err_with("waiting_human", json!({ "reason": reason }));
+        Some(if handed.ok { refusal } else { handed })
+    }
+
+    /// Stops the agent for good: the token is replaced, the pipe closes, and
+    /// every request is refused until the browser restarts.
+    pub fn revoke(&self) {
+        self.revoked.store(true, Ordering::SeqCst);
+        if let Ok(mut token) = self.token.lock() {
+            *token = token::rotate().unwrap_or_default();
+        }
+        if let Some(server) = self.server.lock().ok().and_then(|mut s| s.take()) {
+            server.stop();
+        }
+    }
+
+    /// True until "Parar IA" is pressed.
+    pub fn active(&self) -> bool {
+        !self.revoked.load(Ordering::SeqCst)
     }
 
     /// Sends one step to the event loop and waits for its answer.

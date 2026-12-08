@@ -29,6 +29,11 @@ pub fn ct_eq(a: &str, b: &str) -> bool {
     diff == 0
 }
 
+/// True when `offered` is the expected token. A damaged or cleared token accepts nothing.
+pub fn accepts(expected: &str, offered: &str) -> bool {
+    is_well_formed(expected) && ct_eq(expected, offered)
+}
+
 fn to_hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -76,6 +81,15 @@ mod tests {
         assert!(!ct_eq("", "a"));
         assert!(!ct_eq("a", ""));
         assert!(ct_eq("", ""));
+    }
+
+    #[test]
+    fn a_cleared_token_accepts_nothing() {
+        assert!(!accepts("", ""));
+        assert!(!accepts("short", "short"));
+        let good = "ab".repeat(32);
+        assert!(accepts(&good, &good.clone()));
+        assert!(!accepts(&good, ""));
     }
 
     #[test]

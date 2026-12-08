@@ -3,12 +3,14 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::Arc;
 
+use crate::agent::Gateway;
 use crate::downloads::Downloads;
 use crate::library::{self, Dirty, Library};
 use crate::memory;
 use crate::settings::Settings;
-use crate::state::{Memory, State};
+use crate::state::{AgentView, Memory, State};
 use crate::tabs::{PageEvent, Tabs};
 
 pub struct Model {
@@ -16,6 +18,8 @@ pub struct Model {
     pub library: Library,
     pub settings: Settings,
     pub downloads: Rc<RefCell<Downloads>>,
+    /// `None` when agent mode could not start (pipe taken, no token file).
+    pub agent: Option<Arc<Gateway>>,
 }
 
 impl Model {
@@ -58,6 +62,7 @@ impl Model {
             downloads: downloads.items(),
             memory: Memory { app_mb: memory::app_megabytes(), live_tabs, hibernated_tabs },
             settings: self.settings.value(),
+            agent: AgentView { enabled: self.agent.is_some(), active: self.agent.as_ref().is_some_and(|a| a.active()) },
         };
         serde_json::to_string(&state).unwrap_or_else(|_| "{}".into())
     }

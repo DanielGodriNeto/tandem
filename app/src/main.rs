@@ -30,6 +30,7 @@ mod tabs;
 use std::cell::{Cell, RefCell};
 use std::error::Error;
 use std::rc::Rc;
+use std::sync::Arc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
 use winit::application::ApplicationHandler;
@@ -141,9 +142,8 @@ impl Browser {
             .build_as_child(&*window)
             .expect("ui webview");
         let ui_hwnd = zorder::first_webview(&window);
-        let model = build_model(event_loop, &window, proxy.clone());
-        hibernate::spawn_ticker(proxy.clone());
-        agent::start(proxy);
+        let model = build_model(event_loop, &window, proxy.clone(), agent::start(proxy.clone()));
+        hibernate::spawn_ticker(proxy);
         let browser = Self { window, ui, ui_hwnd, model, saved_session: String::new() };
         browser.lower_ui();
         browser
@@ -200,7 +200,12 @@ impl Browser {
 
 /// Builds Servo, the tab list and the saved data; restores the last session
 /// and opens the tabs named on the command line.
-fn build_model(event_loop: &ActiveEventLoop, window: &Rc<Window>, proxy: EventLoopProxy<UserEvent>) -> Model {
+fn build_model(
+    event_loop: &ActiveEventLoop,
+    window: &Rc<Window>,
+    proxy: EventLoopProxy<UserEvent>,
+    agent: Option<Arc<agent::Gateway>>,
+) -> Model {
     let settings = settings::load();
     let bounds = window_bounds(window);
     let servo = ServoHost::new(event_loop, window, bounds, proxy.clone());
@@ -223,7 +228,7 @@ fn build_model(event_loop: &ActiveEventLoop, window: &Rc<Window>, proxy: EventLo
     if tabs.is_empty() {
         tabs.open(tabs::START_PAGE, &settings);
     }
-    Model { tabs, library: library::load(), settings, downloads }
+    Model { tabs, library: library::load(), settings, downloads, agent }
 }
 
 enum App {

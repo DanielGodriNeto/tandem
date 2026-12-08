@@ -43,6 +43,10 @@ pub enum UiCommand {
     HistoryRemove { id: u64 },
     DownloadOpen { id: u32 },
     GroupRename { from: String, to: String },
+    /// The human hands an agent tab back.
+    AgentResume { id: u32 },
+    /// "Parar IA": revoke the agent for this run.
+    AgentStop,
 }
 
 impl UiCommand {
@@ -69,6 +73,10 @@ impl Model {
             }
             C::Hibernate { id } => return self.hibernate(id),
             C::DownloadOpen { id } => self.open_download(id),
+            C::AgentResume { id } => {
+                self.tabs.agent_resume(id);
+            }
+            C::AgentStop => return self.stop_agent(),
             C::Navigate { .. } | C::Swap | C::Back | C::Forward | C::Reload | C::Stop | C::Zoom { .. } => {
                 self.page_command(cmd);
             }
@@ -84,6 +92,12 @@ impl Model {
             other => self.library_command(other, now),
         }
         None
+    }
+
+    fn stop_agent(&mut self) -> Option<String> {
+        let gateway = self.agent.as_ref()?;
+        gateway.revoke();
+        Some("IA parada. Reinicie o Godri para liberar a IA de novo.".into())
     }
 
     fn hibernate(&mut self, id: u32) -> Option<String> {
@@ -191,6 +205,8 @@ mod tests {
             Some(UiCommand::NoteSave { id: None, .. })
         ));
         assert!(matches!(parse(r#"{"cmd":"group_rename","from":"a","to":"b"}"#), Some(UiCommand::GroupRename { .. })));
+        assert!(matches!(parse(r#"{"cmd":"agent_resume","id":4}"#), Some(UiCommand::AgentResume { id: 4 })));
+        assert!(matches!(parse(r#"{"cmd":"agent_stop"}"#), Some(UiCommand::AgentStop)));
     }
 
     #[test]

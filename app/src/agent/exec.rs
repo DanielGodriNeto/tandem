@@ -8,6 +8,7 @@ use std::sync::mpsc::Sender;
 use serde_json::{json, Value};
 
 use super::log::{self, Entry};
+use super::rules;
 use super::proto::{clean_reason, Cmd, Response, WaitTarget};
 use super::script;
 use crate::settings::Settings;
@@ -21,6 +22,8 @@ pub enum Op {
     TypeApply { id: u32, nonce: u64, text: String },
     TypeAbort { id: u32, nonce: u64 },
     Probe { id: u32, target: WaitTarget },
+    /// Is the page one a human must handle (login, card, captcha, payment)?
+    Detect { id: u32 },
 }
 
 pub struct AgentJob {
@@ -50,6 +53,10 @@ pub fn execute(tabs: &mut Tabs, settings: &Settings, job: AgentJob, now: i64) ->
         }
         Op::TypeAbort { id, nonce } => {
             eval_on(tabs, id, script::type_abort(nonce), &reply, script::shape_action);
+            false
+        }
+        Op::Detect { id } => {
+            detect(tabs, id, &reply);
             false
         }
         Op::Probe { id, target } => {
@@ -136,6 +143,23 @@ fn view(info: &AgentInfo) -> Value {
         "state": state,
         "reason": info.waiting,
     })
+}
+
+/// Answers `{detected: reason | null}`; a tab the human already holds refuses.
+fn detect(tabs: &Tabs, id: u32, reply: &Sender<Response>) {
+    let Some(info) = tabs.agent_info(id) else {
+        send(reply, Response::err("no_such_tab"));
+        return;
+    };
+    if let Some(reason) = info.waiting {
+        send(reply, Response::err_with("waiting_human", json!({ "reason": reason })));
+    } else if tabs.agent_resumed_here(id) {
+        send(reply, Response::ok(json!({ "detected": null })));
+    } else if rules::is_payment_page(&info.url) {
+        send(reply, Response::ok(json!({ "detected": rules::PAYMENT_REASON })));
+    } else {
+        eval_on(tabs, id, script::detect(), reply, script::shape_detect);
+    }
 }
 
 fn probe(tabs: &Tabs, id: u32, target: &WaitTarget, reply: &Sender<Response>) {
