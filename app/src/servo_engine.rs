@@ -2,6 +2,8 @@
 //! Servo tabs; only the active tab is painted.
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+use std::sync::Arc;
 use std::rc::Rc;
 
 use euclid::Scale;
@@ -20,6 +22,7 @@ use winit::keyboard::{Key as WKey, NamedKey as WNamed};
 use winit::raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use winit::window::{Window, WindowId};
 
+use crate::blocker::{self, Blocker, Notifier};
 use crate::engine::{Bounds, Engine, EngineKind};
 use crate::UserEvent;
 
@@ -36,31 +39,63 @@ impl EventLoopWaker for Waker {
     }
 }
 
-struct Delegate(EventLoopProxy<UserEvent>);
+struct Delegate {
+    proxy: EventLoopProxy<UserEvent>,
+    blocker: Arc<Blocker>,
+    notifier: Notifier,
+    /// Requests dropped on each tab's current page.
+    blocked: RefCell<HashMap<servo::WebViewId, u32>>,
+}
+
+impl Delegate {
+    fn count(&self, webview: servo::WebViewId) -> u32 {
+        self.blocked.borrow().get(&webview).copied().unwrap_or(0)
+    }
+}
 
 impl WebViewDelegate for Delegate {
+    /// Drops ad and tracker requests; the page's own load only restarts the count.
+    fn load_web_resource(&self, webview: WebView, load: servo::WebResourceLoad) {
+        if self.blocker.mode() == blocker::Mode::Off {
+            return;
+        }
+        if load.request.is_for_main_frame {
+            self.blocked.borrow_mut().remove(&webview.id());
+            return;
+        }
+        let Some(page) = webview.url() else { return };
+        let kind = blocker::servo_kind(&format!("{:?}", load.request.destination));
+        let url = load.request.url.as_url().clone();
+        if !self.blocker.blocks(url.as_str(), page.as_str(), kind) {
+            return;
+        }
+        *self.blocked.borrow_mut().entry(webview.id()).or_insert(0) += 1;
+        load.intercept(servo::WebResourceResponse::new(url)).cancel();
+        self.notifier.wake();
+    }
+
     fn notify_new_frame_ready(&self, _: WebView) {
-        let _ = self.0.send_event(UserEvent::ServoFrame);
+        let _ = self.proxy.send_event(UserEvent::ServoFrame);
     }
 
     fn notify_url_changed(&self, _: WebView, _: Url) {
-        let _ = self.0.send_event(UserEvent::PageChanged);
+        let _ = self.proxy.send_event(UserEvent::PageChanged);
     }
 
     fn notify_page_title_changed(&self, _: WebView, _: Option<String>) {
-        let _ = self.0.send_event(UserEvent::PageChanged);
+        let _ = self.proxy.send_event(UserEvent::PageChanged);
     }
 
     fn notify_crashed(&self, webview: WebView, _: String, _: Option<String>) {
-        let _ = self.0.send_event(UserEvent::ServoFailed(webview.id(), "travou"));
+        let _ = self.proxy.send_event(UserEvent::ServoFailed(webview.id(), "travou"));
     }
 
     fn notify_load_status_changed(&self, webview: WebView, status: LoadStatus) {
-        let _ = self.0.send_event(UserEvent::PageChanged);
+        let _ = self.proxy.send_event(UserEvent::PageChanged);
         if status != LoadStatus::Complete {
             return;
         }
-        let proxy = self.0.clone();
+        let proxy = self.proxy.clone();
         let id = webview.id();
         webview.evaluate_javascript(BLANK_CHECK, move |result| {
             if page_is_blank(&result) {
@@ -96,6 +131,7 @@ impl ServoHost {
         parent: &Window,
         bounds: Bounds,
         proxy: EventLoopProxy<UserEvent>,
+        blocker: Arc<Blocker>,
     ) -> Rc<Self> {
         let parent_handle = parent.window_handle().expect("parent handle").as_raw();
         // SAFETY: the parent window outlives this child; both live in App.
@@ -122,7 +158,7 @@ impl ServoHost {
             window,
             servo,
             context,
-            delegate: Rc::new(Delegate(proxy)),
+            delegate: Rc::new(Delegate { notifier: Notifier::new(proxy.clone()), proxy, blocker, blocked: RefCell::new(HashMap::new()) }),
             active: RefCell::new(None),
             cursor: Cell::new(PhysicalPosition::new(0.0, 0.0)),
             modifiers: Cell::new(Modifiers::empty()),
@@ -338,6 +374,10 @@ impl ServoEngine {
 impl Engine for ServoEngine {
     fn kind(&self) -> EngineKind {
         EngineKind::Servo
+    }
+
+    fn blocked(&self) -> u32 {
+        self.host.delegate.count(self.view.id())
     }
 
     fn load(&self, url: &str) {

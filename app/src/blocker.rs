@@ -4,11 +4,17 @@
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
-use std::sync::RwLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, RwLock};
+use std::time::Duration;
+
+use winit::event_loop::EventLoopProxy;
 
 use adblock::lists::{FilterSet, ParseOptions, RuleTypes};
 use adblock::request::Request;
 use adblock::Engine;
+
+use crate::UserEvent;
 
 /// What the user chose in Settings.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -183,6 +189,50 @@ impl Blocker {
     }
 }
 
+/// Fewest time between two UI updates caused by blocked requests.
+const NOTIFY_GAP: Duration = Duration::from_millis(400);
+
+/// Tells the UI that block counts changed, at most once per `NOTIFY_GAP`
+/// however many requests are dropped (a page may drop hundreds).
+#[derive(Clone)]
+pub struct Notifier {
+    waiting: Arc<AtomicBool>,
+    proxy: EventLoopProxy<UserEvent>,
+}
+
+impl Notifier {
+    pub fn new(proxy: EventLoopProxy<UserEvent>) -> Self {
+        Self { waiting: Arc::new(AtomicBool::new(false)), proxy }
+    }
+
+    pub fn wake(&self) {
+        if self.waiting.swap(true, Ordering::Relaxed) {
+            return;
+        }
+        let (waiting, proxy) = (self.waiting.clone(), self.proxy.clone());
+        std::thread::spawn(move || {
+            std::thread::sleep(NOTIFY_GAP);
+            waiting.store(false, Ordering::Relaxed);
+            let _ = proxy.send_event(UserEvent::StateChanged);
+        });
+    }
+}
+
+/// Servo's name for what a request loads (its `Destination`, as text) in our terms.
+/// A document that is not the main frame is an iframe; `None` covers fetch and XHR.
+pub fn servo_kind(destination: &str) -> Kind {
+    match destination {
+        "Script" | "Worker" | "SharedWorker" | "ServiceWorker" | "AudioWorklet" | "PaintWorklet" => Kind::Script,
+        "Style" | "Xslt" => Kind::Style,
+        "Image" => Kind::Image,
+        "Audio" | "Video" | "Track" => Kind::Media,
+        "Font" => Kind::Font,
+        "Document" | "Frame" | "IFrame" | "Embed" | "Object" => Kind::Subdocument,
+        "None" | "Json" | "Text" => Kind::Xhr,
+        _ => Kind::Other,
+    }
+}
+
 /// Blocking state of one page view: which navigation is the page's own
 /// (never blocked) and how many requests were dropped since it began.
 #[derive(Default)]
@@ -324,6 +374,14 @@ mod tests {
         assert!(!b.blocks("not a url", "https://site.com/", Kind::Other));
         assert_eq!(host_of("ftp://a.com/"), None);
         assert_eq!(host_of("https://A.Com/x").as_deref(), Some("a.com"));
+    }
+
+    #[test]
+    fn servo_destinations_map_to_kinds() {
+        assert_eq!(servo_kind("Script"), Kind::Script);
+        assert_eq!(servo_kind("IFrame"), Kind::Subdocument);
+        assert_eq!(servo_kind("None"), Kind::Xhr);
+        assert_eq!(servo_kind("Report"), Kind::Other);
     }
 
     fn ads_blocker() -> Blocker {

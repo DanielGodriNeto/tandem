@@ -303,7 +303,7 @@ fn build_model(
     let model_proxy = proxy.clone();
     let blocker = Arc::new(blocker::Blocker::default());
     let bounds = window_bounds(window);
-    let servo = ServoHost::new(event_loop, window, bounds, proxy.clone());
+    let servo = ServoHost::new(event_loop, window, bounds, proxy.clone(), blocker.clone());
     servo.window.set_visible(false);
     let downloads = Rc::new(RefCell::new(Downloads::default()));
     let factory = EngineFactory {

@@ -2,15 +2,13 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Arc;
-use std::time::Duration;
 
 use winit::dpi::{LogicalPosition, LogicalSize};
 use winit::event_loop::EventLoopProxy;
 use winit::window::Window;
 
-use crate::blocker::{Blocker, PageGuard};
+use crate::blocker::{Blocker, Notifier, PageGuard};
 use crate::downloads::{downloads_dir, Downloads};
 use crate::engine::{Bounds, Engine, EngineKind};
 use crate::gesture::ViewRole;
@@ -76,28 +74,19 @@ fn with_gestures(
     })
 }
 
-/// Fewest time between two UI updates caused by blocked requests.
-const BLOCKED_NOTIFY_GAP: Duration = Duration::from_millis(400);
-
-/// Drops ad and tracker requests of normal tabs. Agent tabs and web panels are
-/// never filtered. Counting wakes the UI at most once per `BLOCKED_NOTIFY_GAP`.
+/// Drops ad and tracker requests of normal tabs. Agent tabs and web panels are never filtered.
 fn with_blocking(view: &wry::WebView, role: ViewRole, blocker: Arc<Blocker>, info: Rc<RefCell<PageInfo>>, guard: Rc<PageGuard>, proxy: EventLoopProxy<UserEvent>) {
     if role != ViewRole::Tab {
         return;
     }
     let nav_guard = guard.clone();
     crate::webview2_ext::on_navigation_start(view, move |uri| nav_guard.navigating(uri));
-    let waiting = Arc::new(AtomicBool::new(false));
+    let notifier = Notifier::new(proxy);
     crate::webview2_ext::on_requests(view, move |uri, load| {
         let page = info.borrow().url.clone();
         let dropped = guard.should_drop(&blocker, uri, page.as_deref(), load);
-        if dropped && !waiting.swap(true, Ordering::Relaxed) {
-            let (waiting, proxy) = (waiting.clone(), proxy.clone());
-            std::thread::spawn(move || {
-                std::thread::sleep(BLOCKED_NOTIFY_GAP);
-                waiting.store(false, Ordering::Relaxed);
-                let _ = proxy.send_event(UserEvent::StateChanged);
-            });
+        if dropped {
+            notifier.wake();
         }
         dropped
     });
