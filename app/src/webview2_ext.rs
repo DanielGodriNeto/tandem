@@ -38,30 +38,61 @@ const MAX_FULL_HEIGHT: f64 = 16_000.0;
 /// Widest full-page capture, in CSS pixels.
 const MAX_FULL_WIDTH: f64 = 8_000.0;
 
+/// Most pixels a full-page picture may have (about 128 MB of raw RGBA).
+const MAX_FULL_PIXELS: f64 = 32_000_000.0;
+/// Room above the base64 size of a capture for the JSON around it.
+const REPLY_SLACK: usize = 4096;
+
+/// What to capture for the whole page: CSS size and the clip scale.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct FullPage {
+    pub width: f64,
+    pub height: f64,
+    pub scale: f64,
+}
+
 /// The size of the whole page from a `Page.getLayoutMetrics` reply, capped.
-pub fn full_page_size(metrics_json: &str) -> Option<(f64, f64)> {
+/// The scale drops below 1 when the picture, at the screen's pixel ratio,
+/// would have more than `MAX_FULL_PIXELS`.
+pub fn full_page_size(metrics_json: &str) -> Option<FullPage> {
     let value: serde_json::Value = serde_json::from_str(metrics_json).ok()?;
     let size = value.get("cssContentSize")?;
     let (w, h) = (size.get("width")?.as_f64()?, size.get("height")?.as_f64()?);
     if !(w >= 1.0 && h >= 1.0) {
         return None;
     }
-    Some((w.min(MAX_FULL_WIDTH).ceil(), h.min(MAX_FULL_HEIGHT).ceil()))
+    let (width, height) = (w.min(MAX_FULL_WIDTH).ceil(), h.min(MAX_FULL_HEIGHT).ceil());
+    let ratio = value
+        .get("contentSize")
+        .and_then(|d| d.get("width"))
+        .and_then(serde_json::Value::as_f64)
+        .map_or(1.0, |device| (device / w).clamp(1.0, 4.0));
+    let pixels = width * height * ratio * ratio;
+    let scale = if pixels > MAX_FULL_PIXELS { (MAX_FULL_PIXELS / pixels).sqrt() } else { 1.0 };
+    Some(FullPage { width, height, scale })
 }
 
-/// The `Page.captureScreenshot` parameters for a whole page of this size.
-pub fn full_page_params(width: f64, height: f64) -> String {
+/// The `Page.captureScreenshot` parameters for a whole page.
+pub fn full_page_params(page: FullPage) -> String {
     serde_json::json!({
         "format": "png",
         "captureBeyondViewport": true,
         "fromSurface": true,
-        "clip": { "x": 0, "y": 0, "width": width, "height": height, "scale": 1 }
+        "clip": { "x": 0, "y": 0, "width": page.width, "height": page.height, "scale": page.scale }
     })
     .to_string()
 }
 
+/// Longest reply worth parsing: the base64 of `MAX_CAPTURE` bytes plus the JSON around it.
+fn max_reply_len() -> usize {
+    (MAX_CAPTURE as usize) / 3 * 4 + REPLY_SLACK
+}
+
 /// The PNG bytes inside a `Page.captureScreenshot` reply.
 pub fn screenshot_bytes(reply_json: &str) -> Option<Vec<u8>> {
+    if reply_json.len() > max_reply_len() {
+        return None;
+    }
     let value: serde_json::Value = serde_json::from_str(reply_json).ok()?;
     let bytes = crate::capture::decode_base64(value.get("data")?.as_str()?)?;
     (bytes.len() as u64 <= MAX_CAPTURE && crate::capture::is_png(&bytes)).then_some(bytes)
@@ -73,7 +104,7 @@ pub fn capture_full(view: &wry::WebView, done: Box<dyn FnOnce(Option<Vec<u8>>)>)
     let core = view.webview();
     let shot_core = core.clone();
     let metrics = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |result, json| {
-        let Some((w, h)) = result.ok().and_then(|()| full_page_size(&json)) else {
+        let Some(page) = result.ok().and_then(|()| full_page_size(&json)) else {
             done(None);
             return Ok(());
         };
@@ -81,7 +112,7 @@ pub fn capture_full(view: &wry::WebView, done: Box<dyn FnOnce(Option<Vec<u8>>)>)
             done(result.ok().and_then(|()| screenshot_bytes(&json)));
             Ok(())
         }));
-        let params = HSTRING::from(full_page_params(w, h));
+        let params = HSTRING::from(full_page_params(page));
         // SAFETY: strings and handler outlive the call; WebView2 keeps its own references.
         let _ = unsafe { shot_core.CallDevToolsProtocolMethod(w!("Page.captureScreenshot"), &params, &finish) };
         Ok(())
@@ -198,9 +229,27 @@ mod tests {
 
     #[test]
     fn page_size_comes_from_css_content_size_and_is_capped() {
-        assert_eq!(full_page_size(r#"{"cssContentSize":{"width":1280.4,"height":3000}}"#), Some((1281.0, 3000.0)));
-        assert_eq!(full_page_size(r#"{"cssContentSize":{"width":100,"height":90000}}"#), Some((100.0, 16_000.0)));
-        assert_eq!(full_page_size(r#"{"cssContentSize":{"width":99999,"height":10}}"#), Some((8_000.0, 10.0)));
+        let page = |w, h, scale| Some(FullPage { width: w, height: h, scale });
+        assert_eq!(full_page_size(r#"{"cssContentSize":{"width":1280.4,"height":3000}}"#), page(1281.0, 3000.0, 1.0));
+        assert_eq!(full_page_size(r#"{"cssContentSize":{"width":100,"height":90000}}"#), page(100.0, 16_000.0, 1.0));
+        assert_eq!(full_page_size(r#"{"cssContentSize":{"width":99999,"height":10}}"#), page(8_000.0, 10.0, 1.0));
+    }
+
+    #[test]
+    fn a_huge_picture_is_scaled_down_to_the_pixel_cap() {
+        // 4000 x 16000 CSS px at a ratio of 2 is 256M px: scale must bring it to 32M.
+        let page = full_page_size(r#"{"cssContentSize":{"width":4000,"height":16000},"contentSize":{"width":8000,"height":32000}}"#).unwrap();
+        assert!(page.scale < 1.0);
+        let pixels = page.width * page.height * 4.0 * page.scale * page.scale;
+        assert!(pixels <= MAX_FULL_PIXELS * 1.001, "{pixels}");
+        let small = full_page_size(r#"{"cssContentSize":{"width":1000,"height":2000},"contentSize":{"width":1250,"height":2500}}"#).unwrap();
+        assert_eq!(small.scale, 1.0);
+    }
+
+    #[test]
+    fn an_oversized_reply_is_refused_before_parsing() {
+        let big = format!(r#"{{"data":"{}"}}"#, "A".repeat(max_reply_len()));
+        assert_eq!(screenshot_bytes(&big), None);
     }
 
     #[test]
@@ -212,10 +261,10 @@ mod tests {
 
     #[test]
     fn params_ask_for_the_whole_page() {
-        let params: serde_json::Value = serde_json::from_str(&full_page_params(800.0, 5000.0)).unwrap();
+        let params: serde_json::Value = serde_json::from_str(&full_page_params(FullPage { width: 800.0, height: 5000.0, scale: 0.5 })).unwrap();
         assert_eq!(params["captureBeyondViewport"], true);
         assert_eq!(params["clip"]["height"], 5000.0);
-        assert_eq!(params["clip"]["scale"], 1);
+        assert_eq!(params["clip"]["scale"], 0.5);
     }
 
     #[test]
