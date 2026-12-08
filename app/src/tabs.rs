@@ -9,6 +9,7 @@ use crate::engine::{Bounds, Engine, EngineKind};
 use crate::factory::EngineFactory;
 use crate::gesture::ViewRole;
 use crate::hibernate::{self, Candidate};
+use crate::page_menu::{self, Placement};
 use crate::reader::{self, Article};
 use crate::router::{pick_engine, to_url};
 use crate::rules::{self, Rules};
@@ -161,6 +162,40 @@ impl Tabs {
         let workspace = self.active_workspace();
         self.push_tab(url.clone(), initial_title(&url), workspace, false);
         self.activate(self.tabs.len() - 1, settings);
+    }
+
+    /// Opens `text` (address or search words) from the page menu of the tab whose view has
+    /// `view_id`. The new tab sits next to its source; `Stack` joins the source's stack, made
+    /// from the source's site when it has none. False when no tab of the user owns that view.
+    pub fn open_from_view(&mut self, view_id: u64, text: &str, placement: Placement, settings: &Settings) -> bool {
+        let owner = |t: &Tab| t.agent.is_none() && t.engine.as_ref().and_then(|e| e.view_id()) == Some(view_id);
+        let Some(source) = self.tabs.iter().position(owner) else { return false };
+        let url = to_url(text, settings.search_engine());
+        let (workspace, pinned, source_id) = (self.tabs[source].workspace.clone(), self.tabs[source].pinned, self.tabs[source].id);
+        let stack = (placement == Placement::Stack).then(|| self.tabs[source].group.clone().unwrap_or_else(|| page_menu::stack_name(&self.tabs[source].url)));
+        let active_id = self.tabs.get(self.active).map(|t| t.id);
+        self.push_tab(url.clone(), initial_title(&url), workspace, false);
+        let new_id = self.tabs.pop().map(|tab| {
+            let id = tab.id;
+            self.tabs.insert(page_menu::insert_at(source, pinned, self.tabs.len()), tab);
+            id
+        });
+        let Some(new_id) = new_id else { return false };
+        if let Some(name) = stack {
+            if self.tabs[source].group.is_none() {
+                self.set_group(source_id, Some(name.clone()));
+            }
+            self.set_group(new_id, Some(name));
+        }
+        let new_index = self.position(new_id).unwrap_or(0);
+        if placement == Placement::Foreground {
+            self.activate(new_index, settings);
+        } else {
+            self.active = active_id.and_then(|id| self.position(id)).unwrap_or(self.active);
+            self.ensure_engine(new_index, settings);
+            self.sync_views();
+        }
+        true
     }
 
     pub fn select(&mut self, id: u32, settings: &Settings) {

@@ -91,6 +91,11 @@ impl Model {
         self.tabs.hibernate_idle(self.settings.hibernate_minutes())
     }
 
+    /// Opens a page asked for by the page menu of the Chromium view `view_id`.
+    pub fn open_from_view(&mut self, view_id: u64, text: &str, placement: crate::page_menu::Placement) -> bool {
+        self.tabs.open_from_view(view_id, text, placement, &self.settings)
+    }
+
     /// Hands the blocker the user's mode and exceptions; builds the rules when the mode needs new ones.
     pub fn sync_blocker(&mut self) {
         let mode = self.settings.adblock_mode();

@@ -93,6 +93,20 @@ pub fn customs(target: &Target) -> Vec<Custom> {
     out
 }
 
+/// Name for a new stack made around the page at `url`: its host without `www.`.
+pub fn stack_name(url: &str) -> String {
+    let rest = url.split_once("://").map_or(url, |(_, rest)| rest);
+    let host = rest.split(['/', '?', '#', ':']).next().unwrap_or("");
+    let host = host.strip_prefix("www.").unwrap_or(host);
+    if host.is_empty() { "Pilha".to_string() } else { host.to_string() }
+}
+
+/// Position for a tab opened from the tab at `source`: right after it, or at the end when
+/// the source is pinned (a new tab must not land among the pinned ones).
+pub fn insert_at(source: usize, source_pinned: bool, len: usize) -> usize {
+    if source_pinned { len } else { (source + 1).min(len) }
+}
+
 /// Native entries Godri keeps: editing, images, page navigation and print. Everything else
 /// (open in a new window, share, web capture, ...) is dropped because Godri has its own.
 pub fn keep_native(name: &str) -> bool {
@@ -191,6 +205,21 @@ mod tests {
         let c = customs(&t);
         assert!(c[0].label.ends_with("...\""), "{}", c[0].label);
         assert!(matches!(&c[0].action, Action::Open(_, words) if words == long.trim()));
+    }
+
+    #[test]
+    fn stack_names_come_from_the_host() {
+        assert_eq!(stack_name("https://www.rust-lang.org/learn?x=1"), "rust-lang.org");
+        assert_eq!(stack_name("http://localhost:8080/a"), "localhost");
+        assert_eq!(stack_name("about:blank"), "about");
+        assert_eq!(stack_name(""), "Pilha");
+    }
+
+    #[test]
+    fn new_tabs_land_after_their_source_unless_it_is_pinned() {
+        assert_eq!(insert_at(2, false, 5), 3);
+        assert_eq!(insert_at(4, false, 5), 5);
+        assert_eq!(insert_at(0, true, 5), 5);
     }
 
     #[test]
