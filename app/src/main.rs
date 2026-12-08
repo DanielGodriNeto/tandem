@@ -22,6 +22,7 @@ mod protocol;
 mod reader;
 mod router;
 mod rules;
+mod saved_sessions;
 mod servo_engine;
 mod session;
 mod settings;
