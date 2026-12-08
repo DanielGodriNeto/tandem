@@ -17,11 +17,12 @@
     el.input = h("input", { spellcheck: false, autocomplete: "off", "aria-label": "Endereço ou pesquisa", placeholder: "Pesquisar ou digitar um endereço" });
     el.zoom = h("button", { class: "zoom-pill", title: "Redefinir zoom da página", onClick: () => T.actions.setZoom(1) });
     el.badge = h("button", { class: "eng-badge", onClick: () => T.actions.swapEngine() });
+    el.shield = h("button", { class: "ibtn sm shield", title: "Bloqueador de anúncios e rastreadores", "aria-label": "Bloqueador de anúncios e rastreadores", onClick: () => shieldMenu() }, T.icon("shield", 16), h("span", { class: "count num" }));
     el.shot = ibtn("camera", "Capturar (Ctrl+Shift+S)", () => shotMenu(), "sm");
     el.reader = ibtn("reader", "Modo leitura (F9)", () => T.reader.toggle(), "sm");
     el.star = ibtn("star", "Adicionar aos favoritos (Ctrl+D)", () => T.actions.toggleBookmark(), "sm");
     el.dd = h("div", { class: "sugg", role: "listbox", onMouseDown: (e) => e.preventDefault() });
-    el.omni = h("div", { class: "omni" }, el.sec, el.view, el.input, h("div", { class: "omni-end" }, el.zoom, el.badge, el.shot, el.reader, el.star), el.dd);
+    el.omni = h("div", { class: "omni" }, el.sec, el.view, el.input, h("div", { class: "omni-end" }, el.zoom, el.badge, el.shield, el.shot, el.reader, el.star), el.dd);
     el.progress = h("div", { class: "progress" }, h("i"));
     el.menu = ibtn("menu", "Menu", () => mainMenu(), "");
     mount(tb, h("div", { class: "tb-group" }, el.back, el.fwd, el.reload, el.home), el.omni, h("div", { class: "tb-group" }, el.menu), el.progress);
@@ -174,6 +175,7 @@
     el.star.firstChild.classList.toggle("filled", !!bm);
     el.star.title = bm ? "Remover dos favoritos (Ctrl+D)" : "Adicionar aos favoritos (Ctrl+D)";
     el.star.style.display = internal ? "none" : "";
+    paintShield(t, internal);
     const reading = !!(t && t.reader);
     el.shot.style.display = internal ? "none" : "";
     el.reader.style.display = internal ? "none" : "";
@@ -187,6 +189,41 @@
     el.reload.title = loading ? "Parar" : "Recarregar (F5)";
     el.progress.classList.toggle("on", loading);
     el.home.style.display = "";
+  }
+
+  /* ---------- blocker shield ---------- */
+  const MODES = [["off", "Desligado"], ["trackers", "Só rastreadores"], ["ads", "Rastreadores e anúncios"]];
+  const siteAllowed = (t) => { const host = U.host(t.url); return !!host && (S.settings().adblockAllow || []).some((a) => host === a || host.endsWith("." + a)); };
+
+  function paintShield(t, internal) {
+    const mode = S.settings().adblock || "off";
+    const on = mode !== "off" && !internal;
+    el.shield.style.display = on ? "" : "none";
+    if (!on) return;
+    const n = t.blocked || 0, allowed = siteAllowed(t);
+    el.shield.classList.toggle("on", n > 0 && !allowed);
+    el.shield.classList.toggle("off", allowed);
+    el.shield.querySelector(".count").textContent = !allowed && n > 0 ? (n > 99 ? "99+" : String(n)) : "";
+    el.shield.title = allowed ? "Bloqueador desligado neste site" : n + " bloqueados nesta página";
+  }
+
+  function shieldMenu() {
+    const t = S.activeTab();
+    if (!t) return;
+    const host = U.host(t.url), allowed = siteAllowed(t), mode = S.settings().adblock || "off";
+    const ready = S.get().blocker && S.get().blocker.ready;
+    const toggleSite = () => S.updateSettings((s) => {
+      const list = (s.adblockAllow || []).filter((a) => host !== a && !host.endsWith("." + a));
+      s.adblockAllow = allowed ? list : list.concat(host);
+    });
+    T.menus.showAt(el.shield, [
+      { header: ready ? (t.blocked || 0) + " bloqueados nesta página" : "Carregando listas de bloqueio…" },
+      { label: allowed ? "Bloquear neste site" : "Permitir anúncios neste site", icon: "shield", disabled: !host, onClick: () => { toggleSite(); T.toast.show(allowed ? "Bloqueio ligado em " + host : "Bloqueio desligado em " + host + ". Recarregue a página."); } },
+      { sep: true },
+      ...MODES.map(([v, l]) => ({ label: l, checked: mode === v, onClick: () => S.updateSettings((s) => { s.adblock = v; }) })),
+      { sep: true },
+      { label: "Configurações de privacidade", icon: "sliders", onClick: () => T.actions.openInternal("tandem://settings", "privacidade") },
+    ], "right");
   }
 
   function shotMenu() {

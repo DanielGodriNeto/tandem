@@ -42,3 +42,8 @@
 .fb-count{min-width:6.5rem;font-size:.75rem;color:var(--text-3)}
 .fb-count.none{color:var(--danger)}
 .fb-row .ibtn.up svg{transform:rotate(180deg)}
+.shield{position:relative;color:var(--text-2)}
+.shield.on{color:var(--accent-fg)}
+.shield.off{color:var(--text-3);opacity:.7}
+.shield .count{position:absolute;right:-.125rem;top:-.125rem;min-width:.875rem;height:.875rem;padding:0 .1875rem;border-radius:.4375rem;background:var(--accent);color:var(--bg0);font:700 .5625rem/.875rem var(--font-mono);text-align:center}
+.shield .count:empty{display:none}

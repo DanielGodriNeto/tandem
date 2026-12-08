@@ -12,7 +12,7 @@
     tabs: [
       tab(1, "https://www.rust-lang.org/", "Rust Programming Language", "servo", { group: "Rust" }),
       tab(2, "https://doc.rust-lang.org/book/", "The Rust Programming Language - Book", "servo", { group: "Rust" }),
-      tab(3, "https://github.com/servo/servo", "servo/servo: The Servo Browser Engine", "chromium", { group: "Rust", active: true, audible: true }),
+      tab(3, "https://github.com/servo/servo", "servo/servo: The Servo Browser Engine", "chromium", { group: "Rust", active: true, audible: true, blocked: 17 }),
       tab(4, "https://news.ycombinator.com/", "Hacker News", "servo", { pinned: true }),
       tab(5, "https://mail.google.com/", "Caixa de entrada (12) - Gmail", "chromium", { pinned: true, audible: true, muted: true }),
       tab(6, "https://www.youtube.com/watch?v=abc", "Lo-fi Rust coding mix - YouTube", "chromium", { hibernated: true }),
@@ -33,6 +33,7 @@
     closedCount: 0,
     workspaces: ["Geral", "Trabalho", "Agentes"],
     agent: { enabled: true, active: true },
+    blocker: { mode: "ads", ready: true },
     groups: [
       { name: "Rust", color: "#4fa3a5" }, { name: "Estudos", color: "#8fb36a" },
       { name: "Mercado", color: "#d9a441" }, { name: "Design", color: "#c9788a" },
@@ -66,7 +67,7 @@
     ],
     memory: { appMB: 0, liveTabs: 0, hibernatedTabs: 0 },
     settings: {
-      theme: "dark", accent: "#e8743b", density: "comfortable", tabPosition: "top", panelSide: "left", showStatusBar: true,
+      theme: "dark", adblock: "ads", adblockAllow: ["example.org"], accent: "#e8743b", density: "comfortable", tabPosition: "top", panelSide: "left", showStatusBar: true,
       searchEngine: "duckduckgo", enginePolicy: "auto", hibernateMinutes: 15, autoGroup: true, gestures: true, restoreSession: true,
       startPage: {
         speedDial: [

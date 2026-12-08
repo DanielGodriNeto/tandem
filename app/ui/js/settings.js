@@ -211,6 +211,23 @@
 
   const searchOptions = () => Object.entries(U.ENGINES).map(([k, e]) => [k, e.name]).concat(U.customEngines(S.settings()).map((e) => ["custom:" + e.nick, e.name + " (" + e.nick + ")"]));
 
+  /* Sites where the blocker is off. Matches the host and its subdomains. */
+  function allowCtl() {
+    const list = get("adblockAllow") || [];
+    const rows = list.map((host, i) => h("div", { class: "ed" }, h("span", { class: "field mono" }, host),
+      h("button", { class: "ibtn", title: "Remover exceção", "aria-label": "Remover exceção " + host, onClick: () => { S.updateSettings((s) => s.adblockAllow.splice(i, 1)); lastKey = keyOf(); renderMain(true); } }, T.icon("trash", 14))));
+    const input = h("input", { class: "field mono", placeholder: "exemplo.com", "aria-label": "Site para liberar", spellcheck: false });
+    const add = () => {
+      const host = U.host(/^[a-z][a-z0-9+.-]*:\/\//i.test(input.value.trim()) ? input.value.trim() : "https://" + input.value.trim());
+      if (!host || list.includes(host)) return T.toast.show("Digite um endereço de site válido");
+      S.updateSettings((s) => { s.adblockAllow = (s.adblockAllow || []).concat(host); });
+      lastKey = keyOf();
+      renderMain(true);
+    };
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") add(); });
+    return h("div", { class: "list-ed" }, rows, h("div", { class: "ed" }, input, h("button", { class: "btn", onClick: add }, T.icon("plus", 14), "Adicionar")));
+  }
+
   function privacyCtl() {
     return h("button", { class: "btn danger", onClick: () => T.panels.clearHistory() }, T.icon("trash", 14), "Limpar histórico…");
   }
@@ -271,6 +288,8 @@
       R({ label: "Gestos do mouse", desc: "Segure o botão direito e arraste: para a esquerda volta, para a direita avança, para cima abre uma aba, para baixo e depois para a direita fecha a aba. Só em abas Chromium; o Servo não tem gestos.", type: "toggle", path: "gestures", kw: "gesto mouse arrastar gesture" }),
     ] },
     { id: "privacidade", title: "Privacidade", icon: "shield", lead: "O que o Godri guarda e o que sai da sua máquina.", rows: [
+      R({ label: "Bloqueador de anúncios e rastreadores", desc: "Bloqueia pedidos de rede por listas públicas (EasyList e EasyPrivacy), em abas Chromium e Servo. Ao ligar, o Godri baixa as listas por HTTPS e as atualiza toda semana. Não esconde espaços vazios na página.", type: "seg", path: "adblock", kw: "anuncios ads rastreadores trackers bloqueador adblock privacidade", options: [["off", "Desligado"], ["trackers", "Só rastreadores"], ["ads", "Rastreadores e anúncios"]] }),
+      R({ label: "Sites sem bloqueio", desc: "O bloqueador fica desligado nestes sites e nos subdomínios deles.", type: "custom", col: true, kw: "exceção site liberar permitir adblock", render: allowCtl }),
       R({ label: "Ícones dos sites", desc: "Busca o ícone de cada site no DuckDuckGo. Desligado, mostra a inicial e nada sai da sua máquina.", type: "toggle", path: "remoteFavicons", kw: "favicon icone" }),
       R({ label: "Histórico de navegação", desc: "Apaga todas as páginas visitadas. Não dá para desfazer.", type: "custom", kw: "limpar clear history", render: privacyCtl }),
       R({ label: "Ícones dos sites", desc: "Os favicons vêm do DuckDuckGo (icons.duckduckgo.com), que recebe o domínio de cada site que você abre. O clima, se ativo, envia a cidade ao Open-Meteo.", type: "info" }),
