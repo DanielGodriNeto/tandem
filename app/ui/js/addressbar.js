@@ -17,9 +17,10 @@
     el.input = h("input", { spellcheck: false, autocomplete: "off", "aria-label": "Endereço ou pesquisa", placeholder: "Pesquisar ou digitar um endereço" });
     el.zoom = h("button", { class: "zoom-pill", title: "Redefinir zoom da página", onClick: () => T.actions.setZoom(1) });
     el.badge = h("button", { class: "eng-badge", onClick: () => T.actions.swapEngine() });
+    el.reader = ibtn("reader", "Modo leitura (F9)", () => T.reader.toggle(), "sm");
     el.star = ibtn("star", "Adicionar aos favoritos (Ctrl+D)", () => T.actions.toggleBookmark(), "sm");
     el.dd = h("div", { class: "sugg", role: "listbox", onMouseDown: (e) => e.preventDefault() });
-    el.omni = h("div", { class: "omni" }, el.sec, el.view, el.input, h("div", { class: "omni-end" }, el.zoom, el.badge, el.star), el.dd);
+    el.omni = h("div", { class: "omni" }, el.sec, el.view, el.input, h("div", { class: "omni-end" }, el.zoom, el.badge, el.reader, el.star), el.dd);
     el.progress = h("div", { class: "progress" }, h("i"));
     el.menu = ibtn("menu", "Menu", () => mainMenu(), "");
     mount(tb, h("div", { class: "tb-group" }, el.back, el.fwd, el.reload, el.home), el.omni, h("div", { class: "tb-group" }, el.menu), el.progress);
@@ -172,6 +173,10 @@
     el.star.firstChild.classList.toggle("filled", !!bm);
     el.star.title = bm ? "Remover dos favoritos (Ctrl+D)" : "Adicionar aos favoritos (Ctrl+D)";
     el.star.style.display = internal ? "none" : "";
+    const reading = !!(t && t.reader);
+    el.reader.style.display = internal ? "none" : "";
+    el.reader.classList.toggle("on", reading);
+    el.reader.title = reading ? "Sair do modo leitura (F9)" : "Modo leitura (F9)";
     const z = t ? t.zoom || 1 : 1;
     el.zoom.style.display = !internal && Math.abs(z - 1) > 0.005 ? "" : "none";
     el.zoom.textContent = Math.round(z * 100) + "%";
@@ -190,6 +195,7 @@
       { label: "Nova aba", icon: "plus", kbd: "Ctrl+T", onClick: () => A.newTab() },
       { label: "Reabrir aba fechada", icon: "undo", kbd: "Ctrl+Shift+T", disabled: !S.get().closedCount, onClick: () => A.run("reopen") },
       { sep: true },
+      { label: "Modo leitura", icon: "reader", kbd: "F9", disabled: internal, onClick: () => T.reader.toggle() },
       { label: "Salvar na lista de leitura", icon: "reading", disabled: internal, onClick: () => send("reading_add", { url: t.url, title: t.title }) },
       { label: "Anotar esta página", icon: "note", disabled: internal, onClick: () => { A.togglePanel("notes"); } },
       { label: "Aumentar zoom", icon: "zoom", kbd: "Ctrl++", disabled: internal, onClick: () => A.zoomBy(0.1) },

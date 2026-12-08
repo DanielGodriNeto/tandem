@@ -166,6 +166,7 @@
     { id: "back", label: "Voltar", icon: "back", kbd: "Alt+←", run: () => send("back") },
     { id: "forward", label: "Avançar", icon: "forward", kbd: "Alt+→", run: () => send("forward") },
     { id: "find", label: "Localizar na página", icon: "search", kbd: "Ctrl+F", alt: ["F3"], run: () => T.findbar.open() },
+    { id: "reader", label: "Modo leitura", icon: "reader", kbd: "F9", run: () => T.reader.toggle() },
     { id: "palette", label: "Comandos rápidos", icon: "cmd", kbd: "Ctrl+K", alt: ["F2"], run: () => T.palette.open() },
     { id: "panel-bookmarks", label: "Painel de favoritos", icon: "bookmark", kbd: "Ctrl+B", run: () => togglePanel("bookmarks") },
     { id: "panel-history", label: "Painel de histórico", icon: "history", kbd: "Ctrl+H", run: () => togglePanel("history") },
