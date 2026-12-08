@@ -19,6 +19,7 @@ mod library;
 mod memory;
 mod model;
 mod protocol;
+mod reader;
 mod router;
 mod rules;
 mod servo_engine;
