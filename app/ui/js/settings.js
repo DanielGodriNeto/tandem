@@ -109,6 +109,10 @@
   function dialCtl() {
     const items = get("startPage.speedDial");
     const rows = items.map((it, i) => {
+      if (it.folder) {
+        return h("div", { class: "ed" }, h("span", { class: "field" }, it.title + " (pasta com " + it.items.length + ")"), h("span", null),
+          h("button", { class: "ibtn", title: "Remover pasta", "aria-label": "Remover pasta", onClick: () => { S.updateSettings((s) => s.startPage.speedDial.splice(i, 1)); lastKey = keyOf(); renderMain(true); } }, T.icon("trash", 14)));
+      }
       const t = h("input", { class: "field", value: it.title, "aria-label": "Nome do atalho" });
       const u = h("input", { class: "field mono", value: it.url, "aria-label": "Endereço do atalho" });
       const upd = () => { S.updateSettings((s) => { s.startPage.speedDial[i].title = t.value.trim() || it.title; s.startPage.speedDial[i].url = u.value.trim() || it.url; }); lastKey = keyOf(); };

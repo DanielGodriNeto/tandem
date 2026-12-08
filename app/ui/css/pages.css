@@ -28,6 +28,9 @@
 .tile .tl{max-width:100%;font-size:.78125rem}
 .tile .tools{position:absolute;top:.25rem;right:.25rem;display:none;gap:.0625rem}
 .tile:hover .tools,.tile:focus-within .tools{display:flex}
+.tile.drop{border-color:var(--accent);background:var(--accent-soft)}
+.tile.folder .fgrid{display:grid;grid-template-columns:repeat(2,auto);gap:.25rem;padding:.25rem;border-radius:.4375rem;background:var(--bg4)}
+.folder-body{grid-template-columns:repeat(auto-fill,minmax(6rem,1fr));max-height:50vh;overflow-y:auto}
 .tile.add{background:none;border-style:dashed;color:var(--text-3)}
 .tile.add:hover{color:var(--text)}
 .widgets{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(15rem,100%),1fr));gap:.75rem;max-width:62rem}

@@ -72,8 +72,74 @@
     ];
   }
 
+  /* ---------- folders: drop a tile on another to make a folder, drop on a folder to add ---------- */
+  const DEFAULT_FOLDER_NAME = "Pasta";
+  const plain = (it) => ({ title: it.title, url: it.url });
+
+  /* Moves tile `from` onto tile `to` in `list` (the settings draft). A folder cannot go inside a folder. */
+  function mergeTiles(list, from, to) {
+    const a = list[from], b = list[to];
+    if (from === to || !a || !b || a.folder) return;
+    if (b.folder) b.items.push(plain(a));
+    else list[to] = { title: DEFAULT_FOLDER_NAME, folder: true, group: b.group, items: [plain(b), plain(a)] };
+    list.splice(from, 1);
+  }
+
+  /* Takes item `j` out of folder `i` and puts it back among the tiles; a folder with one tile left dissolves. */
+  function releaseFromFolder(list, i, j) {
+    const folder = list[i];
+    const [out] = folder.items.splice(j, 1);
+    const spare = Object.assign({}, out, { group: folder.group });
+    if (folder.items.length === 1) list.splice(i, 1, Object.assign({}, folder.items[0], { group: folder.group }), spare);
+    else if (!folder.items.length) list.splice(i, 1, spare);
+    else list.splice(i + 1, 0, spare);
+  }
+
+  let dragFrom = null;
+
+  function folderTile(it, i) {
+    const minis = it.items.slice(0, 4).map((x) => T.favicon.make(x.url, x.title, 14));
+    return h("a", Object.assign(dropProps(i), { class: "tile folder", href: "#", title: it.title, onClick: (e) => { e.preventDefault(); openFolder(i); } }),
+      h("span", { class: "fgrid" }, minis), h("span", { class: "tl ellipsis" }, it.title),
+      h("span", { class: "tools" },
+        mini("edit", "Renomear pasta", () => renameFolder(i)),
+        mini("close", "Remover pasta", () => removeTile(i))));
+  }
+
+  function dropProps(i) {
+    return {
+      draggable: true,
+      onDragStart: (e) => { dragFrom = i; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain", String(i)); },
+      onDragEnd: () => { dragFrom = null; document.querySelectorAll(".tile.drop").forEach((n) => n.classList.remove("drop")); },
+      onDragOver: (e) => { if (dragFrom == null || dragFrom === i) return; e.preventDefault(); e.currentTarget.classList.add("drop"); },
+      onDragLeave: (e) => e.currentTarget.classList.remove("drop"),
+      onDrop: (e) => {
+        e.preventDefault();
+        const from = dragFrom;
+        dragFrom = null;
+        if (from == null) return;
+        S.updateSettings((s) => mergeTiles(s.startPage.speedDial, from, i));
+      },
+    };
+  }
+
+  async function renameFolder(i) {
+    const r = await T.dialog.ask({ title: "Renomear pasta", ok: "Salvar", fields: [{ key: "name", label: "Nome", value: sp().speedDial[i].title }] });
+    if (r) S.updateSettings((s) => { s.startPage.speedDial[i].title = r.name; });
+  }
+
+  function openFolder(i) {
+    const folder = sp().speedDial[i];
+    const body = h("div", { class: "dial folder-body" }, folder.items.map((x, j) =>
+      h("a", { class: "tile", href: "#", title: x.url, onClick: (e) => { e.preventDefault(); close(); T.actions.navigate(x.url, e.ctrlKey); } },
+        T.favicon.make(x.url, x.title, 28), h("span", { class: "tl ellipsis" }, x.title),
+        h("span", { class: "tools" }, mini("close", "Tirar da pasta", () => { close(); S.updateSettings((s) => releaseFromFolder(s.startPage.speedDial, i, j)); })))));
+    const close = T.dialog.open(folder.title, body);
+  }
+
   function tile(it, i) {
-    const a = h("a", { class: "tile", href: "#", title: it.url, draggable: false, onClick: (e) => { e.preventDefault(); T.actions.navigate(it.url, e.ctrlKey); }, onAuxClick: (e) => { if (e.button === 1) { e.preventDefault(); T.actions.navigate(it.url, true); } } },
+    if (it.folder) return folderTile(it, i);
+    const a = h("a", Object.assign(dropProps(i), { class: "tile", href: "#", title: it.url, onClick: (e) => { e.preventDefault(); T.actions.navigate(it.url, e.ctrlKey); }, onAuxClick: (e) => { if (e.button === 1) { e.preventDefault(); T.actions.navigate(it.url, true); } } }),
       T.favicon.make(it.url, it.title, 28), h("span", { class: "tl ellipsis" }, it.title),
       h("span", { class: "tools" },
         mini("edit", "Editar", () => editTile(i)),
@@ -87,6 +153,7 @@
 
   async function editTile(i) {
     const cur = i == null ? { title: "", url: "" } : sp().speedDial[i];
+    if (cur.folder) return renameFolder(i);
     const r = await T.dialog.ask({ title: i == null ? "Novo atalho" : "Editar atalho", ok: "Salvar", fields: [
       { key: "title", label: "Nome", value: cur.title, placeholder: "Ex.: Meu site" },
       { key: "url", label: "Endereço", value: cur.url, placeholder: "https://exemplo.com" }] });
