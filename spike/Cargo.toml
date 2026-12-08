@@ -1,0 +1,13 @@
+[package]
+name = "tandem-spike"
+version = "0.0.1"
+edition = "2021"
+publish = false
+description = "Phase 0: Servo and Chromium (WebView2) side by side in one window"
+
+[dependencies]
+servo = "0.8.0"
+winit = "0.30"
+wry = "0.58"
+url = "2"
+rustls = { version = "0.23", default-features = false, features = ["aws_lc_rs"] }
