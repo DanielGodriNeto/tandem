@@ -155,6 +155,12 @@ impl ChromiumEngine {
             let _ = key_proxy.send_event(UserEvent::Key(press));
             true
         });
+        if role == ViewRole::Tab {
+            let menu_proxy = guard_proxy.clone();
+            crate::webview2_ext::on_context_menu(&view, move |placement, text| {
+                let _ = menu_proxy.send_event(UserEvent::PageMenuOpen(view_id, placement, text));
+            });
+        }
         let guard = Rc::new(PageGuard::default());
         with_blocking(&view, role, blocker, info.clone(), guard.clone(), guard_proxy);
         if !cookies.is_empty() {

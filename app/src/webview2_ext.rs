@@ -4,12 +4,13 @@
 use std::ffi::c_void;
 
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    ICoreWebView2_2, ICoreWebView2_8, COREWEBVIEW2_WEB_RESOURCE_CONTEXT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT,
+    ICoreWebView2_11, ICoreWebView2_2, ICoreWebView2_8, ICoreWebView2ContextMenuItem, ICoreWebView2ContextMenuRequestedEventArgs, ICoreWebView2ContextMenuTarget,
+    ICoreWebView2Environment9, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_COMMAND, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_SEPARATOR, COREWEBVIEW2_WEB_RESOURCE_CONTEXT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT,
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA,
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST, ICoreWebView2Settings2, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG,
     COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN,
 };
-use webview2_com::{take_pwstr, NavigationStartingEventHandler, WebResourceRequestedEventHandler, AcceleratorKeyPressedEventHandler, CallDevToolsProtocolMethodCompletedHandler, CapturePreviewCompletedHandler, FocusChangedEventHandler, IsDocumentPlayingAudioChangedEventHandler};
+use webview2_com::{take_pwstr, ContextMenuRequestedEventHandler, CustomItemSelectedEventHandler, NavigationStartingEventHandler, WebResourceRequestedEventHandler, AcceleratorKeyPressedEventHandler, CallDevToolsProtocolMethodCompletedHandler, CapturePreviewCompletedHandler, FocusChangedEventHandler, IsDocumentPlayingAudioChangedEventHandler};
 use windows::core::{w, Interface, BOOL, HSTRING, PWSTR};
 use windows::Win32::System::Com::{IStream, STATFLAG_NONAME, STATSTG, STREAM_SEEK_SET};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_MENU, VK_SHIFT};
@@ -17,6 +18,7 @@ use windows::Win32::UI::Shell::SHCreateMemStream;
 use wry::WebViewExtWindows;
 
 use crate::blocker::Load;
+use crate::page_menu::{self, Action, Placement, Slot, Target};
 
 /// Largest capture accepted, in bytes.
 const MAX_CAPTURE: u64 = 16 * 1024 * 1024;
@@ -317,6 +319,118 @@ pub fn on_navigation_start(view: &wry::WebView, started: impl Fn(&str) + 'static
     let mut token = 0i64;
     // SAFETY: the handler is reference counted by WebView2 for the life of the view.
     let _ = unsafe { view.webview().add_NavigationStarting(&handler, &mut token) };
+}
+
+fn read_text(read: impl FnOnce(*mut PWSTR) -> windows::core::Result<()>) -> Option<String> {
+    let mut raw = PWSTR::null();
+    read(&mut raw).ok()?;
+    Some(take_pwstr(raw))
+}
+
+fn read_flag(read: impl FnOnce(*mut BOOL) -> windows::core::Result<()>) -> bool {
+    let mut flag = BOOL(0);
+    read(&mut flag).is_ok() && flag.as_bool()
+}
+
+/// What was right-clicked.
+fn menu_target(target: &ICoreWebView2ContextMenuTarget) -> Target {
+    // SAFETY: out-parameter reads on a target object WebView2 handed to this callback.
+    unsafe {
+        Target {
+            link: read_flag(|f| target.HasLinkUri(f)).then(|| read_text(|p| target.LinkUri(p))).flatten(),
+            selection: read_flag(|f| target.HasSelection(f)).then(|| read_text(|p| target.SelectionText(p))).flatten(),
+            editable: read_flag(|f| target.IsEditable(f)),
+        }
+    }
+}
+
+/// The native entries of the menu as `(name, is_separator)`, with the objects themselves.
+fn native_items(args: &ICoreWebView2ContextMenuRequestedEventArgs) -> windows::core::Result<Vec<(String, bool, ICoreWebView2ContextMenuItem)>> {
+    // SAFETY: reads on the collection and items of the event args; take_pwstr frees each name.
+    unsafe {
+        let items = args.MenuItems()?;
+        let mut count = 0u32;
+        items.Count(&mut count)?;
+        (0..count)
+            .map(|i| {
+                let item = items.GetValueAtIndex(i)?;
+                let mut kind = COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_COMMAND;
+                item.Kind(&mut kind)?;
+                let name = read_text(|p| item.Name(p)).unwrap_or_default();
+                Ok((name, kind == COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_SEPARATOR, item))
+            })
+            .collect()
+    }
+}
+
+/// Opens DevTools for the page; the setting is off in release builds, so it is turned on first.
+fn inspect(core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2) {
+    // SAFETY: plain calls on the page's own WebView2 objects.
+    unsafe {
+        if let Ok(settings) = core.Settings() {
+            let _ = settings.SetAreDevToolsEnabled(true);
+        }
+        let _ = core.OpenDevToolsWindow();
+    }
+}
+
+/// Replaces the page's right-click menu: Godri's entries first, then the native ones it keeps
+/// (`page_menu`). `open` gets the pages the user asks to open. Copy and Inspect run here.
+/// Runs on the event-loop thread. False when the view cannot customise its menu.
+pub fn on_context_menu(view: &wry::WebView, open: impl Fn(Placement, String) + 'static) -> bool {
+    let core = view.webview();
+    let Ok(menu_core) = core.cast::<ICoreWebView2_11>() else { return false };
+    let Ok(environment) = core.cast::<ICoreWebView2_2>().and_then(|c| unsafe { c.Environment() }).and_then(|e| e.cast::<ICoreWebView2Environment9>()) else { return false };
+    let open = std::rc::Rc::new(open);
+    let page = core.clone();
+    let handler = ContextMenuRequestedEventHandler::create(Box::new(move |_, args| {
+        let Some(args) = args else { return Ok(()) };
+        // SAFETY: the target belongs to the event args WebView2 passed in.
+        let target = menu_target(&unsafe { args.ContextMenuTarget()? });
+        let native = native_items(&args)?;
+        let customs = page_menu::customs(&target);
+        let names: Vec<(String, bool)> = native.iter().map(|(name, sep, _)| (name.clone(), *sep)).collect();
+        let slots = page_menu::layout(&names, customs.len());
+        // SAFETY: the collection is the live menu of this event; items are created by the environment.
+        unsafe {
+            let items = args.MenuItems()?;
+            for _ in 0..native.len() {
+                items.RemoveValueAtIndex(0)?;
+            }
+            let custom_items: Vec<ICoreWebView2ContextMenuItem> = customs
+                .iter()
+                .map(|custom| environment.CreateContextMenuItem(&HSTRING::from(custom.label.as_str()), None::<&IStream>, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_COMMAND))
+                .collect::<windows::core::Result<_>>()?;
+            for (item, custom) in custom_items.iter().zip(&customs) {
+                let (action, open, page) = (custom.action.clone(), open.clone(), page.clone());
+                let selected = CustomItemSelectedEventHandler::create(Box::new(move |_, _| {
+                    match &action {
+                        Action::Open(placement, text) => open(*placement, text.clone()),
+                        Action::Copy(text) => {
+                            crate::clipboard::set_text(text);
+                        }
+                        Action::Inspect => inspect(&page),
+                    }
+                    Ok(())
+                }));
+                let mut token = 0i64;
+                item.add_CustomItemSelected(&selected, &mut token)?;
+            }
+            let separator = || environment.CreateContextMenuItem(w!(""), None::<&IStream>, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_SEPARATOR);
+            for (position, slot) in slots.iter().enumerate() {
+                let position = position as u32;
+                match *slot {
+                    Slot::Custom(i) => items.InsertValueAtIndex(position, &custom_items[i])?,
+                    Slot::Native(i) => items.InsertValueAtIndex(position, &native[i].2)?,
+                    Slot::Separator => items.InsertValueAtIndex(position, &separator()?)?,
+                }
+            }
+        }
+        Ok(())
+    }));
+    let mut token = 0i64;
+    // SAFETY: the handler is reference counted by WebView2 for the life of the view.
+    unsafe { menu_core.add_ContextMenuRequested(&handler, &mut token) }.is_ok()
 }
 
 /// True while the virtual key `vk` is held down.

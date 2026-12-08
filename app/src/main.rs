@@ -7,6 +7,7 @@ mod agent;
 mod blocker;
 mod capture;
 mod chromium_engine;
+mod clipboard;
 mod closed;
 mod commands;
 mod cookie_transfer;
@@ -90,6 +91,8 @@ pub enum UserEvent {
     Gesture(u64, gesture::Gesture),
     /// The view of tab `id` took the keyboard focus (a click inside a tile).
     TileFocus(u32),
+    /// The page menu of the Chromium view `u64` asks to open a page.
+    PageMenuOpen(u64, page_menu::Placement, String),
 }
 
 fn window_bounds(window: &Window) -> Bounds {
@@ -268,6 +271,12 @@ impl Browser {
         self.push_state();
     }
 
+    fn page_menu_open(&mut self, view_id: u64, placement: page_menu::Placement, text: &str) {
+        if self.model.open_from_view(view_id, text, placement) {
+            self.push_state();
+        }
+    }
+
     fn find_result(&self, json: &str) {
         let script = format!("window.tandem && window.tandem.onFind && window.tandem.onFind({json})");
         let _ = self.ui.evaluate_script(&script);
@@ -386,6 +395,7 @@ impl ApplicationHandler<UserEvent> for App {
                 }
             }
             UserEvent::Gesture(sender, gesture) => b.page_gesture(sender, gesture),
+            UserEvent::PageMenuOpen(view_id, placement, text) => b.page_menu_open(view_id, placement, &text),
             UserEvent::Agent(job) => {
                 let effects = agent::execute(&mut b.model.tabs, &mut b.model.settings, job, unix_now());
                 if effects.changed {
