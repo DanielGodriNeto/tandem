@@ -193,6 +193,9 @@
     T.menus.showAt(el.shot, [
       { label: "Capturar a página", icon: "camera", kbd: T.actions.keyLabel({ id: "capture-page", kbd: "Ctrl+Shift+S" }), onClick: () => T.capture.page() },
       { label: "Capturar uma área", icon: "camera", kbd: T.actions.keyLabel({ id: "capture-area", kbd: "Ctrl+Shift+A" }), onClick: () => T.capture.area() },
+      { label: "Capturar a página inteira", icon: "camera", kbd: "", onClick: () => T.capture.full() },
+      { label: "Copiar a página visível", icon: "camera", kbd: "", onClick: () => T.capture.copy() },
+      { label: "Copiar a página inteira", icon: "camera", kbd: "", onClick: () => T.capture.copyFull() },
     ], "right");
   }
 

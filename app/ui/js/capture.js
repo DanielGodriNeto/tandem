@@ -7,6 +7,20 @@
 
   function page() { T.ipc.send("capture", { area: false }); }
   function area() { T.ipc.send("capture", { area: true }); }
+  function full() { T.ipc.send("capture", { full: true }); }
+  function copy() { T.ipc.send("capture", { copy: true }); }
+  function copyFull() { T.ipc.send("capture", { full: true, copy: true }); }
+
+  /* Puts the picture (a data URL) on the clipboard as a PNG. */
+  async function toClipboard(url) {
+    try {
+      const blob = await (await fetch(url)).blob();
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+      T.toast.show("Captura copiada");
+    } catch (_) {
+      T.toast.show("Não foi possível copiar a captura");
+    }
+  }
 
   function close() {
     if (!box) return false;
@@ -52,9 +66,10 @@
     });
   }
 
-  /* `url` is a data URL of the page as the core captured it. */
-  function onCapture(url) {
+  /* `url` is a data URL of the page as the core captured it; `mode` is "crop" (default) or "copy". */
+  function onCapture(url, mode) {
     close();
+    if (mode === "copy") return void toClipboard(url);
     const img = new Image();
     img.onload = () => {
       release = T.layout.hold();
@@ -74,5 +89,5 @@
     img.src = url;
   }
 
-  T.capture = { page, area, onCapture, close, isOpen: () => !!box };
+  T.capture = { page, area, full, copy, copyFull, onCapture, close, isOpen: () => !!box };
 })((window.T = window.T || {}));

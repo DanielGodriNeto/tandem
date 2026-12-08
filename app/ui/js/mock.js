@@ -191,7 +191,8 @@
       const g = c.getContext("2d");
       g.fillStyle = "#4fa3a5"; g.fillRect(0, 0, 1280, 800);
       g.fillStyle = "#fff"; g.font = "64px sans-serif"; g.fillText(T.util.host(t.url), 60, 400);
-      if (m.area) window.tandem.onCapture(c.toDataURL("image/png"));
+      if (m.copy) window.tandem.onCapture(c.toDataURL("image/png"), "copy");
+      else if (m.area && !m.full) window.tandem.onCapture(c.toDataURL("image/png"), "crop");
       else T.toast.show("Captura salva em Imagens\Godri: Godri (mock).png");
     },
     capture_save() { T.toast.show("Captura salva em Imagens\Godri: Godri (mock).png"); },

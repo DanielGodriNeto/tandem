@@ -28,7 +28,7 @@
       onFind: (r) => T.findbar.onFind(r),
       onThumb: (id, url) => T.thumbs.onThumb(id, url),
       onReader: (id, article) => T.reader.onReader(id, article),
-      onCapture: (url) => T.capture.onCapture(url),
+      onCapture: (url, mode) => T.capture.onCapture(url, mode),
       onKey: (info) => T.shortcuts.replay(info),
     };
     T.thumbs.init();
