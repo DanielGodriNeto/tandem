@@ -69,6 +69,7 @@
   }
 
   function onKey(e) {
+    if (!open) return;
     const last = open.menus[open.menus.length - 1];
     const els = Array.from(last.querySelectorAll(".mi:not([disabled])"));
     const i = els.findIndex((n) => n.classList.contains("hot"));
