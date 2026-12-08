@@ -64,3 +64,7 @@
 .tree-g i{width:.5rem;height:.5rem;border-radius:2px}
 .indent{padding-left:.75rem}
 .confirm{display:flex;gap:.375rem;align-items:center;font-size:.75rem;color:var(--text-2)}
+.wp-host{flex:1;min-height:12rem;background:var(--bg0)}
+.p-body:has(>.wp-host){padding:0;display:flex;flex-direction:column;overflow:hidden}
+.wp-ini{width:1.5rem;height:1.5rem;flex:none;border-radius:var(--r-sm);display:grid;place-items:center;background:var(--bg4);color:var(--text-2);font:600 .75rem var(--font-ui)}
+.rail-btn .wp-ini{background:none;font-size:.875rem;color:inherit}

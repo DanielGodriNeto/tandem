@@ -229,6 +229,17 @@
       S.tabs.push(tab(id, "https://www.rust-lang.org/learn", "Aprender Rust (sessão " + s.name + ")", "chromium", { active: true, workspace: s.workspaces[0] }));
     },
     session_delete(m) { S.sessions = S.sessions.filter((x) => x.id !== m.id); },
+    webpanel_add(m) {
+      const list = S.webPanels || (S.webPanels = []);
+      if (!/^https?:\/\/[^\s/]+/.test(m.url)) return T.toast.show("Painel web: use um endereço http:// ou https://.");
+      let p = list.find((x) => x.url === m.url);
+      if (!p) { p = { id: list.reduce((n, x) => Math.max(n, x.id), 0) + 1, title: m.title || T.util.host(m.url), url: m.url }; list.push(p); }
+      S.webPanel = p.id;
+    },
+    webpanel_open(m) { S.webPanel = m.id; },
+    webpanel_close() { S.webPanel = null; },
+    webpanel_remove(m) { S.webPanels = (S.webPanels || []).filter((p) => p.id !== m.id); if (S.webPanel === m.id) S.webPanel = null; },
+    panel_layout() {},
     tile(m) { S.tabs.forEach((t) => { t.tiled = m.ids.includes(t.id); }); },
     untile() { S.tabs.forEach((t) => { t.tiled = false; }); },
     mute(m) {
@@ -303,7 +314,7 @@
     const fn = H[msg.cmd];
     if (!fn) return;
     fn(msg);
-    if (msg.cmd !== "layout") emit();
+    if (msg.cmd !== "layout" && msg.cmd !== "panel_layout") emit();
     if (msg.cmd === "select" || msg.cmd === "new_tab") setTimeout(fakeThumb, 30);
   }
 

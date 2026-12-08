@@ -24,6 +24,31 @@
   const pass = (q, ...fields) => !q || fields.some((f) => U.fuzzy(q, f || "") >= 0);
   const open = (url, e) => T.actions.navigate(url, !!(e && (e.ctrlKey || e.button === 1)));
 
+  /* ---------- web panels ---------- */
+  const openWebPanel = () => { const s = S.get(); return s.webPanel == null ? null : s.webPanels.find((p) => p.id === s.webPanel) || null; };
+  const wpLead = (p) => h("span", { class: "wp-ini" }, (p.title || "?").trim().charAt(0).toUpperCase());
+
+  function showWebPanel(id) {
+    S.setUi({ panel: "web" }, "panel");
+    send("webpanel_open", { id });
+    render();
+  }
+
+  async function addWebPanel() {
+    const r = await T.dialog.ask({ title: "Novo painel web", fields: [
+      { key: "url", label: "Endereço", placeholder: "https://exemplo.com" },
+      { key: "title", label: "Nome (opcional)", placeholder: "Ex.: Chat" }], ok: "Adicionar" });
+    if (!r || !r.url) return;
+    S.setUi({ panel: "web" }, "panel");
+    send("webpanel_add", { url: r.url.trim(), title: r.title || null });
+    render();
+  }
+
+  async function removeWebPanel(p) {
+    const ok = await T.dialog.confirm({ title: "Remover painel web", text: "Remover \"" + p.title + "\" da lista de painéis web?", ok: "Remover" });
+    if (ok) send("webpanel_remove", { id: p.id });
+  }
+
   /* ---------- panel definitions ---------- */
   const DEFS = {
     bookmarks: {
@@ -117,9 +142,19 @@
     },
     memory: { title: "Memória", icon: "memory", search: "Buscar abas", tools: memoryTools, list: memoryList },
     web: {
-      title: "Painéis web", icon: "plus", search: null,
-      list: () => h("div", { class: "soon" }, h("div", { class: "tile" }, T.icon("plus", 20)),
-        h("h3", null, "Em breve"), h("span", null, "Painéis web vão deixar fixar um site, como chat, tradutor ou calendário, na lateral do navegador."), h("span", null, "Por enquanto, use as abas fixadas.")),
+      get title() { const p = openWebPanel(); return p ? p.title : "Painéis web"; },
+      icon: "plus", search: null,
+      sig: () => String(S.get().webPanel),
+      actions: () => (openWebPanel()
+        ? [act("back", "Voltar à lista de painéis", () => send("webpanel_close")), act("trash", "Remover este painel web", () => removeWebPanel(openWebPanel()))]
+        : [act("plus", "Adicionar painel web", addWebPanel)]),
+      list: () => {
+        if (openWebPanel()) return h("div", { class: "wp-host" });
+        const items = S.get().webPanels;
+        if (!items.length) return empty("plus", "Nenhum painel web", "Adicione um site, como chat, tradutor ou calendário, para vê-lo na lateral sem abrir uma aba.");
+        return items.map((p) => li({ title: p.title, sub: U.host(p.url), mono: true, lead: wpLead(p), onClick: () => showWebPanel(p.id),
+          acts: [act("trash", "Remover painel web", () => removeWebPanel(p))] }));
+      },
     },
   };
 
@@ -243,7 +278,7 @@
     const def = DEFS[id];
     const box = document.getElementById("panel");
     const body = h("div", { class: "p-body" });
-    cur = { id, body, def, q: "" };
+    cur = { id, body, def, q: "", sig: def.sig ? def.sig() : "" };
     const tools = h("div", { class: "p-tools" });
     if (def.search) {
       const input = h("input", { class: "field", type: "search", placeholder: def.search, "aria-label": def.search, spellcheck: false });
@@ -287,7 +322,11 @@
     const rail = document.getElementById("rail");
     const shown = S.PANEL_IDS.filter((id) => S.settings().panels.includes(id));
     const btn = (id) => h("button", { class: "rail-btn" + (S.ui.panel === id ? " on" : ""), title: DEFS[id].title, "aria-label": DEFS[id].title, "aria-pressed": String(S.ui.panel === id), onClick: () => T.actions.togglePanel(id) }, T.icon(DEFS[id].icon, 18));
-    mount(rail, h("div", { class: "mark", title: "Godri" }), shown.map(btn), h("div", { class: "rail-sep" }), btn("web"), h("div", { class: "rail-grow" }),
+    const wp = (p) => {
+      const on = S.ui.panel === "web" && S.get().webPanel === p.id;
+      return h("button", { class: "rail-btn" + (on ? " on" : ""), title: p.title, "aria-label": p.title, "aria-pressed": String(on), onClick: () => (on ? T.actions.togglePanel("web") : showWebPanel(p.id)) }, wpLead(p));
+    };
+    mount(rail, h("div", { class: "mark", title: "Godri" }), shown.map(btn), h("div", { class: "rail-sep" }), btn("web"), S.get().webPanels.map(wp), h("div", { class: "rail-grow" }),
       h("button", { class: "rail-btn", title: "Configurações", "aria-label": "Configurações", onClick: () => T.actions.openInternal("tandem://settings") }, T.icon("sliders", 18)));
   }
 
@@ -320,6 +359,7 @@
     const box = document.getElementById("panel");
     const want = S.ui.panel && DEFS[S.ui.panel] && (S.ui.panel === "web" || S.settings().panels.includes(S.ui.panel)) ? S.ui.panel : null;
     const was = box.classList.contains("on") && !(slide && !cur);
+    if (S.get().webPanel != null && want !== "web") send("webpanel_close");
     if (!want) {
       cur = null;
       if (was && slideWidth(box, false)) { T.layout.sync(); return; }
@@ -327,7 +367,7 @@
       finishClose(box);
     } else {
       box.classList.add("on");
-      if (!cur || cur.id !== want) mountPanel(want);
+      if (!cur || cur.id !== want || cur.sig !== (DEFS[want].sig ? DEFS[want].sig() : "")) mountPanel(want);
       else update(false);
       if (!was) slideWidth(box, true);
     }
