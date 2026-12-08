@@ -31,7 +31,7 @@
   }
 
   function wire() {
-    el.input.addEventListener("focus", () => { el.omni.classList.add("focus"); const t = S.activeTab(); el.input.value = t && t.url !== "tandem://start" ? t.url : ""; el.input.select(); });
+    el.input.addEventListener("focus", () => { el.omni.classList.add("focus"); const t = S.activeTab(); el.input.value = t && t.url !== "tandem://start" ? t.url : ""; el.input.select(); if (!el.input.value) update(); });
     el.input.addEventListener("blur", () => { el.omni.classList.remove("focus"); closeDD(); render(); });
     el.input.addEventListener("input", () => update());
     el.input.addEventListener("keydown", onKey);
@@ -47,7 +47,8 @@
   function onKey(e) {
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       if (!rows.length) update();
-      sel = (sel + (e.key === "ArrowDown" ? 1 : -1) + rows.length) % Math.max(rows.length, 1);
+      const down = e.key === "ArrowDown";
+      sel = sel < 0 ? (down ? 0 : rows.length - 1) : (sel + (down ? 1 : -1) + rows.length) % Math.max(rows.length, 1);
       paintSel();
       e.preventDefault();
     } else if (e.key === "Enter") {
@@ -85,11 +86,16 @@
     return out.concat(tabs, bms, hist);
   }
 
+  /* Empty field: show the latest pages, nothing selected so Enter does not navigate by accident. */
+  function recent() {
+    return S.get().history.slice(0, 6).map((x) => ({ head: "Recentes", icon: "history", title: x.title || x.url, sub: x.url, url: x.url }));
+  }
+
   function update() {
     const q = el.input.value.trim();
-    if (!q) return closeDD();
-    rows = collect(q);
-    sel = 0;
+    rows = q ? collect(q) : recent();
+    if (!rows.length) return closeDD();
+    sel = q ? 0 : -1;
     paintDD();
   }
 
