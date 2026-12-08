@@ -81,6 +81,7 @@ pub fn swallow(press: &KeyPress) -> bool {
         press.key,
         "t" | "w" | "l" | "f" | "k" | "d" | "b" | "h" | "j" | "n" | "," | "=" | "-" | "0" | "Tab" | "PageUp" | "PageDown"
     ) || (press.key.len() == 1 && DIGITS.contains(&press.key))
+        || (press.shift && matches!(press.key, "s" | "a"))
 }
 
 /// Script for the UI that replays `press` as a keydown on the window.
@@ -128,6 +129,9 @@ mod tests {
         assert!(swallow(&press(0x35, true, false, false)));
         assert!(swallow(&press(0x78, false, false, false)));
         assert!(swallow(&press(0x25, false, false, true)));
+        assert!(swallow(&press(0x53, true, true, false)));
+        assert!(swallow(&press(0x41, true, true, false)));
+        assert!(!swallow(&press(0x53, true, false, false)));
         for vk in [0x43, 0x56, 0x58, 0x41, 0x5A, 0x59] {
             assert!(!swallow(&press(vk, true, false, false)), "{vk:#x}");
         }
