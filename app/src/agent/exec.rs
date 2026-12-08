@@ -149,7 +149,7 @@ fn run_cmd(tabs: &mut Tabs, settings: &Settings, cmd: Cmd, reply: &Sender<Respon
         Cmd::Read { id } => eval_on(tabs, id, script::read(), reply, script::shape_read),
         Cmd::Click { id, selector } => eval_on(tabs, id, script::click(&selector), reply, script::shape_action),
         Cmd::Wait { id, target, .. } => probe(tabs, id, &WaitTarget::parse(&target), reply),
-        Cmd::Screenshot { .. } => send(reply, Response::err("unsupported: this build has no page capture")),
+        Cmd::Screenshot { id, file, force } => screenshot(tabs, id, file.as_deref(), force.unwrap_or(false), reply),
         Cmd::Close { id } => {
             tabs.agent_close(id, settings);
             send(reply, Response::ok(json!({ "closed": id })));
@@ -163,6 +163,33 @@ fn run_cmd(tabs: &mut Tabs, settings: &Settings, cmd: Cmd, reply: &Sender<Respon
         Cmd::Open { .. } | Cmd::Type { .. } | Cmd::Eval { .. } => send(reply, Response::err("internal")),
     }
     false
+}
+
+/// `screenshot`: saves a PNG of the tab to `file` (absolute, new, `.png`;
+/// `force` allows replacing an existing file). The path is checked before
+/// anything is captured; the file is written when the capture arrives.
+fn screenshot(tabs: &Tabs, id: u32, file: Option<&str>, force: bool, reply: &Sender<Response>) {
+    let path = match file.ok_or("file_required").and_then(crate::capture::check_screenshot_path) {
+        Ok(path) => path,
+        Err(code) => return send(reply, Response::err(code)),
+    };
+    let Some(engine) = tabs.agent_engine(id) else {
+        return send(reply, Response::err("no_such_tab"));
+    };
+    let answer = reply.clone();
+    let started = engine.capture(
+        true,
+        Box::new(move |bytes| {
+            let saved = bytes.ok_or("capture_failed").and_then(|b| crate::capture::save_screenshot(&path, &b, force).map(|()| b.len()));
+            send(&answer, match saved {
+                Ok(len) => Response::ok(json!({ "saved": path.to_string_lossy(), "bytes": len })),
+                Err(code) => Response::err(code),
+            });
+        }),
+    );
+    if !started {
+        send(reply, Response::err("unsupported"));
+    }
 }
 
 /// `open`: a new agent tab, within the tab cap.

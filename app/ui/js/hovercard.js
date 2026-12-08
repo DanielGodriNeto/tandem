@@ -32,7 +32,9 @@
     const isNew = !card;
     if (card) card.remove();
     if (release) release();
+    const shot = T.thumbs.get(t);
     card = h("div", { class: "hovercard", role: "tooltip" },
+      shot ? h("img", { class: "hc-img", src: shot, alt: "" }) : null,
       h("div", { class: "hc-t" }, (t.title || t.url) + state),
       t.engine !== "internal" ? h("div", { class: "hc-u" }, t.url) : null);
     if (!isNew) card.style.animation = "none"; // moving between tabs: no replay

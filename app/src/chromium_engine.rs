@@ -156,6 +156,10 @@ impl Engine for ChromiumEngine {
         self.view.evaluate_script_with_callback(js, done).is_ok()
     }
 
+    fn capture(&self, png: bool, done: Box<dyn FnOnce(Option<Vec<u8>>)>) -> bool {
+        crate::webview2_ext::capture(&self.view, png, done)
+    }
+
     fn cookies(&self, url: &str) -> Vec<String> {
         self.view
             .cookies_for_url(url)

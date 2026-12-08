@@ -25,7 +25,9 @@
       onState: (s) => S.setState(s),
       onToast: (t) => T.toast.show(String(t)),
       onFind: (r) => T.findbar.onFind(r),
+      onThumb: (id, url) => T.thumbs.onThumb(id, url),
     };
+    T.thumbs.init();
     T.hovercard.init();
     T.addressbar.build();
     T.statusbar.build();

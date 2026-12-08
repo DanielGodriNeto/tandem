@@ -17,7 +17,7 @@ IA ──> godri-cli (godri.exe agent ...) ──named pipe \\.\pipe\godri-agent
 - Protocolo: JSON por linha. `{token, cmd, args}` → `{ok, data | error}`.
 
 ## Comandos (v1)
-`open <url>` (cria aba em Agentes) · `tabs` · `goto <id> <url>` · `read <id>` (texto/árvore acessível) · `click <id> <seletor>` · `type <id> <seletor> <texto>` · `eval <id> <js>` (só abas Agentes) · `screenshot <id> <arquivo>` · `wait <id> <seletor|load>` · `close <id>` · `handoff <id> <motivo>` (pausa e chama o humano) · `status <id>` (inclui `waiting_human`).
+`open <url>` (cria aba em Agentes) · `tabs` · `goto <id> <url>` · `read <id>` (texto/árvore acessível) · `click <id> <seletor>` · `type <id> <seletor> <texto>` · `eval <id> <js>` (só abas Agentes) · `screenshot <id> <arquivo.png> [--force]` · `wait <id> <seletor|load>` · `close <id>` · `handoff <id> <motivo>` (pausa e chama o humano) · `status <id>` (inclui `waiting_human`).
 
 ## Proteções (checklist de segurança)
 - [x] Só abas do workspace "Agentes" aceitam comandos; abas do usuário são invisíveis para a IA.
@@ -61,7 +61,7 @@ Detalhes que valem saber:
 - O exe usa `windows_subsystem="windows"`. O CLI anexa o console do chamador, mas o PowerShell não espera exes GUI: use `Godri.exe agent ... | Out-String` ou Start-Process com `-Wait` e `-RedirectStandardOutput`.
 - A detecção automática (senha, cartão, captcha, URL de pagamento) roda antes de cada comando que toca a página e no `status`. Ela não vigia a página sozinha.
 - `eval` falha em páginas com CSP que bloqueia `eval`.
-- `screenshot` responde `unsupported`: o wry 0.58 não captura a página.
+- `screenshot` salva um PNG da aba (WebView2 `CapturePreview`). O caminho tem de ser absoluto, local, terminar em `.png`, sem `..` nem compartilhamento de rede. Arquivo existente dá `file_exists`, a menos que use `--force`. Sem caminho: `file_required`.
 - Campos em shadow DOM e dentro de iframes de outra origem não são inspecionados (só os provedores de pagamento/captcha conhecidos disparam handoff).
 - Conexões ociosas por 60 s são fechadas (limite de 16 ao mesmo tempo).
 - Antivírus que executam programas novos numa sandbox (visto com Avast) rodam o CLI duas vezes: `open` e `click` se repetem. Libere a pasta de instalação do Godri no antivírus.

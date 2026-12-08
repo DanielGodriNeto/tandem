@@ -223,11 +223,27 @@
     },
   };
 
+  /* Stands in for the core's page capture: a plain picture per site. */
+  function fakeThumb() {
+    const t = S.tabs.find((x) => x.active);
+    if (!t || !T.thumbs || t.engine !== "chromium") return;
+    const c = document.createElement("canvas");
+    c.width = 640; c.height = 400;
+    const g = c.getContext("2d");
+    g.fillStyle = T.util.tileColor ? T.util.tileColor(t.url) : "#4fa3a5";
+    g.fillRect(0, 0, 640, 400);
+    g.fillStyle = "rgba(255,255,255,.85)";
+    g.font = "48px sans-serif";
+    g.fillText(T.util.host(t.url), 30, 200);
+    T.thumbs.onThumb(t.id, c.toDataURL("image/jpeg", 0.8));
+  }
+
   function handle(msg) {
     const fn = H[msg.cmd];
     if (!fn) return;
     fn(msg);
     if (msg.cmd !== "layout") emit();
+    if (msg.cmd === "select" || msg.cmd === "new_tab") setTimeout(fakeThumb, 30);
   }
 
   function flood(n) {

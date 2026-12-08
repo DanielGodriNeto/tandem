@@ -4,6 +4,7 @@
 #![windows_subsystem = "windows"]
 
 mod agent;
+mod capture;
 mod chromium_engine;
 mod closed;
 mod commands;
@@ -27,6 +28,7 @@ mod state;
 mod store;
 mod tab_meta;
 mod tabs;
+mod webview2_ext;
 
 use std::cell::{Cell, RefCell};
 use std::error::Error;
@@ -62,6 +64,10 @@ pub enum UserEvent {
     Ui(String),
     /// A page answered a find-in-page search (JSON text from `find::parse_result`).
     FindResult(String),
+    /// Time to take a thumbnail of tab `id`.
+    CaptureDue(u32),
+    /// A page thumbnail (JPEG bytes) for tab `id`.
+    Thumb(u32, Vec<u8>),
     /// A command from an AI agent on the pipe (docs/AI-MODE.md).
     Agent(agent::AgentJob),
 }
@@ -182,6 +188,12 @@ impl Browser {
         let _ = self.ui.evaluate_script(&script);
     }
 
+    fn thumb(&self, id: u32, jpeg: &[u8]) {
+        let url = serde_json::to_string(&capture::data_url("image/jpeg", jpeg)).unwrap_or_else(|_| "\"\"".into());
+        let script = format!("window.tandem && window.tandem.onThumb && window.tandem.onThumb({id},{url})");
+        let _ = self.ui.evaluate_script(&script);
+    }
+
     fn find_result(&self, json: &str) {
         let script = format!("window.tandem && window.tandem.onFind && window.tandem.onFind({json})");
         let _ = self.ui.evaluate_script(&script);
@@ -274,6 +286,8 @@ impl ApplicationHandler<UserEvent> for App {
             }
             UserEvent::Ui(body) => b.on_ui(&body),
             UserEvent::FindResult(json) => b.find_result(&json),
+            UserEvent::CaptureDue(id) => b.model.tabs.capture_thumb(id),
+            UserEvent::Thumb(id, jpeg) => b.thumb(id, &jpeg),
             UserEvent::Agent(job) => {
                 let effects = agent::execute(&mut b.model.tabs, &mut b.model.settings, job, unix_now());
                 if effects.changed {

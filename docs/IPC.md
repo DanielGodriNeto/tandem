@@ -52,6 +52,7 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
 
 - `window.tandem.onState(state)` — full snapshot, sent after every change.
 - `window.tandem.onToast(text)` — short user message.
+- `window.tandem.onThumb(id, dataUrl)` — page picture (JPEG data URL, full size) of the active Chromium tab, sent about a second after a page finishes loading or a tab is shown (at most every 4 s per tab). The UI shrinks it, keeps at most 40 in memory and never saves them.
 - `window.tandem.onFind({n, ok})` — answer to `find`: `n` matches in the page text, `ok` true when one was selected.
 
 ```jsonc

@@ -46,7 +46,7 @@ pub enum Cmd {
     Click { id: u32, selector: String },
     Type { id: u32, selector: String, text: String },
     Eval { id: u32, js: String },
-    Screenshot { id: u32, file: Option<String> },
+    Screenshot { id: u32, file: Option<String>, force: Option<bool> },
     Wait { id: u32, target: String, timeout_ms: Option<u64> },
     Close { id: u32 },
     Handoff { id: u32, reason: Option<String> },

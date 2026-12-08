@@ -1,7 +1,7 @@
 //! Tab list: lifecycle, organization, hibernation and which engine view is
 //! visible. Internal pages (`tandem://…`) and hibernated tabs have no engine.
 
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use crate::agent::rules as scope;
 use crate::closed::{ClosedStack, ClosedTab};
@@ -25,6 +25,10 @@ pub const START_PAGE: &str = "tandem://start";
 const DEFAULT_WORKSPACE: &str = "Geral";
 const MIN_ZOOM: f64 = 0.25;
 const MAX_ZOOM: f64 = 5.0;
+/// Wait after a page finishes loading before the thumbnail, so it has painted.
+const THUMB_DELAY: Duration = Duration::from_millis(1200);
+/// Fewest time between two thumbnails of one tab.
+const THUMB_GAP: Duration = Duration::from_secs(4);
 
 struct Tab {
     id: u32,
@@ -44,6 +48,8 @@ struct Tab {
     workspace: String,
     zoom: f64,
     last_active: Instant,
+    /// When the last thumbnail of this tab was requested.
+    last_thumb: Option<Instant>,
     /// Set only on tabs the browser created for an AI agent.
     agent: Option<AgentTab>,
 }
@@ -61,6 +67,8 @@ pub struct Refresh {
     /// Anything the UI shows changed.
     pub changed: bool,
     pub events: Vec<PageEvent>,
+    /// Tabs whose page finished loading.
+    pub loaded: Vec<u32>,
 }
 
 pub struct Tabs {
@@ -175,6 +183,7 @@ impl Tabs {
             workspace,
             zoom: 1.0,
             last_active: Instant::now(),
+            last_thumb: None,
             agent: None,
         };
         self.next_id += 1;
@@ -197,6 +206,39 @@ impl Tabs {
         }
         self.ensure_engine(index, settings);
         self.sync_views();
+        if let Some(tab) = self.tabs.get(index).filter(|t| t.engine.is_some()) {
+            self.schedule_thumb(tab.id);
+        }
+    }
+
+    /// Asks the event loop for a thumbnail of `id` once its page has painted.
+    fn schedule_thumb(&self, id: u32) {
+        let proxy = self.factory.proxy.clone();
+        std::thread::spawn(move || {
+            std::thread::sleep(THUMB_DELAY);
+            let _ = proxy.send_event(crate::UserEvent::CaptureDue(id));
+        });
+    }
+
+    /// Takes a thumbnail of the active tab for the hover card and the cycler.
+    /// Only Chromium tabs of the user, at most one every few seconds.
+    pub fn capture_thumb(&mut self, id: u32) {
+        let Some(index) = self.position(id).filter(|&i| i == self.active) else { return };
+        let proxy = self.factory.proxy.clone();
+        let tab = &mut self.tabs[index];
+        let recent = tab.last_thumb.is_some_and(|t| t.elapsed() < THUMB_GAP);
+        let Some(engine) = tab.engine.as_ref().filter(|_| tab.agent.is_none() && !recent) else { return };
+        let sent = engine.capture(
+            false,
+            Box::new(move |bytes| {
+                if let Some(bytes) = bytes {
+                    let _ = proxy.send_event(crate::UserEvent::Thumb(id, bytes));
+                }
+            }),
+        );
+        if sent {
+            tab.last_thumb = Some(Instant::now());
+        }
     }
 
     /// Gives a web tab without an engine one (new or hibernated tab).
@@ -494,6 +536,9 @@ impl Tabs {
         for tab in &mut self.tabs {
             refresh_tab(tab, &mut out);
         }
+        for id in out.loaded.clone() {
+            self.schedule_thumb(id);
+        }
         out
     }
 
@@ -609,6 +654,9 @@ fn refresh_tab(tab: &mut Tab, out: &mut Refresh) {
     let new_url = url.filter(|u| *u != tab.url && u != "about:blank");
     let new_title = title.filter(|t| !t.is_empty() && *t != tab.title);
     if loading != tab.loading {
+        if !loading {
+            out.loaded.push(tab.id);
+        }
         tab.loading = loading;
         out.changed = true;
     }

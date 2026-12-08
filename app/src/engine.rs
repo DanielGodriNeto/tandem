@@ -51,6 +51,12 @@ pub trait Engine {
     fn eval(&self, _js: &str, _done: Box<dyn Fn(String) + Send>) -> bool {
         false
     }
+    /// Takes a picture of the visible page (PNG or JPEG) and passes the bytes
+    /// to `done` later, on the event-loop thread; `None` when it failed.
+    /// False when this engine cannot capture (only Chromium can).
+    fn capture(&self, _png: bool, _done: Box<dyn FnOnce(Option<Vec<u8>>)>) -> bool {
+        false
+    }
     /// Servo's id for this tab's view, so Servo callbacks can find the tab.
     fn servo_id(&self) -> Option<servo::WebViewId> {
         None

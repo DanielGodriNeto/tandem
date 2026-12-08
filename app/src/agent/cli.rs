@@ -13,7 +13,7 @@ const ERROR_FILE_NOT_FOUND: i32 = 2;
 const ERROR_PIPE_BUSY: i32 = 231;
 const CONNECT_BUDGET: Duration = Duration::from_secs(5);
 const USAGE: &str = "usage: Godri.exe agent <open <url> | tabs | goto <id> <url> | read <id> | click <id> <selector> | \
-type <id> <selector> <text> | eval <id> <js> | screenshot <id> [file] | wait <id> <load|selector> [timeout_ms] | \
+type <id> <selector> <text> | eval <id> <js> | screenshot <id> <file.png> [--force] | wait <id> <load|selector> [timeout_ms] | \
 close <id> | handoff <id> [reason] | status [id]>";
 
 /// Runs the subcommand; returns the process exit code.
@@ -61,7 +61,10 @@ pub fn build_args(name: &str, rest: &[String]) -> Result<Value, &'static str> {
         "click" => json!({ "id": id(0)?, "selector": word(1)? }),
         "type" => json!({ "id": id(0)?, "selector": word(1)?, "text": word(2)? }),
         "eval" => json!({ "id": id(0)?, "js": word(1)? }),
-        "screenshot" => json!({ "id": id(0)?, "file": rest.get(1) }),
+        "screenshot" => {
+            let file = rest.iter().skip(1).find(|w| w.as_str() != "--force");
+            json!({ "id": id(0)?, "file": file, "force": rest.iter().any(|w| w == "--force") })
+        }
         "wait" => json!({ "id": id(0)?, "target": word(1)?, "timeout_ms": optional_number(rest.get(2))? }),
         "handoff" => json!({ "id": id(0)?, "reason": (rest.len() > 1).then(|| rest[1..].join(" ")) }),
         "status" => json!({ "id": optional_number(rest.first())? }),
