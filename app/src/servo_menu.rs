@@ -1,8 +1,10 @@
 //! The right-click menu of Servo pages. Servo 0.8 reports what was clicked (a link, an image,
 //! editable text) and a short list of its own actions; Godri shows its own menu for them
 //! (the same entries as the Chromium page menu where Servo gives enough to build them).
-//! Servo does not report the selected text, so there is no "search" entry, and it has no
-//! DevTools to open. Pure logic; `servo_engine` connects it to Servo.
+//! Servo does not report the selected text, so the engine asks the page for it with a script
+//! first; the "search" entry is built from that text exactly as in the Chromium menu (always a
+//! search-engine address, never the text itself as an address). Servo has no DevTools to open.
+//! Pure logic; `servo_engine` connects it to Servo.
 
 use crate::page_menu::{self, Action, Goal, Placement, Target};
 
@@ -38,6 +40,8 @@ pub struct Input {
     pub link: Option<String>,
     pub image: Option<String>,
     pub editable: bool,
+    /// The text selected in the page, as the page reports it.
+    pub selection: Option<String>,
     pub natives: Vec<(Native, bool)>,
 }
 
@@ -75,7 +79,7 @@ impl Entry {
 /// replace them, and only for http(s) addresses.
 pub fn entries(input: &Input) -> Vec<Entry> {
     let mut customs = Vec::new();
-    let target = Target { link: input.link.clone(), selection: None, editable: input.editable };
+    let target = Target { link: input.link.clone(), selection: input.selection.clone(), editable: input.editable };
     for custom in page_menu::customs(&target) {
         match custom.action {
             Action::Open(placement, goal) => customs.push(Entry::item(&custom.label, Do::Open(placement, goal))),
@@ -131,6 +135,19 @@ mod tests {
         assert_eq!(out[3].what, Some(Do::Copy("https://a.com/x".into())));
         assert!(out[4].what.is_none());
         assert!(!out[6].enabled, "forward is disabled");
+    }
+
+    #[test]
+    fn a_selection_adds_a_search_entry_that_is_never_an_address() {
+        let input = Input { selection: Some("  rust   browser ".into()), natives: natives(&[(Native::Reload, true)]), ..Input::default() };
+        let out = entries(&input);
+        assert_eq!(labels(&out), ["Pesquisar \"rust browser\"", "", "Recarregar"]);
+        assert_eq!(out[0].what, Some(Do::Open(Placement::Foreground, Goal::Search("rust browser".into()))));
+        let address = entries(&Input { selection: Some("javascript:alert(1)".into()), ..Input::default() });
+        assert!(matches!(&address[0].what, Some(Do::Open(_, Goal::Search(_)))), "an address-like selection is still a search");
+        let field = entries(&Input { selection: Some("typed words".into()), editable: true, natives: natives(&[(Native::Paste, true)]), ..Input::default() });
+        assert_eq!(labels(&field), ["Colar"], "no search from a text field");
+        assert!(entries(&Input { selection: Some("   ".into()), ..Input::default() }).is_empty());
     }
 
     #[test]

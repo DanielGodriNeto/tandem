@@ -48,13 +48,29 @@ struct Delegate {
     blocked: RefCell<HashMap<servo::WebViewId, u32>>,
     /// The page menu waiting for the user's choice. A new one replaces (and so dismisses) it.
     menu: RefCell<Option<PendingMenu>>,
+    /// Numbers the menus, so a late answer about the selection cannot reach a newer menu.
+    menu_seq: Cell<u64>,
 }
 
 /// A Servo context menu Godri shows in its own UI, and what each line does.
 struct PendingMenu {
+    seq: u64,
     webview: servo::WebViewId,
     menu: servo::ContextMenu,
+    input: servo_menu::Input,
+    /// Empty until the page has said what is selected.
     entries: Vec<Entry>,
+}
+
+/// Asks the page for the selected text, capped; empty when nothing is selected.
+const SELECTION_SCRIPT: &str = "(function(){var s=String(window.getSelection?window.getSelection():'');return s.length>2000?s.slice(0,2000):s})()";
+
+/// The selected text out of the script's answer; `None` when the script failed or gave no text.
+fn selection_of(result: &Result<JSValue, servo::JavaScriptEvaluationError>) -> Option<String> {
+    match result {
+        Ok(JSValue::String(text)) if !text.trim().is_empty() => Some(text.clone()),
+        _ => None,
+    }
 }
 
 fn native_of(action: servo::ContextMenuAction) -> Option<Native> {
@@ -99,6 +115,7 @@ fn menu_input(menu: &servo::ContextMenu) -> servo_menu::Input {
         link: info.link_url.as_ref().map(ToString::to_string),
         image: info.image_url.as_ref().map(ToString::to_string),
         editable: info.flags.contains(servo::ContextMenuElementInformationFlags::EditableText),
+        selection: None,
         natives,
     }
 }
@@ -133,13 +150,14 @@ impl WebViewDelegate for Delegate {
     /// Right-click menus go to Godri's own menu (`servo_menu`); other controls keep Servo's defaults.
     fn show_embedder_control(&self, webview: WebView, control: servo::EmbedderControl) {
         let servo::EmbedderControl::ContextMenu(menu) = control else { return };
-        let entries = servo_menu::entries(&menu_input(&menu));
-        if entries.is_empty() {
-            menu.dismiss();
-            return;
-        }
-        *self.menu.borrow_mut() = Some(PendingMenu { webview: webview.id(), menu, entries });
-        let _ = self.proxy.send_event(UserEvent::ServoMenu);
+        let seq = self.menu_seq.get() + 1;
+        self.menu_seq.set(seq);
+        let input = menu_input(&menu);
+        *self.menu.borrow_mut() = Some(PendingMenu { seq, webview: webview.id(), menu, input, entries: Vec::new() });
+        let proxy = self.proxy.clone();
+        webview.evaluate_javascript(SELECTION_SCRIPT, move |result| {
+            let _ = proxy.send_event(UserEvent::ServoMenu { seq, selection: selection_of(&result) });
+        });
     }
 
     fn hide_embedder_control(&self, _: WebView, control: servo::EmbedderControlId) {
@@ -235,7 +253,7 @@ impl ServoHost {
             window,
             servo,
             context,
-            delegate: Rc::new(Delegate { notifier: Notifier::new(proxy.clone()), proxy, blocker, blocked: RefCell::new(HashMap::new()), menu: RefCell::new(None) }),
+            delegate: Rc::new(Delegate { notifier: Notifier::new(proxy.clone()), proxy, blocker, blocked: RefCell::new(HashMap::new()), menu: RefCell::new(None), menu_seq: Cell::new(0) }),
             active: RefCell::new(None),
             cursor: Cell::new(PhysicalPosition::new(0.0, 0.0)),
             modifiers: Cell::new(Modifiers::empty()),
@@ -293,6 +311,25 @@ impl ServoHost {
             view.resize(size);
         }
         self.window.request_redraw();
+    }
+
+    /// The page has said what is selected: builds the lines of menu `seq`. False (and the menu is
+    /// dismissed) when it has nothing to show; false too when `seq` is not the waiting menu.
+    pub fn menu_ready(&self, seq: u64, selection: Option<String>) -> bool {
+        let mut slot = self.delegate.menu.borrow_mut();
+        let Some(pending) = slot.as_mut().filter(|p| p.seq == seq) else { return false };
+        pending.input.selection = selection;
+        pending.entries = servo_menu::entries(&pending.input);
+        if pending.entries.is_empty() {
+            *slot = None;
+            return false;
+        }
+        true
+    }
+
+    /// The UI closed the menu without a choice: Servo is told the menu is gone.
+    pub fn menu_close(&self) {
+        *self.delegate.menu.borrow_mut() = None;
     }
 
     /// The waiting page menu as JSON for the UI: where to draw it (logical pixels of the main

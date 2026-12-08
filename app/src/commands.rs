@@ -69,6 +69,8 @@ pub enum UiCommand {
     SavePdf,
     /// The user chose line `index` of the waiting Servo page menu.
     PageMenuPick { index: usize },
+    /// The UI closed the Servo page menu without a choice.
+    PageMenuClose,
     /// Saves the PNG (base64) the UI cropped from an area capture.
     CaptureSave { png: String },
     /// Saves open tabs as a named session; `workspace` limits it to that workspace.
@@ -102,7 +104,7 @@ impl UiCommand {
 
     /// Commands that change nothing the UI shows.
     pub fn is_silent(&self) -> bool {
-        matches!(self, Self::Layout { .. } | Self::PanelLayout { .. } | Self::TileResize { .. })
+        matches!(self, Self::Layout { .. } | Self::PanelLayout { .. } | Self::TileResize { .. } | Self::PageMenuClose)
     }
 }
 
@@ -141,6 +143,7 @@ impl Model {
             C::Print => return self.print(),
             C::SavePdf => return self.save_pdf(),
             C::PageMenuPick { index } => return self.page_menu_pick(index),
+            C::PageMenuClose => self.tabs.servo_host().menu_close(),
             C::CaptureSave { png } => return Some(saved_capture_message(crate::capture::save_user_capture(&png))),
             C::SessionSave { name, workspace } => return self.save_named_session(&name, workspace.as_deref(), now),
             C::SessionOpen { id } => return self.open_named_session(id),
@@ -453,6 +456,8 @@ mod tests {
         assert!(matches!(parse(r#"{"cmd":"save_pdf"}"#), Some(UiCommand::SavePdf)));
         assert!(matches!(parse(r#"{"cmd":"page_menu_pick","index":3}"#), Some(UiCommand::PageMenuPick { index: 3 })));
         assert!(parse(r#"{"cmd":"page_menu_pick"}"#).is_none());
+        assert!(matches!(parse(r#"{"cmd":"page_menu_close"}"#), Some(UiCommand::PageMenuClose)));
+        assert!(UiCommand::PageMenuClose.is_silent());
         assert!(parse(r#"{"cmd":"page_menu_pick","index":-1}"#).is_none());
         assert!(matches!(parse(r#"{"cmd":"capture_save","png":"AAAA"}"#), Some(UiCommand::CaptureSave { .. })));
         assert!(parse(r#"{"cmd":"capture_save"}"#).is_none());
