@@ -75,6 +75,8 @@ pub enum UserEvent {
     Reader(u32, String, String),
     /// A command from an AI agent on the pipe (docs/AI-MODE.md).
     Agent(agent::AgentJob),
+    /// A PNG of the active page (`None` when the capture failed); `true` when the UI will crop it.
+    Shot(bool, Option<Vec<u8>>),
     /// A Godri shortcut pressed while a Chromium page had the keyboard.
     Key(shortcut_keys::KeyPress),
 }
@@ -212,6 +214,17 @@ impl Browser {
         let _ = self.ui.evaluate_script(&script);
     }
 
+    /// A capture arrived: save it whole, or give it to the UI to crop.
+    fn shot_ready(&self, area: bool, png: Option<Vec<u8>>) {
+        let Some(png) = png else { return self.toast("Não foi possível capturar a página.") };
+        if !area {
+            return self.toast(&commands::saved_capture_message(capture::save_page_capture(&png)));
+        }
+        let url = serde_json::to_string(&capture::data_url("image/png", &png)).unwrap_or_else(|_| "\"\"".into());
+        let script = format!("window.tandem && window.tandem.onCapture && window.tandem.onCapture({url})");
+        let _ = self.ui.evaluate_script(&script);
+    }
+
     /// Hands the keyboard to the UI and replays the shortcut there.
     fn page_key(&self, press: &shortcut_keys::KeyPress) {
         let _ = self.ui.focus();
@@ -313,6 +326,7 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::CaptureDue(id) => b.model.tabs.capture_thumb(id),
             UserEvent::Thumb(id, jpeg) => b.thumb(id, &jpeg),
             UserEvent::Reader(id, url, json) => b.reader_ready(id, &url, &json),
+            UserEvent::Shot(area, png) => b.shot_ready(area, png),
             UserEvent::Key(press) => b.page_key(&press),
             UserEvent::Agent(job) => {
                 let effects = agent::execute(&mut b.model.tabs, &mut b.model.settings, job, unix_now());

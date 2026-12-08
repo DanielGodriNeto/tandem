@@ -38,6 +38,10 @@ pub enum UiCommand {
     Reader { on: Option<bool> },
     /// Mutes or unmutes the sound of tab `id`.
     Mute { id: u32, muted: bool },
+    /// Captures the active page: `area` hands the picture to the UI to crop, otherwise it is saved whole.
+    Capture { area: Option<bool> },
+    /// Saves the PNG (base64) the UI cropped from an area capture.
+    CaptureSave { png: String },
     /// Saves open tabs as a named session; `workspace` limits it to that workspace.
     SessionSave { name: String, workspace: Option<String> },
     /// Opens a saved session next to the open tabs.
@@ -85,6 +89,8 @@ impl Model {
             }
             C::Hibernate { id } => return self.hibernate(id),
             C::Mute { id, muted } => return self.mute(id, muted),
+            C::Capture { area } => return self.capture(area.unwrap_or(false)),
+            C::CaptureSave { png } => return Some(saved_capture_message(crate::capture::save_user_capture(&png))),
             C::SessionSave { name, workspace } => return self.save_named_session(&name, workspace.as_deref(), now),
             C::SessionOpen { id } => return self.open_named_session(id),
             C::SessionDelete { id } => {
@@ -154,6 +160,13 @@ impl Model {
         let session = self.sessions.get(id)?.clone();
         self.tabs.append_session(&session, &self.settings);
         None
+    }
+
+    fn capture(&mut self, area: bool) -> Option<String> {
+        if self.tabs.capture_active(area) {
+            return None;
+        }
+        Some("A captura só funciona em abas Chromium abertas. Troque o motor da aba.".into())
     }
 
     fn mute(&mut self, id: u32, muted: bool) -> Option<String> {
@@ -246,9 +259,27 @@ impl Model {
     }
 }
 
+/// The toast after a capture was saved (or not); shows the file name only.
+pub fn saved_capture_message(result: Result<std::path::PathBuf, &'static str>) -> String {
+    match result {
+        Ok(path) => {
+            let name = path.file_name().map(|n| n.to_string_lossy().into_owned()).unwrap_or_default();
+            format!("Captura salva em Imagens\\Godri: {name}")
+        }
+        Err(_) => "Não foi possível salvar a captura.".into(),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn capture_toast_names_only_the_file() {
+        let ok = saved_capture_message(Ok(std::path::PathBuf::from("C:/p/Godri a.png")));
+        assert_eq!(ok, "Captura salva em Imagens\\Godri: Godri a.png");
+        assert!(saved_capture_message(Err("write_failed")).starts_with("Não foi possível"));
+    }
 
     fn parse(body: &str) -> Option<UiCommand> {
         UiCommand::parse(body)
@@ -273,6 +304,10 @@ mod tests {
         assert!(matches!(parse(r#"{"cmd":"group_rename","from":"a","to":"b"}"#), Some(UiCommand::GroupRename { .. })));
         assert!(matches!(parse(r#"{"cmd":"agent_resume","id":4}"#), Some(UiCommand::AgentResume { id: 4 })));
         assert!(matches!(parse(r#"{"cmd":"agent_stop"}"#), Some(UiCommand::AgentStop)));
+        assert!(matches!(parse(r#"{"cmd":"capture"}"#), Some(UiCommand::Capture { area: None })));
+        assert!(matches!(parse(r#"{"cmd":"capture","area":true}"#), Some(UiCommand::Capture { area: Some(true) })));
+        assert!(matches!(parse(r#"{"cmd":"capture_save","png":"AAAA"}"#), Some(UiCommand::CaptureSave { .. })));
+        assert!(parse(r#"{"cmd":"capture_save"}"#).is_none());
         assert!(matches!(parse(r#"{"cmd":"reader"}"#), Some(UiCommand::Reader { on: None })));
         assert!(matches!(parse(r#"{"cmd":"reader","on":false}"#), Some(UiCommand::Reader { on: Some(false) })));
         assert!(matches!(parse(r#"{"cmd":"mute","id":2,"muted":true}"#), Some(UiCommand::Mute { id: 2, muted: true })));
