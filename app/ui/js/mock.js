@@ -26,9 +26,12 @@
       tab(15, "https://dribbble.com/shots", "Dribbble - Discover the World's Top Designers", "servo", { workspace: "Trabalho", group: "Design" }),
       tab(16, "https://app.slack.com/client", "Slack | #browser", "chromium", { workspace: "Trabalho", hibernated: true }),
       tab(17, "https://example.com/", "Example Domain", "servo", { workspace: "Trabalho", loading: true }),
+      tab(18, "https://example.org/", "Example Domain", "chromium", { workspace: "Agentes", agent: true }),
+      tab(19, "https://accounts.example.com/login", "Entrar", "chromium", { workspace: "Agentes", agent: true, agentWaiting: "Campo de senha na página" }),
     ],
     closedCount: 0,
-    workspaces: ["Geral", "Trabalho"],
+    workspaces: ["Geral", "Trabalho", "Agentes"],
+    agent: { enabled: true, active: true },
     groups: [
       { name: "Rust", color: "#4fa3a5" }, { name: "Estudos", color: "#8fb36a" },
       { name: "Mercado", color: "#d9a441" }, { name: "Design", color: "#c9788a" },
@@ -204,6 +207,8 @@
     history_clear() { S.history = []; toast("Histórico limpo"); },
     history_remove(m) { S.history = S.history.filter((h) => h.id !== m.id); },
     download_open(m) { const d = S.downloads.find((x) => x.id === m.id); toast("Abrindo pasta de " + U.baseName(d && d.file)); },
+    agent_resume(m) { const t = find(m.id); if (t) t.agentWaiting = null; },
+    agent_stop() { S.agent.active = false; toast("IA parada. Reinicie o Godri para liberar a IA de novo."); },
     group_rename(m) {
       S.tabs.forEach((t) => { if (t.group === m.from) t.group = m.to; });
       const g = S.groups.find((x) => x.name === m.from); if (g) g.name = m.to;

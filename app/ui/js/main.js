@@ -9,6 +9,7 @@
     T.addressbar.render();
     T.panels.render();
     T.statusbar.render();
+    T.agentbar.render();
     T.content.render();
     T.layout.sync();
   }

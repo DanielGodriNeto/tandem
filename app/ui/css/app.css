@@ -1,4 +1,4 @@
-#app{display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;height:100vh;width:100vw;background:var(--bg1)}
+#app{display:grid;grid-template-rows:auto auto auto minmax(0,1fr) auto;height:100vh;width:100vw;background:var(--bg1)}
 #main{display:flex;min-height:0;min-width:0;position:relative}
 #content{position:relative;flex:1 1 0;min-width:0;background:var(--bg1);overflow:hidden;order:3}
 #rail{order:0}
@@ -16,3 +16,13 @@
 #mock-page.on{display:block}
 #mock-page.held{visibility:hidden}
 #app.no-status #statusbar:not(.peek){display:none}
+#tabbar{grid-row:1}
+#toolbar{grid-row:2}
+#agentbar{grid-row:3}
+#main{grid-row:4}
+#statusbar{grid-row:5}
+#agentbar[hidden]{display:none}
+#agentbar{display:flex;align-items:center;gap:.5rem;min-height:2rem;padding:.25rem .75rem;background:color-mix(in srgb,var(--agent) 14%,var(--bg1));border-bottom:1px solid var(--line);font-size:.8125rem;color:var(--text)}
+#agentbar.waiting{background:color-mix(in srgb,var(--warn) 18%,var(--bg1))}
+#agentbar .ab-msg{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#agentbar .ab-tag{flex:none;font:700 .625rem var(--font-ui);letter-spacing:.04em;padding:.0625rem .3rem;border-radius:var(--r-xs);background:var(--agent);color:#fff}

@@ -24,11 +24,12 @@
   }
 
   function tabEl(t, vertical) {
-    const cls = ["tab", t.engine, t.active && "active", t.pinned && "pinned", t.hibernated && "hib", t.groupSuggested && t.group && "suggested"].filter(Boolean).join(" ");
+    const cls = ["tab", t.engine, t.active && "active", t.pinned && "pinned", t.hibernated && "hib", t.groupSuggested && t.group && "suggested", t.agent && "agent", t.agentWaiting && "waiting"].filter(Boolean).join(" ");
     const state = t.hibernated ? " (hibernada)" : "";
     const el = h("div", { class: cls, draggable: true, role: "tab", tabindex: 0, "aria-selected": String(!!t.active), "aria-label": (t.title || t.url) + state, dataset: { id: t.id } },
       favFor(t),
       h("span", { class: "tt" }, t.title || t.url),
+      t.agent ? h("span", { class: "ai-badge", title: t.agentWaiting ? "IA aguardando você" : "Aba da IA" }, "IA") : null,
       t.groupSuggested && t.group ? suggestButtons(t) : null,
       h("span", { class: "eng " + t.engine }),
       h("button", { class: "x", tabindex: -1, "aria-label": "Fechar aba", onClick: (e) => { e.stopPropagation(); T.actions.closeTab(t.id); } }, T.icon("close", 12)));
@@ -191,8 +192,8 @@
 
   function workspaceButton() {
     const ws = S.ui.workspace || "Geral";
-    return h("button", { class: "ws-btn", title: "Espaços de trabalho", "aria-haspopup": "menu", onClick: (e) => workspaceMenu(e.currentTarget) },
-      h("span", { class: "ws-tile" }, ws[0].toUpperCase()), h("span", { class: "ws-name ellipsis" }, ws), T.icon("chevD", 14));
+    return h("button", { class: "ws-btn" + (ws === "Agentes" ? " agent" : ""), title: "Espaços de trabalho", "aria-haspopup": "menu", onClick: (e) => workspaceMenu(e.currentTarget) },
+      h("span", { class: "ws-tile" + (ws === "Agentes" ? " agent" : "") }, ws[0].toUpperCase()), h("span", { class: "ws-name ellipsis" }, ws), T.icon("chevD", 14));
   }
 
   /* ---------- tab width animation (new tab grows, closing tab shrinks) ---------- */

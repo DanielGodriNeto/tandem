@@ -33,6 +33,8 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
 | `back` / `forward` / `reload` / `stop` | | active tab |
 | `zoom` | `level` (0.25–5.0) | active tab |
 | `hibernate` | `id` | unload engine now, keep tab |
+| `agent_resume` | `id` | the human hands an agent tab back ("Devolver para a IA") |
+| `agent_stop` | | "Parar IA": revoke the agent until restart, rotate the token |
 | `settings_set` | `settings` (full object) | persisted to `%APPDATA%\Tandem\settings.json` |
 | `bookmark_add` | `url, title, folder?` | |
 | `bookmark_remove` | `id` | |
@@ -59,7 +61,9 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
     "group": "Trabalho" | null,          // null = ungrouped
     "groupSuggested": true,             // set by the model, not by the user
     "workspace": "Geral",
-    "zoom": 1.0
+    "zoom": 1.0,
+    "agent": false,                     // true for tabs in workspace "Agentes"
+    "agentWaiting": null | "reason"     // set while the agent waits for the human
   }],
   "closedCount": 2,
   "workspaces": ["Geral", "Trabalho"],
@@ -70,6 +74,7 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
   "reading": [{ "id": 1, "url": "", "title": "", "time": 0 }],
   "downloads": [{ "id": 1, "url": "", "file": "C:\\…\\x.zip", "state": "running" | "done" | "failed" }],
   "memory": { "appMB": 480, "liveTabs": 3, "hibernatedTabs": 2 },
+  "agent": { "enabled": true, "active": true },   // enabled: pipe is up; active: not revoked
   "settings": { /* see below */ }
 }
 ```

@@ -95,3 +95,7 @@
 .stack .sugall button{width:1.25rem;height:1.25rem;border-radius:var(--r-xs);display:grid;place-items:center;color:var(--text-2)}
 .stack .sugall button:hover{background:var(--bg4);color:var(--text)}
 .vt-list .stack .sugall{align-self:flex-start;margin:0 .25rem .125rem}
+.ai-badge{flex:none;font:700 .5625rem var(--font-ui);letter-spacing:.04em;padding:.0625rem .25rem;border-radius:var(--r-xs);background:var(--agent);color:#fff}
+.tab.agent.waiting .ai-badge{outline:2px solid var(--warn);outline-offset:1px}
+.ws-tile.agent{background:var(--agent);color:#fff}
+.ws-btn.agent{color:var(--agent)}
