@@ -56,6 +56,7 @@ impl WebViewDelegate for Delegate {
     }
 
     fn notify_load_status_changed(&self, webview: WebView, status: LoadStatus) {
+        let _ = self.0.send_event(UserEvent::PageChanged);
         if status != LoadStatus::Complete {
             return;
         }
@@ -359,6 +360,17 @@ impl Engine for ServoEngine {
 
     fn reload(&self) {
         self.view.reload();
+    }
+
+    /// Servo has no API to cancel a load.
+    fn stop(&self) {}
+
+    fn set_zoom(&self, level: f64) {
+        self.view.set_page_zoom(level as f32);
+    }
+
+    fn loading(&self) -> bool {
+        self.view.load_status() != LoadStatus::Complete
     }
 
     fn set_visible(&self, visible: bool) {

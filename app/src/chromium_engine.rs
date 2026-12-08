@@ -7,6 +7,7 @@ use winit::dpi::{LogicalPosition, LogicalSize};
 use winit::event_loop::EventLoopProxy;
 use winit::window::Window;
 
+use crate::downloads::{downloads_dir, Downloads};
 use crate::engine::{Bounds, Engine, EngineKind};
 use crate::UserEvent;
 
@@ -21,6 +22,28 @@ pub fn to_rect(b: Bounds) -> wry::Rect {
 struct PageInfo {
     url: Option<String>,
     title: Option<String>,
+    loading: bool,
+}
+
+/// Download handlers that save into the Downloads folder and track progress.
+fn with_downloads(
+    builder: wry::WebViewBuilder,
+    downloads: Rc<RefCell<Downloads>>,
+    proxy: EventLoopProxy<UserEvent>,
+) -> wry::WebViewBuilder {
+    let (started, started_proxy) = (downloads.clone(), proxy.clone());
+    builder
+        .with_download_started_handler(move |url, path| {
+            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("download").to_string();
+            let dir = downloads_dir(path);
+            *path = started.borrow_mut().start(&url, &dir, &name, |p| p.exists());
+            let _ = started_proxy.send_event(UserEvent::StateChanged);
+            true
+        })
+        .with_download_completed_handler(move |url, path, ok| {
+            downloads.borrow_mut().finish(&url, path.as_deref(), ok);
+            let _ = proxy.send_event(UserEvent::StateChanged);
+        })
 }
 
 pub struct ChromiumEngine {
@@ -37,20 +60,25 @@ impl ChromiumEngine {
         cookies: &[String],
         bounds: Bounds,
         proxy: EventLoopProxy<UserEvent>,
+        downloads: Rc<RefCell<Downloads>>,
     ) -> wry::Result<Self> {
         let first_url = if cookies.is_empty() { url } else { "about:blank" };
         let info = Rc::new(RefCell::new(PageInfo::default()));
         let (title_info, title_proxy) = (info.clone(), proxy.clone());
-        let (load_info, load_proxy) = (info.clone(), proxy);
-        let view = wry::WebViewBuilder::new()
+        let (load_info, load_proxy) = (info.clone(), proxy.clone());
+        let builder = with_downloads(wry::WebViewBuilder::new(), downloads, proxy);
+        let view = builder
             .with_url(first_url)
             .with_bounds(to_rect(bounds))
             .with_document_title_changed_handler(move |title| {
                 title_info.borrow_mut().title = Some(title);
                 let _ = title_proxy.send_event(UserEvent::PageChanged);
             })
-            .with_on_page_load_handler(move |_, url| {
-                load_info.borrow_mut().url = Some(url);
+            .with_on_page_load_handler(move |event, url| {
+                let mut info = load_info.borrow_mut();
+                info.url = Some(url);
+                info.loading = matches!(event, wry::PageLoadEvent::Started);
+                drop(info);
                 let _ = load_proxy.send_event(UserEvent::PageChanged);
             })
             .build_as_child(window)?;
@@ -89,6 +117,18 @@ impl Engine for ChromiumEngine {
 
     fn reload(&self) {
         let _ = self.view.reload();
+    }
+
+    fn stop(&self) {
+        self.run("window.stop()");
+    }
+
+    fn set_zoom(&self, level: f64) {
+        let _ = self.view.zoom(level);
+    }
+
+    fn loading(&self) -> bool {
+        self.info.borrow().loading
     }
 
     fn set_visible(&self, visible: bool) {

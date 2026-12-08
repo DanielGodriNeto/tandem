@@ -4,69 +4,72 @@
 #![windows_subsystem = "windows"]
 
 mod chromium_engine;
+mod closed;
+mod commands;
 mod cookie_transfer;
+mod downloads;
 mod engine;
+mod factory;
+mod grouping;
+mod hibernate;
+mod library;
+mod memory;
+mod model;
+mod protocol;
 mod router;
 mod rules;
 mod servo_engine;
+mod session;
+mod settings;
+mod state;
+mod store;
+mod tab_meta;
 mod tabs;
 
-use std::cell::Cell;
+use std::cell::{Cell, RefCell};
 use std::error::Error;
 use std::rc::Rc;
+use std::time::{SystemTime, UNIX_EPOCH};
 
-use serde::Deserialize;
 use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
 use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy};
 use winit::window::{Window, WindowId};
 
+use commands::UiCommand;
+use downloads::Downloads;
 use engine::Bounds;
+use factory::EngineFactory;
+use model::Model;
 use servo_engine::ServoHost;
-use tabs::{EngineFactory, Tabs};
-
-const SIDEBAR: f64 = 240.0;
-const TOPBAR: f64 = 48.0;
-const HOME: &str = "https://servo.org/";
-const UI_HTML: &str = include_str!("../ui/index.html");
+use tabs::Tabs;
 
 #[derive(Debug)]
 pub enum UserEvent {
     ServoWake,
     ServoFrame,
     PageChanged,
+    /// Something outside a page changed (a download); the UI needs a snapshot.
+    StateChanged,
+    /// Periodic check for idle tabs to hibernate.
+    Tick,
     /// Servo crashed or showed nothing; the reason is user-facing text.
     ServoFailed(servo::WebViewId, &'static str),
     Ui(String),
 }
 
-#[derive(Deserialize)]
-#[serde(tag = "cmd", rename_all = "snake_case")]
-enum UiCommand {
-    Navigate { text: String },
-    NewTab,
-    Select { id: u32 },
-    Close { id: u32 },
-    Swap,
-    Back,
-    Forward,
-    Reload,
-}
-
-fn content_bounds(window: &Window) -> Bounds {
+fn window_bounds(window: &Window) -> Bounds {
     let size: LogicalSize<f64> = window.inner_size().to_logical(window.scale_factor());
-    Bounds {
-        x: SIDEBAR,
-        y: TOPBAR,
-        width: (size.width - SIDEBAR).max(1.0),
-        height: (size.height - TOPBAR).max(1.0),
-    }
+    Bounds { x: 0.0, y: 0.0, width: size.width.max(1.0), height: size.height.max(1.0) }
 }
 
 fn full_rect(window: &Window) -> wry::Rect {
-    let size: LogicalSize<f64> = window.inner_size().to_logical(window.scale_factor());
-    chromium_engine::to_rect(Bounds { x: 0.0, y: 0.0, width: size.width, height: size.height })
+    chromium_engine::to_rect(window_bounds(window))
+}
+
+fn unix_now() -> i64 {
+    SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }
 
 /// The UI layer covers the whole window; it must stay below the content views.
@@ -106,7 +109,9 @@ struct Browser {
     window: Rc<Window>,
     ui: wry::WebView,
     ui_hwnd: Option<isize>,
-    tabs: Tabs,
+    model: Model,
+    /// Last session JSON written, to skip identical writes.
+    saved_session: String,
 }
 
 impl Browser {
@@ -117,7 +122,8 @@ impl Browser {
         let window = Rc::new(event_loop.create_window(attrs).expect("main window"));
         let ui_proxy = proxy.clone();
         let ui = wry::WebViewBuilder::new()
-            .with_html(UI_HTML)
+            .with_custom_protocol(protocol::SCHEME.into(), protocol::handle)
+            .with_url(protocol::INDEX_URL)
             .with_bounds(full_rect(&window))
             .with_ipc_handler(move |req| {
                 let _ = ui_proxy.send_event(UserEvent::Ui(req.body().clone()));
@@ -125,18 +131,9 @@ impl Browser {
             .build_as_child(&*window)
             .expect("ui webview");
         let ui_hwnd = zorder::first_webview(&window);
-        let bounds = content_bounds(&window);
-        let servo = ServoHost::new(event_loop, &window, bounds, proxy.clone());
-        let factory = EngineFactory { window: window.clone(), servo, proxy, bounds: Cell::new(bounds) };
-        let mut tabs = Tabs::new(factory);
-        let urls: Vec<String> = std::env::args().skip(1).map(|a| router::to_url(&a)).collect();
-        if urls.is_empty() {
-            tabs.open(HOME);
-        }
-        for url in &urls {
-            tabs.open(url);
-        }
-        let browser = Self { window, ui, ui_hwnd, tabs };
+        let model = build_model(event_loop, &window, proxy.clone());
+        hibernate::spawn_ticker(proxy);
+        let browser = Self { window, ui, ui_hwnd, model, saved_session: String::new() };
         browser.lower_ui();
         browser
     }
@@ -147,36 +144,75 @@ impl Browser {
         }
     }
 
-    fn push_state(&self) {
+    /// Writes the open tabs to disk when they differ from the last write.
+    fn save_session(&mut self) {
+        let session = self.model.tabs.session();
+        let Ok(json) = serde_json::to_string(&session) else { return };
+        if json != self.saved_session {
+            session::save(&session);
+            self.saved_session = json;
+        }
+    }
+
+    fn push_state(&mut self) {
         self.lower_ui();
-        let json = serde_json::to_string(&self.tabs.view()).unwrap_or_else(|_| "[]".into());
-        let _ = self.ui.evaluate_script(&format!("window.render && window.render({json})"));
+        self.save_session();
+        let json = self.model.state_json();
+        let script = format!("window.tandem && window.tandem.onState && window.tandem.onState({json})");
+        let _ = self.ui.evaluate_script(&script);
     }
 
     fn toast(&self, message: &str) {
         let json = serde_json::to_string(message).unwrap_or_else(|_| "\"\"".into());
-        let _ = self.ui.evaluate_script(&format!("window.toast && window.toast({json})"));
+        let script = format!("window.tandem && window.tandem.onToast && window.tandem.onToast({json})");
+        let _ = self.ui.evaluate_script(&script);
     }
 
     fn on_ui(&mut self, body: &str) {
-        let Ok(cmd) = serde_json::from_str::<UiCommand>(body) else { return };
-        match cmd {
-            UiCommand::Navigate { text } => self.tabs.navigate(&text),
-            UiCommand::NewTab => self.tabs.open(HOME),
-            UiCommand::Select { id } => self.tabs.select(id),
-            UiCommand::Close { id } => self.tabs.close(id),
-            UiCommand::Swap => self.tabs.swap_engine(),
-            UiCommand::Back => self.tabs.with_active(|e| e.back()),
-            UiCommand::Forward => self.tabs.with_active(|e| e.forward()),
-            UiCommand::Reload => self.tabs.with_active(|e| e.reload()),
+        let Some(cmd) = UiCommand::parse(body) else { return };
+        let silent = cmd.is_silent();
+        let toast = self.model.dispatch(cmd, unix_now());
+        if silent {
+            return;
         }
         self.push_state();
+        if let Some(message) = toast {
+            self.toast(&message);
+        }
     }
 
     fn on_resize(&mut self) {
         let _ = self.ui.set_bounds(full_rect(&self.window));
-        self.tabs.set_bounds(content_bounds(&self.window));
+        self.model.tabs.reapply_layout();
     }
+}
+
+/// Builds Servo, the tab list and the saved data; restores the last session
+/// and opens the tabs named on the command line.
+fn build_model(event_loop: &ActiveEventLoop, window: &Rc<Window>, proxy: EventLoopProxy<UserEvent>) -> Model {
+    let settings = settings::load();
+    let bounds = window_bounds(window);
+    let servo = ServoHost::new(event_loop, window, bounds, proxy.clone());
+    servo.window.set_visible(false);
+    let downloads = Rc::new(RefCell::new(Downloads::default()));
+    let factory = EngineFactory {
+        window: window.clone(),
+        servo,
+        proxy,
+        bounds: Cell::new(bounds),
+        downloads: downloads.clone(),
+    };
+    let mut tabs = Tabs::new(factory);
+    if settings.restore_session() {
+        tabs.restore(&session::load(), &settings);
+    }
+    for arg in std::env::args().skip(1) {
+        tabs.open(&arg, &settings);
+    }
+    if tabs.is_empty() {
+        tabs.open(tabs::START_PAGE, &settings);
+    }
+    Model { tabs, library: library::load(), settings, downloads }
 }
 
 enum App {
@@ -194,15 +230,20 @@ impl ApplicationHandler<UserEvent> for App {
     fn user_event(&mut self, _: &ActiveEventLoop, event: UserEvent) {
         let Self::Running(b) = self else { return };
         match event {
-            UserEvent::ServoWake => b.tabs.servo_host().spin(),
-            UserEvent::ServoFrame => b.tabs.servo_host().window.request_redraw(),
+            UserEvent::ServoWake => b.model.tabs.servo_host().spin(),
+            UserEvent::ServoFrame => b.model.tabs.servo_host().window.request_redraw(),
             UserEvent::PageChanged => {
-                if b.tabs.refresh() {
+                if b.model.refresh(unix_now()) {
                     b.push_state();
                 }
             }
+            UserEvent::StateChanged => b.push_state(),
+            UserEvent::Tick => {
+                b.model.tick();
+                b.push_state();
+            }
             UserEvent::ServoFailed(id, reason) => {
-                if let Some(message) = b.tabs.on_servo_failed(id, reason) {
+                if let Some(message) = b.model.tabs.on_servo_failed(id, reason) {
                     b.push_state();
                     b.toast(&message);
                 }
@@ -213,9 +254,9 @@ impl ApplicationHandler<UserEvent> for App {
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         let Self::Running(b) = self else { return };
-        b.tabs.servo_host().spin();
-        if id == b.tabs.servo_host().window_id() {
-            b.tabs.servo_host().handle_event(&event);
+        b.model.tabs.servo_host().spin();
+        if id == b.model.tabs.servo_host().window_id() {
+            b.model.tabs.servo_host().handle_event(&event);
             return;
         }
         match event {

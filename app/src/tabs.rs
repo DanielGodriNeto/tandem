@@ -1,52 +1,56 @@
-//! Tab list and the factory that builds an engine for a tab.
+//! Tab list: lifecycle, organization, hibernation and which engine view is
+//! visible. Internal pages (`tandem://…`) and hibernated tabs have no engine.
 
-use std::cell::Cell;
-use std::rc::Rc;
+use std::time::Instant;
 
-use serde::Serialize;
-use winit::event_loop::EventLoopProxy;
-use winit::window::Window;
-
-use crate::chromium_engine::ChromiumEngine;
+use crate::closed::{ClosedStack, ClosedTab};
 use crate::engine::{Bounds, Engine, EngineKind};
+use crate::factory::EngineFactory;
+use crate::hibernate::{self, Candidate};
 use crate::router::{pick_engine, to_url};
 use crate::rules::{self, Rules};
-use crate::servo_engine::{ServoEngine, ServoHost};
-use crate::UserEvent;
+use crate::servo_engine::ServoHost;
+use crate::session::{Session, SessionTab};
+use crate::settings::Settings;
+use crate::state::{GroupView, TabView};
+use crate::tab_meta::{group_color, initial_title, is_internal};
 
-pub struct EngineFactory {
-    pub window: Rc<Window>,
-    pub servo: Rc<ServoHost>,
-    pub proxy: EventLoopProxy<UserEvent>,
-    pub bounds: Cell<Bounds>,
-}
-
-impl EngineFactory {
-    fn create(&self, kind: EngineKind, url: &str, cookies: &[String]) -> Box<dyn Engine> {
-        match kind {
-            EngineKind::Servo => Box::new(ServoEngine::new(self.servo.clone(), url, cookies)),
-            EngineKind::Chromium => Box::new(
-                ChromiumEngine::new(&self.window, url, cookies, self.bounds.get(), self.proxy.clone())
-                    .expect("webview2 tab"),
-            ),
-        }
-    }
-}
+pub const START_PAGE: &str = "tandem://start";
+const DEFAULT_WORKSPACE: &str = "Geral";
+const MIN_ZOOM: f64 = 0.25;
+const MAX_ZOOM: f64 = 5.0;
 
 struct Tab {
     id: u32,
     url: String,
     title: String,
-    engine: Box<dyn Engine>,
+    /// `None` for internal pages and hibernated tabs.
+    engine: Option<Box<dyn Engine>>,
+    /// Engine used last, or to be used on revival.
+    kind: EngineKind,
+    pinned: bool,
+    hibernated: bool,
+    loading: bool,
+    group: Option<String>,
+    group_suggested: bool,
+    workspace: String,
+    zoom: f64,
+    last_active: Instant,
 }
 
-#[derive(Serialize)]
-pub struct TabView {
-    id: u32,
-    url: String,
-    title: String,
-    engine: EngineKind,
-    active: bool,
+/// What a page did, for the history.
+pub enum PageEvent {
+    /// The tab committed a new URL.
+    Committed { url: String, title: String },
+    /// Same URL, new title.
+    Retitled { url: String, title: String },
+}
+
+#[derive(Default)]
+pub struct Refresh {
+    /// Anything the UI shows changed.
+    pub changed: bool,
+    pub events: Vec<PageEvent>,
 }
 
 pub struct Tabs {
@@ -55,113 +59,369 @@ pub struct Tabs {
     tabs: Vec<Tab>,
     active: usize,
     next_id: u32,
+    layout: Option<Bounds>,
+    closed: ClosedStack,
+    workspaces: Vec<String>,
 }
 
 impl Tabs {
     pub fn new(factory: EngineFactory) -> Self {
-        Self { factory, rules: rules::load(), tabs: Vec::new(), active: 0, next_id: 1 }
+        Self {
+            factory,
+            rules: rules::load(),
+            tabs: Vec::new(),
+            active: 0,
+            next_id: 1,
+            layout: None,
+            closed: ClosedStack::default(),
+            workspaces: vec![DEFAULT_WORKSPACE.to_string()],
+        }
     }
 
     pub fn servo_host(&self) -> &ServoHost {
         &self.factory.servo
     }
 
-    pub fn open(&mut self, url: &str) {
-        let engine = self.factory.create(pick_engine(url, &self.rules), url, &[]);
-        self.tabs.push(Tab { id: self.next_id, url: url.into(), title: url.into(), engine });
-        self.next_id += 1;
-        self.activate(self.tabs.len() - 1);
+    pub fn is_empty(&self) -> bool {
+        self.tabs.is_empty()
     }
 
-    pub fn select(&mut self, id: u32) {
-        if let Some(i) = self.tabs.iter().position(|t| t.id == id) {
-            self.activate(i);
+    pub fn is_active(&self, id: u32) -> bool {
+        self.tabs.get(self.active).is_some_and(|t| t.id == id)
+    }
+
+    // ---- lifecycle ----
+
+    /// Opens `text` (URL or search) in a new active tab of the current workspace.
+    pub fn open(&mut self, text: &str, settings: &Settings) {
+        let url = to_url(text, settings.search_engine());
+        let workspace = self.active_workspace();
+        self.push_tab(url.clone(), initial_title(&url), workspace, false);
+        self.activate(self.tabs.len() - 1, settings);
+    }
+
+    pub fn select(&mut self, id: u32, settings: &Settings) {
+        if let Some(i) = self.position(id) {
+            self.activate(i, settings);
         }
     }
 
-    pub fn close(&mut self, id: u32) {
-        let Some(i) = self.tabs.iter().position(|t| t.id == id) else { return };
-        self.tabs.remove(i);
+    pub fn close(&mut self, id: u32, settings: &Settings) {
+        let Some(i) = self.position(id) else { return };
+        let tab = self.tabs.remove(i);
+        if !is_internal(&tab.url) {
+            self.closed.push(ClosedTab { url: tab.url.clone(), title: tab.title.clone() });
+        }
         if self.tabs.is_empty() {
-            self.open("https://servo.org/");
+            self.open(START_PAGE, settings);
             return;
         }
-        self.activate(self.active.min(self.tabs.len() - 1));
+        let last = self.tabs.len() - 1;
+        let active = if i < self.active { self.active - 1 } else { self.active.min(last) };
+        self.activate(active, settings);
+    }
+
+    pub fn reopen_closed(&mut self, settings: &Settings) {
+        let Some(closed) = self.closed.pop() else { return };
+        let workspace = self.active_workspace();
+        self.push_tab(closed.url, closed.title, workspace, false);
+        self.activate(self.tabs.len() - 1, settings);
+    }
+
+    pub fn closed_count(&self) -> usize {
+        self.closed.len()
+    }
+
+    fn active_workspace(&self) -> String {
+        let active = self.tabs.get(self.active);
+        active.map_or_else(|| DEFAULT_WORKSPACE.to_string(), |t| t.workspace.clone())
+    }
+
+    fn position(&self, id: u32) -> Option<usize> {
+        self.tabs.iter().position(|t| t.id == id)
+    }
+
+    fn push_tab(&mut self, url: String, title: String, workspace: String, hibernated: bool) {
+        self.ensure_workspace(&workspace);
+        let tab = Tab {
+            id: self.next_id,
+            url,
+            title,
+            engine: None,
+            kind: EngineKind::Servo,
+            pinned: false,
+            hibernated,
+            loading: false,
+            group: None,
+            group_suggested: false,
+            workspace,
+            zoom: 1.0,
+            last_active: Instant::now(),
+        };
+        self.next_id += 1;
+        self.tabs.push(tab);
+    }
+
+    fn ensure_workspace(&mut self, name: &str) {
+        if !self.workspaces.iter().any(|w| w == name) {
+            self.workspaces.push(name.to_string());
+        }
+    }
+
+    // ---- engines ----
+
+    /// Makes `index` the active tab, reviving it if needed.
+    fn activate(&mut self, index: usize, settings: &Settings) {
+        self.active = index;
+        if let Some(tab) = self.tabs.get_mut(index) {
+            tab.last_active = Instant::now();
+        }
+        self.ensure_engine(index, settings);
+        self.sync_views();
+    }
+
+    /// Gives a web tab without an engine one (new or hibernated tab).
+    fn ensure_engine(&mut self, index: usize, settings: &Settings) {
+        let Some(tab) = self.tabs.get(index) else { return };
+        if tab.engine.is_some() || is_internal(&tab.url) {
+            return;
+        }
+        let kind = pick_engine(&tab.url, &self.rules, settings.engine_policy());
+        self.spawn_engine(index, kind, &[]);
+    }
+
+    /// Replaces the engine of tab `index` with a new one of `kind` on its URL.
+    fn spawn_engine(&mut self, index: usize, kind: EngineKind, cookies: &[String]) {
+        let Some(tab) = self.tabs.get_mut(index) else { return };
+        let engine = self.factory.create(kind, &tab.url, cookies);
+        if tab.zoom != 1.0 {
+            engine.set_zoom(tab.zoom);
+        }
+        tab.engine = Some(engine);
+        tab.kind = kind;
+        tab.hibernated = false;
+    }
+
+    /// Shows the active tab's engine inside the UI's layout rect and hides
+    /// everything else, including the Servo window.
+    fn sync_views(&self) {
+        for (i, tab) in self.tabs.iter().enumerate() {
+            let Some(engine) = &tab.engine else { continue };
+            if i != self.active || self.layout.is_none() {
+                engine.set_visible(false);
+            }
+        }
+        let shown = self.tabs.get(self.active).and_then(|t| t.engine.as_ref()).zip(self.layout);
+        let Some((engine, bounds)) = shown else {
+            self.factory.servo.window.set_visible(false);
+            return;
+        };
+        engine.set_bounds(bounds);
+        if engine.kind() == EngineKind::Chromium {
+            self.factory.servo.window.set_visible(false);
+        }
+        engine.set_visible(true);
+    }
+
+    /// Stores the content rect the UI reported. No-op when unchanged.
+    pub fn set_layout(&mut self, bounds: Bounds) {
+        if self.layout == Some(bounds) {
+            return;
+        }
+        self.layout = Some(bounds);
+        self.factory.bounds.set(bounds);
+        self.sync_views();
+    }
+
+    /// Re-applies the last known layout (window resized).
+    pub fn reapply_layout(&self) {
+        self.sync_views();
     }
 
     /// Manual swap of the active tab; the choice is remembered for the site.
     pub fn swap_engine(&mut self) {
-        let Some(tab) = self.tabs.get(self.active) else { return };
-        let kind = tab.engine.kind().other();
-        self.move_tab(self.active, kind);
+        let current = self.tabs.get(self.active).and_then(|t| t.engine.as_ref());
+        let Some(kind) = current.map(|e| e.kind().other()) else { return };
+        self.rebuild_on(self.active, kind);
     }
 
     /// Servo could not show a page: move that tab to Chromium for good.
     /// Returns a message for the user when a tab was moved.
     pub fn on_servo_failed(&mut self, id: servo::WebViewId, reason: &str) -> Option<String> {
-        let index = self.tabs.iter().position(|t| t.engine.servo_id() == Some(id))?;
+        let index = self
+            .tabs
+            .iter()
+            .position(|t| t.engine.as_ref().and_then(|e| e.servo_id()) == Some(id))?;
         let host = rules::host_of(&self.tabs[index].url).unwrap_or_default();
-        self.move_tab(index, EngineKind::Chromium);
+        self.rebuild_on(index, EngineKind::Chromium);
         Some(format!("O Servo {reason} em {host}; a aba foi para o Chromium."))
     }
 
     /// Rebuilds a tab on `kind`, carrying the URL and the site's cookies.
-    fn move_tab(&mut self, index: usize, kind: EngineKind) {
-        let tab = &mut self.tabs[index];
-        let cookies = crate::cookie_transfer::scoped_for(&tab.url, &tab.engine.cookies(&tab.url));
-        tab.engine = self.factory.create(kind, &tab.url, &cookies);
-        if self.rules.remember(&tab.url, kind) {
+    fn rebuild_on(&mut self, index: usize, kind: EngineKind) {
+        let Some(tab) = self.tabs.get(index) else { return };
+        let Some(engine) = &tab.engine else { return };
+        let url = tab.url.clone();
+        let cookies = crate::cookie_transfer::scoped_for(&url, &engine.cookies(&url));
+        self.spawn_engine(index, kind, &cookies);
+        if self.rules.remember(&url, kind) {
             rules::save(&self.rules);
         }
-        if index == self.active {
-            self.activate(index);
-        } else {
-            tab.engine.set_visible(false);
-        }
+        self.sync_views();
     }
 
-    pub fn navigate(&mut self, text: &str) {
-        let url = to_url(text);
-        let wanted = pick_engine(&url, &self.rules);
+    pub fn navigate(&mut self, text: &str, settings: &Settings) {
+        let url = to_url(text, settings.search_engine());
         let Some(tab) = self.tabs.get_mut(self.active) else { return };
         tab.url = url.clone();
-        if wanted == tab.engine.kind() {
-            tab.engine.load(&url);
+        if is_internal(&url) {
+            tab.title = initial_title(&url);
+            tab.engine = None;
+            tab.hibernated = false;
+            self.sync_views();
             return;
         }
-        tab.engine = self.factory.create(wanted, &url, &[]);
-        self.activate(self.active);
+        let wanted = pick_engine(&url, &self.rules, settings.engine_policy());
+        let reusable = tab.engine.as_ref().filter(|e| e.kind() == wanted);
+        if let Some(engine) = reusable {
+            engine.load(&url);
+            return;
+        }
+        tab.title = url.clone();
+        self.spawn_engine(self.active, wanted, &[]);
+        self.sync_views();
     }
 
     pub fn with_active(&self, f: impl FnOnce(&dyn Engine)) {
-        if let Some(tab) = self.tabs.get(self.active) {
-            f(tab.engine.as_ref());
+        let engine = self.tabs.get(self.active).and_then(|t| t.engine.as_ref());
+        if let Some(engine) = engine {
+            f(engine.as_ref());
         }
     }
 
-    pub fn set_bounds(&mut self, bounds: Bounds) {
-        self.factory.bounds.set(bounds);
-        for tab in &self.tabs {
-            tab.engine.set_bounds(bounds);
+    /// Sets the page zoom of the active tab, clamped to 25%–500%.
+    pub fn set_zoom(&mut self, level: f64) {
+        if !level.is_finite() {
+            return;
+        }
+        let Some(tab) = self.tabs.get_mut(self.active) else { return };
+        tab.zoom = level.clamp(MIN_ZOOM, MAX_ZOOM);
+        if let Some(engine) = &tab.engine {
+            engine.set_zoom(tab.zoom);
         }
     }
 
-    /// Pulls URL and title from every engine; true when something changed.
-    pub fn refresh(&mut self) -> bool {
-        let mut changed = false;
+    // ---- hibernation ----
+
+    /// Unloads a tab's engine now. The active tab is never hibernated.
+    pub fn hibernate(&mut self, id: u32) -> bool {
+        match self.position(id) {
+            Some(i) if i != self.active => self.unload(i),
+            _ => false,
+        }
+    }
+
+    fn unload(&mut self, index: usize) -> bool {
+        let Some(tab) = self.tabs.get_mut(index) else { return false };
+        if tab.engine.is_none() {
+            return false;
+        }
+        tab.engine = None;
+        tab.hibernated = true;
+        tab.loading = false;
+        true
+    }
+
+    /// Hibernates tabs idle longer than `minutes`; true when any was unloaded.
+    pub fn hibernate_idle(&mut self, minutes: u64) -> bool {
+        let candidates: Vec<Candidate> = self
+            .tabs
+            .iter()
+            .enumerate()
+            .map(|(i, t)| Candidate {
+                id: t.id,
+                active: i == self.active,
+                pinned: t.pinned,
+                live_web: t.engine.is_some(),
+                last_active: t.last_active,
+            })
+            .collect();
+        let due = hibernate::due(&candidates, Instant::now(), minutes);
+        let mut any = false;
+        for id in due {
+            any |= self.hibernate(id);
+        }
+        any
+    }
+
+    /// (tabs with a live engine, hibernated tabs).
+    pub fn counts(&self) -> (usize, usize) {
+        let live = self.tabs.iter().filter(|t| t.engine.is_some()).count();
+        (live, self.tabs.iter().filter(|t| t.hibernated).count())
+    }
+
+    // ---- organization ----
+
+    pub fn reorder(&mut self, id: u32, index: usize) {
+        let Some(from) = self.position(id) else { return };
+        let active_id = self.tabs.get(self.active).map(|t| t.id);
+        let tab = self.tabs.remove(from);
+        self.tabs.insert(index.min(self.tabs.len()), tab);
+        self.active = active_id.and_then(|a| self.position(a)).unwrap_or(0);
+    }
+
+    pub fn set_pinned(&mut self, id: u32, pinned: bool) {
+        if let Some(tab) = self.tab_mut(id) {
+            tab.pinned = pinned;
+        }
+    }
+
+    /// User-chosen group (`None` = ungrouped); no longer a model suggestion.
+    pub fn set_group(&mut self, id: u32, group: Option<String>) {
+        let group = group.filter(|g| !g.trim().is_empty());
+        if let Some(tab) = self.tab_mut(id) {
+            tab.group = group;
+            tab.group_suggested = false;
+        }
+    }
+
+    pub fn set_workspace(&mut self, id: u32, workspace: &str) {
+        if workspace.trim().is_empty() || self.position(id).is_none() {
+            return;
+        }
+        self.ensure_workspace(workspace);
+        if let Some(tab) = self.tab_mut(id) {
+            tab.workspace = workspace.to_string();
+        }
+    }
+
+    /// Renames a group on every tab that has it.
+    pub fn rename_group(&mut self, from: &str, to: &str) {
+        if to.trim().is_empty() {
+            return;
+        }
+        for tab in self.tabs.iter_mut().filter(|t| t.group.as_deref() == Some(from)) {
+            tab.group = Some(to.to_string());
+            tab.group_suggested = false;
+        }
+    }
+
+    fn tab_mut(&mut self, id: u32) -> Option<&mut Tab> {
+        self.tabs.iter_mut().find(|t| t.id == id)
+    }
+
+    // ---- page changes ----
+
+    /// Pulls URL, title and loading state from every engine.
+    pub fn refresh(&mut self) -> Refresh {
+        let mut out = Refresh::default();
         for tab in &mut self.tabs {
-            let (url, title) = tab.engine.snapshot();
-            if let Some(url) = url.filter(|u| *u != tab.url && u != "about:blank") {
-                tab.url = url;
-                changed = true;
-            }
-            if let Some(title) = title.filter(|t| !t.is_empty() && *t != tab.title) {
-                tab.title = title;
-                changed = true;
-            }
+            refresh_tab(tab, &mut out);
         }
-        changed
+        out
     }
+
+    // ---- snapshots ----
 
     pub fn view(&self) -> Vec<TabView> {
         self.tabs
@@ -171,25 +431,112 @@ impl Tabs {
                 id: t.id,
                 url: t.url.clone(),
                 title: t.title.clone(),
-                engine: t.engine.kind(),
+                engine: engine_label(t),
                 active: i == self.active,
+                pinned: t.pinned,
+                hibernated: t.hibernated,
+                loading: t.loading,
+                group: t.group.clone(),
+                group_suggested: t.group_suggested,
+                workspace: t.workspace.clone(),
+                zoom: t.zoom,
             })
             .collect()
     }
 
-    fn activate(&mut self, index: usize) {
-        self.active = index;
-        let bounds = self.factory.bounds.get();
-        for (i, tab) in self.tabs.iter().enumerate() {
-            if i != index {
-                tab.engine.set_visible(false);
+    pub fn workspaces(&self) -> &[String] {
+        &self.workspaces
+    }
+
+    /// Distinct groups in use, in tab order.
+    pub fn groups(&self) -> Vec<GroupView> {
+        let mut seen: Vec<&str> = Vec::new();
+        for name in self.tabs.iter().filter_map(|t| t.group.as_deref()) {
+            if !seen.contains(&name) {
+                seen.push(name);
             }
         }
-        let Some(tab) = self.tabs.get(index) else { return };
-        tab.engine.set_bounds(bounds);
-        if tab.engine.kind() == EngineKind::Chromium {
-            self.factory.servo.window.set_visible(false);
-        }
-        tab.engine.set_visible(true);
+        seen.into_iter().map(|n| GroupView { name: n.into(), color: group_color(n) }).collect()
     }
+
+    // ---- session ----
+
+    pub fn session(&self) -> Session {
+        let tabs = self
+            .tabs
+            .iter()
+            .map(|t| SessionTab {
+                url: t.url.clone(),
+                title: t.title.clone(),
+                pinned: t.pinned,
+                group: t.group.clone(),
+                group_suggested: t.group_suggested,
+                workspace: t.workspace.clone(),
+            })
+            .collect();
+        Session { tabs, active: self.active, workspaces: self.workspaces.clone() }
+    }
+
+    /// Recreates saved tabs; all but the active one start hibernated.
+    /// False when the session had no tabs.
+    pub fn restore(&mut self, session: &Session, settings: &Settings) -> bool {
+        if session.tabs.is_empty() {
+            return false;
+        }
+        for name in &session.workspaces {
+            self.ensure_workspace(name);
+        }
+        for saved in &session.tabs {
+            self.push_restored(saved);
+        }
+        let active = session.active.min(self.tabs.len() - 1);
+        self.activate(active, settings);
+        true
+    }
+
+    fn push_restored(&mut self, saved: &SessionTab) {
+        let hibernated = !is_internal(&saved.url);
+        self.push_tab(saved.url.clone(), saved.title.clone(), saved.workspace.clone(), hibernated);
+        if let Some(tab) = self.tabs.last_mut() {
+            tab.pinned = saved.pinned;
+            tab.group = saved.group.clone();
+            tab.group_suggested = saved.group_suggested;
+        }
+    }
+}
+
+fn engine_label(tab: &Tab) -> &'static str {
+    if is_internal(&tab.url) {
+        return "internal";
+    }
+    match tab.kind {
+        EngineKind::Servo => "servo",
+        EngineKind::Chromium => "chromium",
+    }
+}
+
+/// Copies what the engine reports into the tab and notes what happened.
+fn refresh_tab(tab: &mut Tab, out: &mut Refresh) {
+    let Some(engine) = tab.engine.as_ref() else { return };
+    let (url, title) = engine.snapshot();
+    let loading = engine.loading();
+    let new_url = url.filter(|u| *u != tab.url && u != "about:blank");
+    let new_title = title.filter(|t| !t.is_empty() && *t != tab.title);
+    if loading != tab.loading {
+        tab.loading = loading;
+        out.changed = true;
+    }
+    if new_url.is_none() && new_title.is_none() {
+        return;
+    }
+    let url_changed = new_url.is_some();
+    tab.url = new_url.unwrap_or_else(|| tab.url.clone());
+    tab.title = new_title.unwrap_or_else(|| tab.title.clone());
+    out.changed = true;
+    let (url, title) = (tab.url.clone(), tab.title.clone());
+    out.events.push(if url_changed {
+        PageEvent::Committed { url, title }
+    } else {
+        PageEvent::Retitled { url, title }
+    });
 }

@@ -19,7 +19,7 @@ impl EngineKind {
 }
 
 /// Content area in logical pixels, relative to the main window.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, PartialEq)]
 pub struct Bounds {
     pub x: f64,
     pub y: f64,
@@ -33,6 +33,12 @@ pub trait Engine {
     fn back(&self);
     fn forward(&self);
     fn reload(&self);
+    /// Cancels the page load in progress, where the engine can.
+    fn stop(&self);
+    /// Page zoom, 1.0 = 100%.
+    fn set_zoom(&self, level: f64);
+    /// True while the page is still loading.
+    fn loading(&self) -> bool;
     fn set_visible(&self, visible: bool);
     fn set_bounds(&self, bounds: Bounds);
     /// Latest URL and title the engine knows, if it tracks them itself.

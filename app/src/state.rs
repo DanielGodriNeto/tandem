@@ -1,0 +1,90 @@
+//! The full snapshot pushed to the UI as `window.tandem.onState(state)`.
+//! Field names follow docs/IPC.md.
+
+use serde::Serialize;
+use serde_json::Value;
+
+use crate::downloads::Download;
+use crate::library::{Bookmark, HistoryEntry, Note, ReadingItem};
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct TabView {
+    pub id: u32,
+    pub url: String,
+    pub title: String,
+    /// `servo`, `chromium` or `internal`.
+    pub engine: &'static str,
+    pub active: bool,
+    pub pinned: bool,
+    pub hibernated: bool,
+    pub loading: bool,
+    pub group: Option<String>,
+    pub group_suggested: bool,
+    pub workspace: String,
+    pub zoom: f64,
+}
+
+#[derive(Serialize)]
+pub struct GroupView {
+    pub name: String,
+    pub color: &'static str,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Memory {
+    #[serde(rename = "appMB")]
+    pub app_mb: u64,
+    pub live_tabs: usize,
+    pub hibernated_tabs: usize,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct State<'a> {
+    pub tabs: Vec<TabView>,
+    pub closed_count: usize,
+    pub workspaces: &'a [String],
+    pub groups: Vec<GroupView>,
+    pub bookmarks: &'a [Bookmark],
+    pub history: &'a [HistoryEntry],
+    pub notes: &'a [Note],
+    pub reading: &'a [ReadingItem],
+    pub downloads: &'a [Download],
+    pub memory: Memory,
+    pub settings: &'a Value,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn serializes_with_the_documented_field_names() {
+        let memory = Memory { app_mb: 480, live_tabs: 3, hibernated_tabs: 2 };
+        let json = serde_json::to_value(memory).unwrap();
+        assert_eq!(json["appMB"], 480);
+        assert_eq!(json["liveTabs"], 3);
+        assert_eq!(json["hibernatedTabs"], 2);
+
+        let tab = TabView {
+            id: 1,
+            url: "u".into(),
+            title: "t".into(),
+            engine: "internal",
+            active: true,
+            pinned: false,
+            hibernated: false,
+            loading: false,
+            group: None,
+            group_suggested: false,
+            workspace: "Geral".into(),
+            zoom: 1.0,
+        };
+        let json = serde_json::to_value(tab).unwrap();
+        assert_eq!(json["groupSuggested"], false);
+        assert!(json["group"].is_null());
+        assert_eq!(json["engine"], "internal");
+    }
+}

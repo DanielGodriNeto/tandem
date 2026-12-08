@@ -2,6 +2,7 @@
 
 use crate::engine::EngineKind;
 use crate::rules::Rules;
+use crate::settings::EnginePolicy;
 
 /// Sites known to need Chromium (DRM, heavy web apps, WebRTC).
 const CHROMIUM_HOSTS: &[&str] = &[
@@ -18,9 +19,24 @@ const CHROMIUM_HOSTS: &[&str] = &[
     "figma.com",
 ];
 
-/// Learned rules win; then the built-in list; Servo otherwise.
-pub fn pick_engine(url: &str, rules: &Rules) -> EngineKind {
-    rules.get(url).unwrap_or_else(|| default_engine(url))
+/// Chooses the engine for `url` under the user's policy.
+/// Auto: learned rules, then the built-in list, else Servo.
+/// Servo: always Servo, except sites known to be broken there (the built-in
+/// list and sites learned as needing Chromium). Chromium: always Chromium.
+pub fn pick_engine(url: &str, rules: &Rules, policy: EnginePolicy) -> EngineKind {
+    match policy {
+        EnginePolicy::Chromium => EngineKind::Chromium,
+        EnginePolicy::Auto => rules.get(url).unwrap_or_else(|| default_engine(url)),
+        EnginePolicy::Servo => {
+            let broken = rules.get(url) == Some(EngineKind::Chromium)
+                || default_engine(url) == EngineKind::Chromium;
+            if broken {
+                EngineKind::Chromium
+            } else {
+                EngineKind::Servo
+            }
+        }
+    }
 }
 
 fn default_engine(url: &str) -> EngineKind {
@@ -40,9 +56,21 @@ fn default_engine(url: &str) -> EngineKind {
     }
 }
 
-pub fn to_url(text: &str) -> String {
+/// Search page and query parameter for a settings engine name.
+fn search_page(engine: &str) -> (&'static str, &'static str) {
+    match engine {
+        "google" => ("https://www.google.com/search", "q"),
+        "bing" => ("https://www.bing.com/search", "q"),
+        "brave" => ("https://search.brave.com/search", "q"),
+        "startpage" => ("https://www.startpage.com/sp/search", "query"),
+        _ => ("https://duckduckgo.com/", "q"),
+    }
+}
+
+/// Turns address-bar text into a URL; plain text becomes a search on `search_engine`.
+pub fn to_url(text: &str, search_engine: &str) -> String {
     let text = text.trim();
-    const SCHEMES: &[&str] = &["http://", "https://", "about:", "data:", "file:"];
+    const SCHEMES: &[&str] = &["http://", "https://", "about:", "data:", "file:", "tandem://"];
     if SCHEMES.iter().any(|s| text.starts_with(s)) {
         return text.to_string();
     }
@@ -50,8 +78,9 @@ pub fn to_url(text: &str) -> String {
     if looks_like_host {
         return format!("https://{text}");
     }
-    let mut search = url::Url::parse("https://duckduckgo.com/").expect("static url");
-    search.query_pairs_mut().append_pair("q", text);
+    let (page, param) = search_page(search_engine);
+    let mut search = url::Url::parse(page).expect("static url");
+    search.query_pairs_mut().append_pair(param, text);
     search.to_string()
 }
 
@@ -60,7 +89,7 @@ mod tests {
     use super::*;
 
     fn pick(url: &str) -> EngineKind {
-        pick_engine(url, &Rules::default())
+        pick_engine(url, &Rules::default(), EnginePolicy::Auto)
     }
 
     #[test]
@@ -85,14 +114,42 @@ mod tests {
         let mut rules = Rules::default();
         rules.remember("https://www.youtube.com/", EngineKind::Servo);
         rules.remember("https://servo.org/", EngineKind::Chromium);
-        assert_eq!(pick_engine("https://youtube.com/watch", &rules), EngineKind::Servo);
-        assert_eq!(pick_engine("https://servo.org/x", &rules), EngineKind::Chromium);
+        assert_eq!(pick_engine("https://youtube.com/watch", &rules, EnginePolicy::Auto), EngineKind::Servo);
+        assert_eq!(pick_engine("https://servo.org/x", &rules, EnginePolicy::Auto), EngineKind::Chromium);
+    }
+
+    #[test]
+    fn servo_policy_sticks_to_servo_except_known_broken_sites() {
+        let rules = Rules::default();
+        let servo = |u| pick_engine(u, &rules, EnginePolicy::Servo);
+        assert_eq!(servo("https://servo.org/"), EngineKind::Servo);
+        assert_eq!(servo("https://www.youtube.com/"), EngineKind::Chromium);
+        let mut learned = Rules::default();
+        learned.remember("https://a.com/", EngineKind::Chromium);
+        assert_eq!(pick_engine("https://a.com/", &learned, EnginePolicy::Servo), EngineKind::Chromium);
+    }
+
+    #[test]
+    fn chromium_policy_always_chromium() {
+        let mut rules = Rules::default();
+        rules.remember("https://servo.org/", EngineKind::Servo);
+        assert_eq!(pick_engine("https://servo.org/", &rules, EnginePolicy::Chromium), EngineKind::Chromium);
     }
 
     #[test]
     fn turns_text_into_urls() {
-        assert_eq!(to_url("servo.org"), "https://servo.org");
-        assert_eq!(to_url("https://a.b/c"), "https://a.b/c");
-        assert!(to_url("rust ownership").starts_with("https://duckduckgo.com/?q=rust+ownership"));
+        assert_eq!(to_url("servo.org", "duckduckgo"), "https://servo.org");
+        assert_eq!(to_url("https://a.b/c", "duckduckgo"), "https://a.b/c");
+        assert_eq!(to_url("tandem://settings", "google"), "tandem://settings");
+        assert!(to_url("rust ownership", "duckduckgo").starts_with("https://duckduckgo.com/?q=rust+ownership"));
+    }
+
+    #[test]
+    fn search_uses_the_chosen_engine() {
+        assert!(to_url("a b", "google").starts_with("https://www.google.com/search?q=a+b"));
+        assert!(to_url("a b", "bing").starts_with("https://www.bing.com/search?q=a+b"));
+        assert!(to_url("a b", "brave").starts_with("https://search.brave.com/search?q=a+b"));
+        assert!(to_url("a b", "startpage").contains("startpage.com/sp/search?query=a+b"));
+        assert!(to_url("a b", "unknown").starts_with("https://duckduckgo.com/"));
     }
 }

@@ -1,0 +1,203 @@
+//! Commands the UI sends (docs/IPC.md) and how the model applies them.
+
+use std::os::windows::process::CommandExt;
+use std::process::Command;
+
+use serde::Deserialize;
+use serde_json::Value;
+
+use crate::engine::Bounds;
+use crate::library::{self, Dirty};
+use crate::model::Model;
+use crate::settings::{self, Settings};
+
+#[derive(Deserialize)]
+#[serde(tag = "cmd", rename_all = "snake_case")]
+pub enum UiCommand {
+    Ready,
+    Layout { x: f64, y: f64, width: f64, height: f64 },
+    Navigate { text: String },
+    NewTab { url: Option<String> },
+    Select { id: u32 },
+    Close { id: u32 },
+    ReopenClosed,
+    MoveTab { id: u32, index: usize },
+    Pin { id: u32, pinned: bool },
+    SetGroup { id: u32, group: Option<String> },
+    SetWorkspace { id: u32, workspace: String },
+    Swap,
+    Back,
+    Forward,
+    Reload,
+    Stop,
+    Zoom { level: f64 },
+    Hibernate { id: u32 },
+    SettingsSet { settings: Value },
+    BookmarkAdd { url: String, title: String, folder: Option<String> },
+    BookmarkRemove { id: u64 },
+    NoteSave { id: Option<u64>, text: String, url: Option<String> },
+    NoteRemove { id: u64 },
+    ReadingAdd { url: String, title: String },
+    ReadingRemove { id: u64 },
+    HistoryClear,
+    HistoryRemove { id: u64 },
+    DownloadOpen { id: u32 },
+    GroupRename { from: String, to: String },
+}
+
+impl UiCommand {
+    /// Parses a message from the UI; unknown or malformed commands give `None`.
+    pub fn parse(body: &str) -> Option<Self> {
+        serde_json::from_str(body).ok()
+    }
+
+    /// Commands that change nothing the UI shows.
+    pub fn is_silent(&self) -> bool {
+        matches!(self, Self::Layout { .. })
+    }
+}
+
+impl Model {
+    /// Applies one command. `now` is Unix seconds. Returns a toast, if any.
+    pub fn dispatch(&mut self, cmd: UiCommand, now: i64) -> Option<String> {
+        use UiCommand as C;
+        match cmd {
+            C::Ready => {}
+            C::Layout { x, y, width, height } => {
+                let bounds = Bounds { x, y, width: width.max(1.0), height: height.max(1.0) };
+                self.tabs.set_layout(bounds);
+            }
+            C::Hibernate { id } => return self.hibernate(id),
+            C::DownloadOpen { id } => self.open_download(id),
+            C::Navigate { .. } | C::Swap | C::Back | C::Forward | C::Reload | C::Stop | C::Zoom { .. } => {
+                self.page_command(cmd);
+            }
+            C::NewTab { .. }
+            | C::Select { .. }
+            | C::Close { .. }
+            | C::ReopenClosed
+            | C::MoveTab { .. }
+            | C::Pin { .. }
+            | C::SetGroup { .. }
+            | C::SetWorkspace { .. }
+            | C::GroupRename { .. } => self.tab_command(cmd),
+            other => self.library_command(other, now),
+        }
+        None
+    }
+
+    fn hibernate(&mut self, id: u32) -> Option<String> {
+        if self.tabs.is_active(id) {
+            return Some("A aba ativa não pode ser hibernada.".into());
+        }
+        self.tabs.hibernate(id);
+        None
+    }
+
+    fn page_command(&mut self, cmd: UiCommand) {
+        use UiCommand as C;
+        match cmd {
+            C::Navigate { text } => self.tabs.navigate(&text, &self.settings),
+            C::Swap => self.tabs.swap_engine(),
+            C::Back => self.tabs.with_active(|e| e.back()),
+            C::Forward => self.tabs.with_active(|e| e.forward()),
+            C::Reload => self.tabs.with_active(|e| e.reload()),
+            C::Stop => self.tabs.with_active(|e| e.stop()),
+            C::Zoom { level } => self.tabs.set_zoom(level),
+            _ => {}
+        }
+    }
+
+    fn tab_command(&mut self, cmd: UiCommand) {
+        use UiCommand as C;
+        let settings = &self.settings;
+        match cmd {
+            C::NewTab { url } => self.tabs.open(url.as_deref().unwrap_or(crate::tabs::START_PAGE), settings),
+            C::Select { id } => self.tabs.select(id, settings),
+            C::Close { id } => self.tabs.close(id, settings),
+            C::ReopenClosed => self.tabs.reopen_closed(settings),
+            C::MoveTab { id, index } => self.tabs.reorder(id, index),
+            C::Pin { id, pinned } => self.tabs.set_pinned(id, pinned),
+            C::SetGroup { id, group } => self.tabs.set_group(id, group),
+            C::SetWorkspace { id, workspace } => self.tabs.set_workspace(id, &workspace),
+            C::GroupRename { from, to } => self.tabs.rename_group(&from, &to),
+            _ => {}
+        }
+    }
+
+    fn library_command(&mut self, cmd: UiCommand, now: i64) {
+        use UiCommand as C;
+        let lib = &mut self.library;
+        let dirty = match cmd {
+            C::SettingsSet { settings } => return self.set_settings(settings),
+            C::BookmarkAdd { url, title, folder } => {
+                lib.add_bookmark(&url, &title, folder.as_deref()).then_some(Dirty::Bookmarks)
+            }
+            C::BookmarkRemove { id } => lib.remove_bookmark(id).then_some(Dirty::Bookmarks),
+            C::NoteSave { id, text, url } => lib.save_note(id, &text, url, now).then_some(Dirty::Notes),
+            C::NoteRemove { id } => lib.remove_note(id).then_some(Dirty::Notes),
+            C::ReadingAdd { url, title } => lib.add_reading(&url, &title, now).then_some(Dirty::Reading),
+            C::ReadingRemove { id } => lib.remove_reading(id).then_some(Dirty::Reading),
+            C::HistoryClear => lib.clear_history().then_some(Dirty::History),
+            C::HistoryRemove { id } => lib.remove_history(id).then_some(Dirty::History),
+            _ => None,
+        };
+        if let Some(dirty) = dirty {
+            library::save(&self.library, dirty);
+        }
+    }
+
+    fn set_settings(&mut self, value: Value) {
+        let Some(new) = Settings::from_value(value) else { return };
+        self.settings = new;
+        settings::save(&self.settings);
+    }
+
+    /// Opens the folder that holds a download, with the file selected.
+    fn open_download(&self, id: u32) {
+        let downloads = self.downloads.borrow();
+        let Some(file) = downloads.file_of(id) else { return };
+        let _ = Command::new("explorer").raw_arg(format!("/select,\"{file}\"")).spawn();
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn parse(body: &str) -> Option<UiCommand> {
+        UiCommand::parse(body)
+    }
+
+    #[test]
+    fn parses_documented_commands() {
+        assert!(matches!(parse(r#"{"cmd":"ready"}"#), Some(UiCommand::Ready)));
+        assert!(matches!(
+            parse(r#"{"cmd":"layout","x":1,"y":2,"width":300.5,"height":200}"#),
+            Some(UiCommand::Layout { .. })
+        ));
+        assert!(matches!(parse(r#"{"cmd":"new_tab"}"#), Some(UiCommand::NewTab { url: None })));
+        assert!(matches!(
+            parse(r#"{"cmd":"set_group","id":3,"group":null}"#),
+            Some(UiCommand::SetGroup { id: 3, group: None })
+        ));
+        assert!(matches!(
+            parse(r#"{"cmd":"note_save","text":"hi"}"#),
+            Some(UiCommand::NoteSave { id: None, .. })
+        ));
+        assert!(matches!(parse(r#"{"cmd":"group_rename","from":"a","to":"b"}"#), Some(UiCommand::GroupRename { .. })));
+    }
+
+    #[test]
+    fn ignores_unknown_or_broken_commands() {
+        assert!(parse(r#"{"cmd":"format_disk"}"#).is_none());
+        assert!(parse("not json").is_none());
+        assert!(parse(r#"{"cmd":"select"}"#).is_none());
+    }
+
+    #[test]
+    fn only_layout_is_silent() {
+        assert!(parse(r#"{"cmd":"layout","x":0,"y":0,"width":1,"height":1}"#).unwrap().is_silent());
+        assert!(!parse(r#"{"cmd":"ready"}"#).unwrap().is_silent());
+    }
+}
