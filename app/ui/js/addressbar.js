@@ -17,10 +17,11 @@
     el.input = h("input", { spellcheck: false, autocomplete: "off", "aria-label": "Endereço ou pesquisa", placeholder: "Pesquisar ou digitar um endereço" });
     el.zoom = h("button", { class: "zoom-pill", title: "Redefinir zoom da página", onClick: () => T.actions.setZoom(1) });
     el.badge = h("button", { class: "eng-badge", onClick: () => T.actions.swapEngine() });
+    el.shot = ibtn("camera", "Capturar (Ctrl+Shift+S)", () => shotMenu(), "sm");
     el.reader = ibtn("reader", "Modo leitura (F9)", () => T.reader.toggle(), "sm");
     el.star = ibtn("star", "Adicionar aos favoritos (Ctrl+D)", () => T.actions.toggleBookmark(), "sm");
     el.dd = h("div", { class: "sugg", role: "listbox", onMouseDown: (e) => e.preventDefault() });
-    el.omni = h("div", { class: "omni" }, el.sec, el.view, el.input, h("div", { class: "omni-end" }, el.zoom, el.badge, el.reader, el.star), el.dd);
+    el.omni = h("div", { class: "omni" }, el.sec, el.view, el.input, h("div", { class: "omni-end" }, el.zoom, el.badge, el.shot, el.reader, el.star), el.dd);
     el.progress = h("div", { class: "progress" }, h("i"));
     el.menu = ibtn("menu", "Menu", () => mainMenu(), "");
     mount(tb, h("div", { class: "tb-group" }, el.back, el.fwd, el.reload, el.home), el.omni, h("div", { class: "tb-group" }, el.menu), el.progress);
@@ -174,6 +175,7 @@
     el.star.title = bm ? "Remover dos favoritos (Ctrl+D)" : "Adicionar aos favoritos (Ctrl+D)";
     el.star.style.display = internal ? "none" : "";
     const reading = !!(t && t.reader);
+    el.shot.style.display = internal ? "none" : "";
     el.reader.style.display = internal ? "none" : "";
     el.reader.classList.toggle("on", reading);
     el.reader.title = reading ? "Sair do modo leitura (F9)" : "Modo leitura (F9)";
@@ -185,6 +187,13 @@
     el.reload.title = loading ? "Parar" : "Recarregar (F5)";
     el.progress.classList.toggle("on", loading);
     el.home.style.display = "";
+  }
+
+  function shotMenu() {
+    T.menus.showAt(el.shot, [
+      { label: "Capturar a página", icon: "camera", kbd: T.actions.keyLabel({ id: "capture-page", kbd: "Ctrl+Shift+S" }), onClick: () => T.capture.page() },
+      { label: "Capturar uma área", icon: "camera", kbd: T.actions.keyLabel({ id: "capture-area", kbd: "Ctrl+Shift+A" }), onClick: () => T.capture.area() },
+    ], "right");
   }
 
   /* ---------- main menu ---------- */

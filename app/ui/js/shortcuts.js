@@ -21,7 +21,7 @@
   const valid = (c) => /^(Ctrl|Alt)\+/.test(c) || /^(Shift\+)?F([1-9]|1[0-2])$/.test(c);
 
   function closeOverlays() {
-    return T.cycler.close() || T.menus.close() || T.palette.close() || T.dialog.cancelCurrent() || T.findbar.close();
+    return T.cycler.close() || T.capture.close() || T.menus.close() || T.palette.close() || T.dialog.cancelCurrent() || T.findbar.close();
   }
 
   function onKey(e) {
