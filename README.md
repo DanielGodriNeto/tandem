@@ -33,5 +33,12 @@ Só a interface, sem o núcleo: `python -m http.server 8765 -d app/ui` e abra `h
 
 `TANDEM_SNAPSHOT=arquivo.ppm` salva o framebuffer do Servo (ferramentas de captura de janela não enxergam a janela GL filha).
 
+## Modo IA
+Uma IA (Claude Code, script) controla abas do espaço "Agentes" pelo CLI do próprio exe, por um pipe local com token. Ela devolve o controle quando aparece senha, cartão, captcha ou pagamento. O botão "Parar IA" revoga. Uso e proteções: [docs/AI-MODE.md](docs/AI-MODE.md).
+```
+Godri.exe agent open https://example.com
+Godri.exe agent read 3
+```
+
 ## Próximo passo
 Fase 4: atalhos que funcionem com o foco dentro da página, painéis web, bloqueio de anúncios e testes de login real com troca de motor.
