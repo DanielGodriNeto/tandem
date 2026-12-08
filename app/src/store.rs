@@ -11,10 +11,28 @@ fn data_dir() -> Option<PathBuf> {
     Some(PathBuf::from(base).join("Tandem"))
 }
 
-/// Reads and parses `name`; `None` when missing or corrupt.
+/// Full path of a data file.
+pub fn path(name: &str) -> Option<PathBuf> {
+    Some(data_dir()?.join(name))
+}
+
+/// Reads and parses `name`; `None` when missing or corrupt. A corrupt file
+/// is renamed to `<name>.corrupt` first, so the next save can't destroy it.
 pub fn load<T: DeserializeOwned>(name: &str) -> Option<T> {
-    let text = std::fs::read_to_string(data_dir()?.join(name)).ok()?;
-    serde_json::from_str(&text).ok()
+    let file = path(name)?;
+    let text = std::fs::read_to_string(&file).ok()?;
+    let parsed = serde_json::from_str(&text);
+    if parsed.is_err() {
+        set_aside(&file);
+    }
+    parsed.ok()
+}
+
+/// Moves an unreadable file out of the way, keeping its bytes.
+pub fn set_aside(file: &Path) {
+    let mut aside = file.as_os_str().to_owned();
+    aside.push(".corrupt");
+    let _ = std::fs::rename(file, PathBuf::from(aside));
 }
 
 /// Serializes `value` and writes it to `name` atomically.

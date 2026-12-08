@@ -284,7 +284,7 @@ pub fn save(model: &GroupModel) {
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
-    let _ = std::fs::write(path, model.to_json());
+    let _ = crate::store::write_atomic(&path, model.to_json().as_bytes());
 }
 
 #[cfg(test)]
