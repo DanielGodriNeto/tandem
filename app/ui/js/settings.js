@@ -244,6 +244,8 @@
     { id: "geral", title: "Geral", icon: "sliders", lead: "Como o Godri abre e o que mostra ao começar.", rows: [
       R({ label: "PDF: orientação", desc: "Como a página sai ao salvar como PDF.", type: "seg", path: "pdfOrientation", kw: "pdf imprimir print orientacao paisagem retrato", options: [["portrait", "Retrato"], ["landscape", "Paisagem"]] }),
       R({ label: "PDF: margens", desc: "Normal tem cerca de 1 cm; sem margem vai até a borda da folha.", type: "seg", path: "pdfMargins", kw: "pdf imprimir margem margens", options: [["normal", "Normal"], ["small", "Pequena"], ["none", "Nenhuma"]] }),
+      R({ label: "PDF: papel", desc: "Tamanho da folha ao salvar como PDF.", type: "seg", path: "pdfPaper", kw: "pdf imprimir papel a4 carta letter legal oficio", options: [["a4", "A4"], ["letter", "Carta"], ["legal", "Ofício"]] }),
+      R({ label: "PDF: cabeçalho e rodapé", desc: "Imprime título, endereço, data e número da página nas bordas.", type: "toggle", path: "pdfHeaderFooter", kw: "pdf imprimir cabecalho rodape header footer" }),
       R({ label: "PDF: imprimir fundos", desc: "Inclui cores e imagens de fundo da página.", type: "toggle", path: "pdfBackgrounds", kw: "pdf imprimir fundo background cores" }),
       R({ label: "Restaurar a sessão anterior", desc: "Reabre as abas da última vez ao iniciar.", type: "toggle", path: "restoreSession" }),
       R({ label: "Página inicial", desc: "Endereço aberto pelo botão de casa. Use tandem://start para a página inicial do Godri.", type: "text", path: "homePage", placeholder: "tandem://start" }),
