@@ -364,6 +364,9 @@ fn native_items(args: &ICoreWebView2ContextMenuRequestedEventArgs) -> windows::c
 }
 
 /// Opens DevTools for the page; the setting is off in release builds, so it is turned on first.
+/// It goes off again when the page navigates (`disable_devtools_on_navigation`), so F12 and the
+/// menu stay closed for the next page. WebView2 has no call to close the DevTools window itself;
+/// it closes with its tab.
 fn inspect(core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2) {
     // SAFETY: plain calls on the page's own WebView2 objects.
     unsafe {
@@ -371,6 +374,31 @@ fn inspect(core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2) 
             let _ = settings.SetAreDevToolsEnabled(true);
         }
         let _ = core.OpenDevToolsWindow();
+    }
+    disable_devtools_on_navigation(core);
+}
+
+/// On the next main-frame navigation: turns DevTools off again and removes itself. Each call
+/// adds its own handler; all of them are harmless to run together.
+fn disable_devtools_on_navigation(core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2) {
+    let token = std::rc::Rc::new(std::cell::Cell::new(None::<i64>));
+    let (page, slot) = (core.clone(), token.clone());
+    let handler = NavigationStartingEventHandler::create(Box::new(move |_, _| {
+        // SAFETY: plain calls on the page's own WebView2 objects, on the event-loop thread.
+        unsafe {
+            if let Ok(settings) = page.Settings() {
+                let _ = settings.SetAreDevToolsEnabled(false);
+            }
+            if let Some(t) = slot.take() {
+                let _ = page.remove_NavigationStarting(t);
+            }
+        }
+        Ok(())
+    }));
+    let mut registered = 0i64;
+    // SAFETY: the handler is reference counted by WebView2; it removes itself after one call.
+    if unsafe { core.add_NavigationStarting(&handler, &mut registered) }.is_ok() {
+        token.set(Some(registered));
     }
 }
 
