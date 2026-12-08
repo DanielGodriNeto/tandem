@@ -229,6 +229,8 @@
       S.tabs.push(tab(id, "https://www.rust-lang.org/learn", "Aprender Rust (sessão " + s.name + ")", "chromium", { active: true, workspace: s.workspaces[0] }));
     },
     session_delete(m) { S.sessions = S.sessions.filter((x) => x.id !== m.id); },
+    tile(m) { S.tabs.forEach((t) => { t.tiled = m.ids.includes(t.id); }); },
+    untile() { S.tabs.forEach((t) => { t.tiled = false; }); },
     mute(m) {
       const t = find(m.id);
       if (t) t.muted = !!m.muted;
