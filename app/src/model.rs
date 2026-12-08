@@ -13,6 +13,7 @@ use crate::saved_sessions::SavedSessions;
 use crate::settings::Settings;
 use crate::state::{AgentView, Memory, State};
 use crate::tabs::{PageEvent, Tabs};
+use crate::tile_layouts::TileLayouts;
 use crate::webpanels::WebPanels;
 
 pub struct Model {
@@ -23,6 +24,8 @@ pub struct Model {
     pub sessions: SavedSessions,
     /// Sites pinned to the side panel.
     pub webpanels: WebPanels,
+    /// Tile layouts the user saved, per workspace.
+    pub tile_layouts: TileLayouts,
     pub downloads: Rc<RefCell<Downloads>>,
     /// `None` when the pipe could not start (for example another Godri owns it).
     /// The pipe exists from launch but refuses everything until agent mode is on.
@@ -73,6 +76,7 @@ impl Model {
             web_panels: self.webpanels.items(),
             web_panel: self.tabs.panel_id(),
             tile: self.tabs.tile_view(),
+            tile_layouts: self.tile_layouts.views(),
             agent: AgentView { enabled: self.settings.agent_mode() && self.agent.is_some(), active: self.agent.as_ref().is_some_and(|a| a.active()) },
         };
         serde_json::to_string(&state).unwrap_or_else(|_| "{}".into())

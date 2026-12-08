@@ -7,6 +7,7 @@ use serde_json::Value;
 use crate::downloads::Download;
 use crate::library::{Bookmark, HistoryEntry, Note, ReadingItem};
 use crate::saved_sessions::SessionSummary;
+use crate::tile_layouts::TileLayoutView;
 use crate::webpanels::WebPanel;
 
 #[derive(Serialize)]
@@ -97,6 +98,8 @@ pub struct State<'a> {
     pub web_panel: Option<u32>,
     /// The tiles on screen; null when the active tab is not in a tile set.
     pub tile: Option<TileView>,
+    /// Saved tile layouts, all workspaces.
+    pub tile_layouts: Vec<TileLayoutView>,
 }
 
 #[cfg(test)]

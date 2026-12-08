@@ -33,6 +33,7 @@ mod store;
 mod tab_meta;
 mod tabs;
 mod tile;
+mod tile_layouts;
 mod webpanels;
 mod webview2_ext;
 
@@ -314,7 +315,7 @@ fn build_model(
     if tabs.is_empty() {
         tabs.open(tabs::START_PAGE, &settings);
     }
-    Model { tabs, library: library::load(), settings, sessions: saved_sessions::load(), webpanels: webpanels::load(), downloads, agent }
+    Model { tabs, library: library::load(), settings, sessions: saved_sessions::load(), webpanels: webpanels::load(), tile_layouts: tile_layouts::load(), downloads, agent }
 }
 
 enum App {
