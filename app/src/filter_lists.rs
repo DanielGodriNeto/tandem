@@ -69,7 +69,7 @@ pub fn recheck_due(last: Option<Instant>, now: Instant) -> bool {
 
 /// `curl` arguments for a safe download: HTTPS only, at most 3 redirects, size and time capped.
 pub fn curl_args(url: &str, out: &Path) -> Vec<String> {
-    let mut args: Vec<String> = ["--silent", "--show-error", "--fail", "--location", "--proto", "=https", "--proto-redir", "=https", "--tlsv1.2", "--max-redirs", "3"]
+    let mut args: Vec<String> = ["-q", "--silent", "--show-error", "--fail", "--location", "--proto", "=https", "--proto-redir", "=https", "--tlsv1.2", "--max-redirs", "3"]
         .into_iter()
         .map(String::from)
         .collect();
@@ -84,8 +84,9 @@ pub fn download(source: Source) -> Result<(), &'static str> {
     let dir = target.parent().ok_or("no_data_dir")?;
     std::fs::create_dir_all(dir).map_err(|_| "no_data_dir")?;
     let part = target.with_extension("txt.part");
-    let curl = Path::new(&std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into())).join("System32").join("curl.exe");
-    let status = Command::new(curl).args(curl_args(source.url, &part)).creation_flags(CREATE_NO_WINDOW).status();
+    let system32 = Path::new(&std::env::var_os("SystemRoot").unwrap_or_else(|| "C:\\Windows".into())).join("System32");
+    // Fixed working directory: curl must not pick up a certificate bundle from wherever Godri was started.
+    let status = Command::new(system32.join("curl.exe")).current_dir(&system32).args(curl_args(source.url, &part)).creation_flags(CREATE_NO_WINDOW).status();
     let outcome = match status {
         Ok(s) if s.success() => accept(&part, &target),
         _ => Err("download_failed"),
@@ -184,6 +185,7 @@ mod tests {
     fn download_is_https_only_and_capped() {
         let args = curl_args(ADS.url, Path::new("x.part"));
         let joined = args.join(" ");
+        assert_eq!(args.first().map(String::as_str), Some("-q"), "-q must come first or curl reads .curlrc");
         assert!(joined.contains("--proto =https") && joined.contains("--proto-redir =https"));
         assert!(joined.contains("--max-filesize 12582912") && joined.contains("--max-redirs 3"));
         assert_eq!(args.last().map(String::as_str), Some(ADS.url));
