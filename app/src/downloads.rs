@@ -27,14 +27,17 @@ pub struct Downloads {
     next_id: u32,
 }
 
-/// Names `unique_path` tries before it gives up and returns the first one.
+/// Names `unique_path` tries before it gives up.
 const MAX_UNIQUE_TRIES: u32 = 1000;
 
 /// First free path for `name` in `dir`: `x.zip`, `x (1).zip`, `x (2).zip`, ...
-pub fn unique_path(dir: &Path, name: &str, taken: impl Fn(&Path) -> bool) -> PathBuf {
+/// `None` when every candidate is taken: the caller must refuse, never reuse a name.
+/// `taken` is asked in order and never again after the first free answer, so it may
+/// claim the name as a side effect.
+pub fn unique_path(dir: &Path, name: &str, taken: impl Fn(&Path) -> bool) -> Option<PathBuf> {
     let first = dir.join(name);
     if !taken(&first) {
-        return first;
+        return Some(first);
     }
     let as_path = Path::new(name);
     let stem = as_path.file_stem().and_then(|s| s.to_str()).unwrap_or(name);
@@ -45,7 +48,13 @@ pub fn unique_path(dir: &Path, name: &str, taken: impl Fn(&Path) -> bool) -> Pat
             None => dir.join(format!("{stem} ({n})")),
         })
         .find(|candidate| !taken(candidate))
-        .unwrap_or(first)
+}
+
+/// Claims `path` by creating it empty. True when the name is NOT ours: it exists,
+/// or the file cannot be created (fail closed, so the next name is tried).
+pub fn claim_fails(path: &Path) -> bool {
+    use std::fs::OpenOptions;
+    OpenOptions::new().write(true).create_new(true).open(path).is_err()
 }
 
 /// The user's Downloads folder; the engine's own suggestion is the fallback.
@@ -66,14 +75,15 @@ impl Downloads {
     }
 
     /// Picks a free target for a new download and records it as running.
-    /// `exists` tells whether a path is already on disk.
-    pub fn start(&mut self, url: &str, dir: &Path, name: &str, exists: impl Fn(&Path) -> bool) -> PathBuf {
-        let reserved = |p: &Path| exists(p) || self.items.iter().any(|d| Path::new(&d.file) == p);
-        let target = unique_path(dir, name, reserved);
+    /// `exists` tells whether a path is already on disk (or claims it).
+    /// `None` when no free name exists: the download must be cancelled.
+    pub fn start(&mut self, url: &str, dir: &Path, name: &str, exists: impl Fn(&Path) -> bool) -> Option<PathBuf> {
+        let reserved = |p: &Path| self.items.iter().any(|d| Path::new(&d.file) == p) || exists(p);
+        let target = unique_path(dir, name, reserved)?;
         self.next_id += 1;
         let file = target.to_string_lossy().into_owned();
         self.items.push(Download { id: self.next_id, url: url.into(), file, state: DownloadState::Running });
-        target
+        Some(target)
     }
 
     /// Marks the matching running download as finished. True when one matched.
@@ -102,7 +112,7 @@ mod tests {
     #[test]
     fn free_name_is_kept() {
         let dir = Path::new("D");
-        assert_eq!(unique_path(dir, "x.zip", taken(&[])), dir.join("x.zip"));
+        assert_eq!(unique_path(dir, "x.zip", taken(&[])), Some(dir.join("x.zip")));
     }
 
     #[test]
@@ -110,22 +120,42 @@ mod tests {
         let dir = Path::new("D");
         let used = taken(&["D\\x.zip", "D\\x (1).zip"]);
         let got = unique_path(dir, "x.zip", used);
-        assert_eq!(got, dir.join("x (2).zip"));
+        assert_eq!(got, Some(dir.join("x (2).zip")));
     }
 
     #[test]
     fn names_without_extension_work() {
         let dir = Path::new("D");
         let got = unique_path(dir, "README", taken(&["D\\README"]));
-        assert_eq!(got, dir.join("README (1)"));
+        assert_eq!(got, Some(dir.join("README (1)")));
+    }
+
+    #[test]
+    fn no_free_name_gives_none_and_never_reuses_one() {
+        let dir = Path::new("D");
+        assert_eq!(unique_path(dir, "x.zip", |_| true), None);
+        let mut d = Downloads::default();
+        assert_eq!(d.start("https://a/x.zip", dir, "x.zip", |_| true), None);
+        assert!(d.items().is_empty());
+    }
+
+    #[test]
+    fn claiming_creates_the_file_once() {
+        let dir = std::env::temp_dir().join(format!("godri-claim-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let first = unique_path(&dir, "x.zip", claim_fails).unwrap();
+        let second = unique_path(&dir, "x.zip", claim_fails).unwrap();
+        assert_ne!(first, second);
+        assert!(first.exists() && second.exists());
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
     fn parallel_downloads_of_one_name_do_not_collide() {
         let mut d = Downloads::default();
         let dir = Path::new("D");
-        let a = d.start("https://a/x.zip", dir, "x.zip", |_| false);
-        let b = d.start("https://b/x.zip", dir, "x.zip", |_| false);
+        let a = d.start("https://a/x.zip", dir, "x.zip", |_| false).unwrap();
+        let b = d.start("https://b/x.zip", dir, "x.zip", |_| false).unwrap();
         assert_ne!(a, b);
         assert_eq!(d.items().len(), 2);
         assert_eq!(d.items()[0].id, 1);
@@ -135,8 +165,8 @@ mod tests {
     fn finish_marks_the_matching_download() {
         let mut d = Downloads::default();
         let dir = Path::new("D");
-        let a = d.start("https://a/x.zip", dir, "x.zip", |_| false);
-        d.start("https://b/y.zip", dir, "y.zip", |_| false);
+        let a = d.start("https://a/x.zip", dir, "x.zip", |_| false).unwrap();
+        d.start("https://b/y.zip", dir, "y.zip", |_| false).unwrap();
         assert!(d.finish("https://a/x.zip", Some(&a), true));
         assert!(!d.finish("https://a/x.zip", Some(&a), true));
         assert!(d.finish("https://b/y.zip", None, false));
