@@ -23,6 +23,7 @@ mod library;
 mod memory;
 mod model;
 mod page_menu;
+mod print;
 mod protocol;
 mod reader;
 mod router;
@@ -93,6 +94,8 @@ pub enum UserEvent {
     TileFocus(u32),
     /// The page menu of the Chromium view `u64` asks to open a page.
     PageMenuOpen(u64, page_menu::Placement, String),
+    /// A PDF save finished: the file, or `None` when it failed.
+    PdfSaved(Option<std::path::PathBuf>),
 }
 
 fn window_bounds(window: &Window) -> Bounds {
@@ -396,6 +399,7 @@ impl ApplicationHandler<UserEvent> for App {
             }
             UserEvent::Gesture(sender, gesture) => b.page_gesture(sender, gesture),
             UserEvent::PageMenuOpen(view_id, placement, text) => b.page_menu_open(view_id, placement, &text),
+            UserEvent::PdfSaved(path) => b.toast(&path.map_or_else(|| "Não foi possível salvar o PDF.".to_string(), |p| print::saved_message(&p))),
             UserEvent::Agent(job) => {
                 let effects = agent::execute(&mut b.model.tabs, &mut b.model.settings, job, unix_now());
                 if effects.changed {

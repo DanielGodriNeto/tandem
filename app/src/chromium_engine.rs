@@ -271,6 +271,14 @@ impl Engine for ChromiumEngine {
         crate::webview2_ext::capture_full(&self.view, done)
     }
 
+    fn print(&self) -> bool {
+        crate::webview2_ext::print_ui(&self.view)
+    }
+
+    fn save_pdf(&self, path: &std::path::Path, done: Box<dyn FnOnce(bool)>) -> bool {
+        crate::webview2_ext::print_to_pdf(&self.view, path, done)
+    }
+
     fn view_id(&self) -> Option<u64> {
         Some(self.view_id)
     }

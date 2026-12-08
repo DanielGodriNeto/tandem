@@ -4,13 +4,13 @@
 use std::ffi::c_void;
 
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    ICoreWebView2_11, ICoreWebView2_2, ICoreWebView2_8, ICoreWebView2ContextMenuItem, ICoreWebView2ContextMenuRequestedEventArgs, ICoreWebView2ContextMenuTarget,
+    ICoreWebView2_11, ICoreWebView2_16, ICoreWebView2_2, ICoreWebView2_7, ICoreWebView2_8, ICoreWebView2PrintSettings, COREWEBVIEW2_PRINT_DIALOG_KIND_BROWSER, ICoreWebView2ContextMenuItem, ICoreWebView2ContextMenuRequestedEventArgs, ICoreWebView2ContextMenuTarget,
     ICoreWebView2Environment9, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_COMMAND, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_SEPARATOR, COREWEBVIEW2_WEB_RESOURCE_CONTEXT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT,
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA,
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST, ICoreWebView2Settings2, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG,
     COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN,
 };
-use webview2_com::{take_pwstr, ContextMenuRequestedEventHandler, CustomItemSelectedEventHandler, NavigationStartingEventHandler, WebResourceRequestedEventHandler, AcceleratorKeyPressedEventHandler, CallDevToolsProtocolMethodCompletedHandler, CapturePreviewCompletedHandler, FocusChangedEventHandler, IsDocumentPlayingAudioChangedEventHandler};
+use webview2_com::{take_pwstr, PrintToPdfCompletedHandler, ContextMenuRequestedEventHandler, CustomItemSelectedEventHandler, NavigationStartingEventHandler, WebResourceRequestedEventHandler, AcceleratorKeyPressedEventHandler, CallDevToolsProtocolMethodCompletedHandler, CapturePreviewCompletedHandler, FocusChangedEventHandler, IsDocumentPlayingAudioChangedEventHandler};
 use windows::core::{w, Interface, BOOL, HSTRING, PWSTR};
 use windows::Win32::System::Com::{IStream, STATFLAG_NONAME, STATSTG, STREAM_SEEK_SET};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_MENU, VK_SHIFT};
@@ -431,6 +431,25 @@ pub fn on_context_menu(view: &wry::WebView, open: impl Fn(Placement, String) + '
     let mut token = 0i64;
     // SAFETY: the handler is reference counted by WebView2 for the life of the view.
     unsafe { menu_core.add_ContextMenuRequested(&handler, &mut token) }.is_ok()
+}
+
+/// Opens WebView2's print preview dialog for the page. False when it could not open.
+pub fn print_ui(view: &wry::WebView) -> bool {
+    let Ok(core) = view.webview().cast::<ICoreWebView2_16>() else { return false };
+    // SAFETY: a plain call on the page's own WebView2 object.
+    unsafe { core.ShowPrintUI(COREWEBVIEW2_PRINT_DIALOG_KIND_BROWSER) }.is_ok()
+}
+
+/// Prints the page to the PDF file `path` with the default print settings. `done` gets
+/// whether the file was written. Runs on the event-loop thread. False when it could not start.
+pub fn print_to_pdf(view: &wry::WebView, path: &std::path::Path, done: Box<dyn FnOnce(bool)>) -> bool {
+    let Ok(core) = view.webview().cast::<ICoreWebView2_7>() else { return false };
+    let handler = PrintToPdfCompletedHandler::create(Box::new(move |result, ok| {
+        done(result.is_ok() && ok);
+        Ok(())
+    }));
+    // SAFETY: the path string and handler outlive the call; WebView2 holds its own references.
+    unsafe { core.PrintToPdf(&HSTRING::from(path.as_os_str()), None::<&ICoreWebView2PrintSettings>, &handler) }.is_ok()
 }
 
 /// True while the virtual key `vk` is held down.

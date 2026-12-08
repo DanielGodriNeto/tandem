@@ -66,6 +66,15 @@ pub trait Engine {
     fn capture_full(&self, _done: Box<dyn FnOnce(Option<Vec<u8>>)>) -> bool {
         false
     }
+    /// Opens the page's print dialog. False when this engine cannot print (only Chromium can).
+    fn print(&self) -> bool {
+        false
+    }
+    /// Prints the page to a PDF at `path` (an empty file the caller reserved); `done` gets
+    /// whether it worked, later, on the event-loop thread. False when it could not start.
+    fn save_pdf(&self, _path: &std::path::Path, _done: Box<dyn FnOnce(bool)>) -> bool {
+        false
+    }
     /// Id that this view's gesture messages carry (Chromium tabs only).
     fn view_id(&self) -> Option<u64> {
         None

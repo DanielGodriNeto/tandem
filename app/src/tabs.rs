@@ -736,6 +736,32 @@ impl Tabs {
         engine.capture(true, done)
     }
 
+    /// Opens the print dialog of the active tab. False when it cannot print (not Chromium,
+    /// hibernated, an agent tab, or showing the reader view).
+    pub fn print_active(&self) -> bool {
+        self.tabs.get(self.active).filter(|t| t.agent.is_none() && t.reader.is_none()).and_then(|t| t.engine.as_ref()).is_some_and(|e| e.print())
+    }
+
+    /// Saves the active tab as a PDF in `dir`, under a name made from its title that no
+    /// existing file has. The result arrives later as `UserEvent::PdfSaved`. False when
+    /// it could not start; nothing is left behind then.
+    pub fn save_pdf_active(&self, dir: &std::path::Path) -> bool {
+        let Some(tab) = self.tabs.get(self.active).filter(|t| t.agent.is_none() && t.reader.is_none()) else { return false };
+        let Some(engine) = tab.engine.as_ref() else { return false };
+        let Some(path) = crate::print::reserve_pdf(dir, &tab.title) else { return false };
+        let (proxy, saved_path) = (self.factory.proxy.clone(), path.clone());
+        let started = engine.save_pdf(&path, Box::new(move |ok| {
+            if !ok {
+                let _ = std::fs::remove_file(&saved_path);
+            }
+            let _ = proxy.send_event(crate::UserEvent::PdfSaved(ok.then_some(saved_path)));
+        }));
+        if !started {
+            let _ = std::fs::remove_file(&path);
+        }
+        started
+    }
+
     /// Puts the article the page returned in place of tab `id`'s page and
     /// returns its JSON for the UI. `None` when there is no article, or the
     /// tab moved on to another page meanwhile.
