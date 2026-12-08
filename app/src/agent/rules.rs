@@ -138,6 +138,16 @@ pub fn is_blocked_url(url: &str) -> bool {
     }
 }
 
+/// Called by the browser engine on every navigation of an agent tab, redirects
+/// included (WebView2 NavigationStarting): private, loopback and link-local
+/// places are cancelled whatever the page or a server asks for. It only sees
+/// the URL, so a public name that resolves inside the network is left to the
+/// DNS check before `open`/`goto`; rebinding between that check and the
+/// connection, and subresource or `fetch` requests, are not covered.
+pub fn allows_navigation(url: &str) -> bool {
+    !is_blocked_url(url)
+}
+
 // ---- sensitive fields ----
 
 /// Names that mark a password or code field, however the input is typed.
@@ -393,5 +403,15 @@ mod tests {
         let f: ElementFacts =
             serde_json::from_str(r#"{"found":true,"tag":"input","type":"password","editable":true}"#).unwrap();
         assert_eq!(refuse_type(&f), Some("refused_password_field"));
+    }
+
+    #[test]
+    fn agent_tabs_may_not_navigate_into_the_local_network() {
+        for url in ["http://127.0.0.1/", "http://192.168.0.1/admin", "https://localhost:8080/", "http://[::1]/", "http://169.254.169.254/"] {
+            assert!(!allows_navigation(url), "{url}");
+        }
+        for url in ["https://example.com/", "about:blank", "chrome-error://chromewebdata/"] {
+            assert!(allows_navigation(url), "{url}");
+        }
     }
 }

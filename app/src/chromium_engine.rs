@@ -73,6 +73,7 @@ impl ChromiumEngine {
         let (load_info, load_proxy) = (info.clone(), proxy.clone());
         let builder = with_downloads(wry::WebViewBuilder::new(), downloads, proxy, for_agent);
         let view = builder
+            .with_navigation_handler(move |next| !for_agent || crate::agent::rules::allows_navigation(&next))
             .with_url(first_url)
             .with_bounds(to_rect(bounds))
             .with_document_title_changed_handler(move |title| {
