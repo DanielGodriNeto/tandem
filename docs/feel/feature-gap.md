@@ -10,7 +10,7 @@ Status: done / partial / missing. Effort: S (under a day), M (1-3 days), L (a we
 | Tab strip, pinned tabs, drag reorder | done | | no | |
 | Tab stacks (group of tabs) | done (basic) | | no | Groups act as stacks, collapse by chip. Dropping a tab on the middle of a loose tab creates a stack. |
 | Accordion / two-level stack bar | done | | no | Setting `stackStyle`: flat, accordion (collapse by chip), two-level (second row with the active stack's tabs). |
-| Tab tiling (several pages side by side) | done | | yes | 2 to 4 Chromium tabs (columns, or 2x2 for four). Ctrl+click tabs, then "Organizar lado a lado" in the tab menu or palette. The active tab (tab bar) owns the address bar; clicking inside a tile does not change it. Servo tabs cannot tile (one Servo window). Draggable dividers and frames missing. |
+| Tab tiling (several pages side by side) | done | | yes | 2 to 4 Chromium tabs (columns, or 2x2 for four). Ctrl+click tabs, then "Organizar lado a lado" in the tab menu or palette. Draggable dividers (double-click resets), frame on the focused tile, clicking inside a tile makes it the active tab (address bar follows), saved layouts per workspace (window panel and palette). Servo tabs cannot tile (one Servo window). |
 | Hibernate tabs | done | | yes | Core `hibernate.rs`. |
 | Tab cycler (Ctrl+Tab list with previews) | done | | yes | Recent-order list with page thumbnails (Chromium tabs; others show the favicon tile). |
 | Tab hover preview | done | | yes | Title, URL and page thumbnail. Thumbnails come from WebView2 `CapturePreview`, are kept in memory only (40 at most) and never saved. |
@@ -39,7 +39,7 @@ Status: done / partial / missing. Effort: S (under a day), M (1-3 days), L (a we
 | Feature | Godri | Effort | Core | Notes |
 |---|---|---|---|---|
 | Bookmarks, history, downloads, notes, reading list, window | done | | partly | Folders in bookmarks panel done. |
-| Web panels (site in the side panel) | done | | yes | Any http(s) site, 12 at most, in a Chromium view over the panel body. Rail button per panel, list in the "+" panel. Panels share the default WebView2 profile (logins are shared with tabs). Mobile user agent and per-panel zoom missing. |
+| Web panels (site in the side panel) | done | | yes | Any http(s) site, 12 at most, in a Chromium view over the panel body. Rail button per panel, list in the "+" panel. Panels share the default WebView2 profile (logins are shared with tabs). Per-panel zoom (saved), phone layout toggle (Android Chrome user agent, reloads), unread badge on the rail from a "(N)" title prefix. Panel views stay alive after first open, so each costs memory until the app closes. |
 | Panel resize | done | | no | |
 | Calendar/mail/feeds panels | missing | L | yes | Out of scope for now. |
 
@@ -47,7 +47,7 @@ Status: done / partial / missing. Effort: S (under a day), M (1-3 days), L (a we
 
 | Feature | Godri | Effort | Core | Notes |
 |---|---|---|---|---|
-| Speed dial with folders (groups) | done | | no | |
+| Speed dial with folders (groups) | done | | no | Groups as tabs; drop a tile on another to make a folder, drop on a folder to add; open it to use or take tiles out. A folder cannot hold a folder. |
 | Widgets: clock, weather, stats | done | | no | |
 | Background choice | partial | S | no | Textures only, no image upload. |
 | Bookmarks/history list on the start page | done | | no | Two list widgets (6 rows each), toggled in settings. |
@@ -69,7 +69,7 @@ Status: done / partial / missing. Effort: S (under a day), M (1-3 days), L (a we
 |---|---|---|---|---|
 | Ad and tracker blocker | missing | L | yes | Needs request interception in both engines. |
 | Reader view | done | | yes | F9 or the toolbar button. Own extraction script (not Readability), Godri typography, A-/A+ and serif/sans. Chromium only; text drawn with `textContent`, https images only. |
-| Capture (page/area screenshot) | partial | | yes | Toolbar button, Ctrl+Shift+S (page) and Ctrl+Shift+A (area), both in the palette and rebindable. Saved as PNG in `Pictures\Godri`. Chromium tabs only; Servo capture needs a PNG encoder dependency (skipped). Full-page scroll capture, copy to clipboard and annotation missing. |
+| Capture (page/area screenshot) | partial | | yes | Toolbar button, Ctrl+Shift+S (page) and Ctrl+Shift+A (area), both in the palette and rebindable. Saved as PNG in `Pictures\Godri`. Chromium tabs only; Servo capture needs a PNG encoder dependency (skipped). Full-page capture (DevTools protocol, capped at 8000 x 16000 CSS px and 32M pixels) and copy to clipboard (visible or full page) in the capture menu and palette. Annotation missing. |
 | Translate page | missing | L | yes | Own model or API; privacy decision. |
 | Notes on pages | partial | S | no | Notes panel done, no page-linked highlights. |
 | Page context menu | missing | M | yes | Native menu from the engine. |
@@ -91,10 +91,12 @@ Batch 3 (core features; verified headless against the mock at 1400x880, no conso
 
 Batch 4 (core and UI; `cargo test` 192 passed; checked in the running app over CDP): page and area capture, tiling, web panels, mouse gestures. Also fixed in this batch: shortcuts were dead while a Chromium page had the keyboard; the core now forwards Godri-owned combinations to the UI (`shortcut_keys.rs`). Only that fixed list is forwarded, so a user rebinding outside it still needs the UI focused.
 
+Batch 5 (core and UI; `cargo test` 221 passed; UI checked headless against the mock): tiling polish (dividers, focus follows click, saved layouts), full-page and clipboard capture, web panel zoom, phone layout and unread badge, speed dial folders. Visual parity pass: hover has no transition, new tab 200ms, panel 128/64ms, popups 300/150ms, all already matched the numbers in the vivaldi-vs-godri table; nothing changed.
+
 ## Next batch
 
 1. Find in page for Servo tabs once Servo ships a find API (M, core).
 2. Servo capture and gestures (needs a PNG encoder and script injection in Servo).
-3. Tiling polish: dividers, focus follows click, saved tile layouts (M, core).
-4. Capture extras: full-page, clipboard, annotate (M).
-5. Web panel polish: per-panel zoom, mobile user agent, notification badge (M).
+3. Capture annotation (draw, text, blur) (M).
+4. Page context menu and print / save as PDF (M, core).
+5. Ad and tracker blocker (L, core).
