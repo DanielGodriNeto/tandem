@@ -232,6 +232,10 @@ impl Browser {
         }
         let url = serde_json::to_string(&capture::data_url("image/png", &png)).unwrap_or_else(|_| "\"\"".into());
         let mode = delivery.ui_mode();
+        if delivery == capture::Delivery::Copy {
+            // The clipboard API only works in a focused document.
+            let _ = self.ui.focus();
+        }
         let script = format!("window.tandem && window.tandem.onCapture && window.tandem.onCapture({url},\"{mode}\")");
         let _ = self.ui.evaluate_script(&script);
     }
