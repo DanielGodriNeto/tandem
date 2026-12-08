@@ -3,13 +3,13 @@
 .progress{position:absolute;left:0;right:0;bottom:-1px;height:2px;overflow:hidden;opacity:0;transition:opacity var(--dur) var(--ease);pointer-events:none}
 .progress.on{opacity:1}
 .progress i{display:block;width:40%;height:100%;background:var(--accent);animation:slide 1.1s var(--ease) infinite}
-.omni{position:relative;flex:1 1 auto;min-width:0;height:2rem;display:flex;align-items:center;gap:.5rem;padding:0 .25rem 0 .625rem;border-radius:var(--r-md);background:var(--bg0);border:1px solid var(--line);transition:border-color var(--dur) var(--ease),background var(--dur) var(--ease)}
+.omni{position:relative;flex:1 1 auto;min-width:0;height:var(--omni-h);display:flex;align-items:center;gap:.5rem;padding:0 .25rem 0 .625rem;border-radius:var(--r-md);background:var(--bg0);border:1px solid var(--line);transition:border-color var(--dur) var(--ease),background var(--dur) var(--ease)}
 .omni:hover{border-color:var(--line-strong)}
 .omni.focus{border-color:var(--accent-line);background:var(--bg2);box-shadow:0 0 0 3px var(--accent-soft)}
 .omni .sec{color:var(--ok);flex:none}
 .omni .sec.warn{color:var(--warn)}
 .omni .sec.int{color:var(--text-3)}
-.omni .view{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:var(--font-mono);font-size:.78125rem;color:var(--text-3);cursor:text;line-height:2rem}
+.omni .view{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:var(--font-mono);font-size:.78125rem;color:var(--text-3);cursor:text;line-height:calc(var(--omni-h) - 2px)}
 .omni .view b{color:var(--text);font-weight:500}
 .omni .view .ph{color:var(--text-3);font-family:var(--font-ui);font-size:.8125rem}
 .omni input{display:none;flex:1;min-width:0;background:none;border:0;outline:0;font-family:var(--font-mono);font-size:.78125rem;color:var(--text);height:100%}

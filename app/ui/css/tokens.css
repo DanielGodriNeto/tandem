@@ -24,15 +24,24 @@
   --dur:140ms;
   --dur-slow:200ms;
 
-  --tabbar-h:2.375rem;
-  --toolbar-h:2.75rem;
-  --status-h:1.625rem;
-  --rail-w:2.75rem;
+  /* chrome sizes (Vivaldi-feel reference: docs/feel/vivaldi-vs-godri.md) */
+  --tabbar-h:2.625rem;
+  --tab-h:1.875rem;
+  --tab-w:11.25rem;
+  --tab-min-w:3.5rem;
+  --pin-size:1.875rem;
+  --toolbar-h:2.5rem;
+  --omni-h:1.875rem;
+  --status-h:2.125rem;
+  --rail-w:2.5rem;
+  --btn-size:2.125rem;
+  --tab-font:.75rem;
+  --tab-shadow:0 1px 2px rgba(0,0,0,.2);
   --row-h:2rem;
   --ui-zoom:1;
 }
 html{font-size:calc(16px * var(--ui-zoom))}
-[data-density=compact]{--tabbar-h:2rem;--toolbar-h:2.5rem;--status-h:1.5rem;--row-h:1.75rem}
+[data-density=compact]{--tabbar-h:2.25rem;--tab-h:1.625rem;--pin-size:1.625rem;--toolbar-h:2.25rem;--omni-h:1.625rem;--status-h:1.75rem;--btn-size:1.875rem;--row-h:1.75rem}
 
 [data-theme=dark]{
   color-scheme:dark;

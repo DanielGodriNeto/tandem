@@ -1,5 +1,5 @@
 #statusbar{display:flex;align-items:center;gap:.5rem;height:var(--status-h);padding:0 .5rem;background:var(--bg0);border-top:1px solid var(--line);font-size:.71875rem;color:var(--text-3);position:relative;min-width:0}
-#statusbar .ibtn{width:1.5rem;height:1.5rem}
+#statusbar .ibtn{width:1.5rem;height:1.5rem;border-radius:var(--r-sm)}
 .st-info{display:flex;align-items:center;gap:.5rem;min-width:0;flex:1}
 .st-info .sep{width:1px;height:.75rem;background:var(--line-strong)}
 .st-right{display:flex;align-items:center;gap:.75rem;flex:none}

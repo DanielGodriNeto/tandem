@@ -1,6 +1,6 @@
 #rail{width:var(--rail-w);flex:none;background:var(--bg0);display:flex;flex-direction:column;align-items:center;gap:.125rem;padding:.5rem 0;border-right:1px solid var(--line)}
 #app[data-panelside=right] #rail{border-right:0;border-left:1px solid var(--line)}
-.rail-btn{position:relative;width:2.125rem;height:2.125rem;border-radius:var(--r-md);display:grid;place-items:center;color:var(--text-3);transition:background var(--dur) var(--ease),color var(--dur) var(--ease)}
+.rail-btn{position:relative;width:var(--btn-size);height:var(--btn-size);border-radius:var(--r-md);display:grid;place-items:center;color:var(--text-3);transition:background var(--dur) var(--ease),color var(--dur) var(--ease)}
 .rail-btn:hover{background:var(--bg3);color:var(--text)}
 .rail-btn.on{background:var(--bg3);color:var(--accent-fg)}
 .rail-btn.on::before{content:"";position:absolute;left:-.4375rem;top:.5rem;bottom:.5rem;width:2px;border-radius:2px;background:var(--accent)}
