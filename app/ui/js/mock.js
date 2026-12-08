@@ -180,6 +180,18 @@
 
   const H = {
     ready() {},
+    capture(m) {
+      const t = active();
+      if (!t || t.engine !== "chromium") return T.toast.show("A captura só funciona em abas Chromium abertas. Troque o motor da aba.");
+      const c = document.createElement("canvas");
+      c.width = 1280; c.height = 800;
+      const g = c.getContext("2d");
+      g.fillStyle = "#4fa3a5"; g.fillRect(0, 0, 1280, 800);
+      g.fillStyle = "#fff"; g.font = "64px sans-serif"; g.fillText(T.util.host(t.url), 60, 400);
+      if (m.area) window.tandem.onCapture(c.toDataURL("image/png"));
+      else T.toast.show("Captura salva em Imagens\Godri: Godri (mock).png");
+    },
+    capture_save() { T.toast.show("Captura salva em Imagens\Godri: Godri (mock).png"); },
     find(m) {
       const t = active();
       if (!t || t.engine !== "chromium" || m.clear) return;
