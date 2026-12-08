@@ -52,10 +52,10 @@
       { id: 3, url: "https://paulgraham.com/", title: "Paul Graham: Essays", time: now - 200000 },
     ],
     downloads: [
-      { id: 1, url: "https://example.com/tandem-0.3.zip", file: "C:\\Users\\Mancato\\Downloads\\tandem-0.3.zip", state: "done" },
-      { id: 2, url: "https://example.com/video-grande.mp4", file: "C:\\Users\\Mancato\\Downloads\\video-grande-com-nome-longo.mp4", state: "running" },
-      { id: 3, url: "https://example.com/relatorio.pdf", file: "C:\\Users\\Mancato\\Downloads\\relatorio.pdf", state: "failed" },
-      { id: 4, url: "https://example.com/fonte.ttf", file: "C:\\Users\\Mancato\\Downloads\\fonte.ttf", state: "done" },
+      { id: 1, url: "https://example.com/tandem-0.3.zip", file: "C:\\Users\\voce\\Downloads\\tandem-0.3.zip", state: "done" },
+      { id: 2, url: "https://example.com/video-grande.mp4", file: "C:\\Users\\voce\\Downloads\\video-grande-com-nome-longo.mp4", state: "running" },
+      { id: 3, url: "https://example.com/relatorio.pdf", file: "C:\\Users\\voce\\Downloads\\relatorio.pdf", state: "failed" },
+      { id: 4, url: "https://example.com/fonte.ttf", file: "C:\\Users\\voce\\Downloads\\fonte.ttf", state: "done" },
     ],
     memory: { appMB: 0, liveTabs: 0, hibernatedTabs: 0 },
     settings: {
