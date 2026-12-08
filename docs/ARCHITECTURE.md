@@ -20,6 +20,17 @@ flowchart TB
   Tabs --> Router["router.rs + rules.rs\nescolhe o motor"]
   Tabs --> Grouping["grouping.rs\nnaive Bayes que aprende"]
   Tabs --> Hibernate["hibernate.rs"]
+  Tabs --> Tile["tile.rs
+layout lado a lado (2 a 4)"]
+  Model --> WebPanels["webpanels.rs
+sites fixados no painel"]
+  Tabs --> Panel["view Chromium do painel web"]
+  Chromium --> Keys["shortcut_keys.rs
+atalhos do Godri com a página em foco"]
+  Chromium --> Gesture["gesture.rs
+gestos do mouse (script injetado)"]
+  Tabs --> Capture["capture.rs
+capturas em Imagens\Godri"]
   Model -- "state JSON" --> UI
   Store["store.rs\n%APPDATA%\\Tandem\\*.json"] --- Library & Settings & Session["session.rs"]
   Protocol["protocol.rs\nhttp://tandem.localhost/ (UI embutida)"] --> UI
