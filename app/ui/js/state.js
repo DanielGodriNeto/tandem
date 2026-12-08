@@ -6,7 +6,7 @@
   const DEFAULT_SETTINGS = {
     theme: "dark", accent: "#e8743b", density: "comfortable", uiZoom: 1,
     tabPosition: "top", stackStyle: "flat", panelSide: "left", themeSchedule: { enabled: false, light: "07:00", dark: "19:00" }, showStatusBar: true, panels: PANEL_IDS.slice(),
-    searchEngine: "duckduckgo", enginePolicy: "auto", hibernateMinutes: 15, autoGroup: true,
+    searchEngine: "duckduckgo", customEngines: [], enginePolicy: "auto", hibernateMinutes: 15, autoGroup: true,
     restoreSession: true, homePage: "tandem://start", shortcuts: {},
     startPage: {
       speedDial: [
@@ -26,7 +26,7 @@
   const ui = {
     workspace: null, lastActiveId: null, lastActiveByWs: {}, known: new Set(), pendingWs: null, localWs: [],
     panel: saved("panel", null), panelW: saved("panelW", 300),
-    collapsed: new Set(saved("collapsed", [])), settingsCat: "geral", startGroup: null,
+    collapsed: new Set(saved("collapsed", [])), typed: saved("typed", {}), settingsCat: "geral", startGroup: null,
   };
 
   let state = emptyState();
@@ -89,12 +89,24 @@
     persist("collapsed", Array.from(ui.collapsed));
   }
 
+  /* How often each site was opened from the address bar; ranks suggestions. Kept on this device only. */
+  const TYPED_MAX = 200;
+  function bumpTyped(url) {
+    const host = U.host(url);
+    if (!host) return;
+    ui.typed[host] = (ui.typed[host] || 0) + 1;
+    const keys = Object.keys(ui.typed);
+    if (keys.length > TYPED_MAX) keys.sort((a, b) => ui.typed[a] - ui.typed[b]).slice(0, keys.length - TYPED_MAX).forEach((k) => delete ui.typed[k]);
+    persist("typed", ui.typed);
+  }
+  const typedCount = (url) => ui.typed[U.host(url)] || 0;
+
   T.store = {
     ui, PANEL_IDS, DEFAULT_SETTINGS, persist,
     get: () => state,
     settings: () => state.settings,
     subscribe: (fn) => { subs.add(fn); },
-    setState, updateSettings, setUi, toggleCollapsed,
+    setState, updateSettings, setUi, toggleCollapsed, bumpTyped, typedCount,
     allWorkspaces, defaultWs, tabWs, activeTab, wsTabs, groupInfo,
   };
 })((window.T = window.T || {}));

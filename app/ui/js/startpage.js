@@ -42,7 +42,7 @@
     if (!root) return;
     root.dataset.bg = sp().background || "default";
     patch("hello", new Date().getHours() + "|" + new Date().toDateString(), hello);
-    slots.eng.textContent = (U.ENGINES[S.settings().searchEngine] || U.ENGINES.duckduckgo).name;
+    slots.eng.textContent = U.engineName(S.settings());
     patch("dial", JSON.stringify([sp().groups, sp().speedDial, S.ui.startGroup]), dial);
     patch("widgets", widgetsKey(), widgets);
     patch("foot", JSON.stringify(sp().background) + sp().showClock + sp().showWeather + sp().showStats, foot);

@@ -12,11 +12,34 @@
   /* "g rust" searches Google for "rust": a nickname plus a space picks the engine for one query. */
   const NICKNAMES = { d: "duckduckgo", g: "google", b: "bing", br: "brave", sp: "startpage" };
 
-  function nickname(text) {
+  /* User engines: {name, nick, url} with "%s" where the query goes. Only http(s) templates with %s count. */
+  const validEngine = (e) => !!e && /^[a-z0-9]{1,8}$/i.test(e.nick || "") && !!(e.name || "").trim() && /^https?:\/\/[^\s]+$/i.test(e.url || "") && (e.url || "").includes("%s");
+  const customEngines = (settings) => ((settings && settings.customEngines) || []).filter(validEngine);
+  const fillEngine = (e, query) => e.url.split("%s").join(encodeURIComponent(query));
+
+  function nickname(text, custom) {
     const m = /^(\S+)\s+(\S.*)$/.exec(text.trim());
-    const key = m && NICKNAMES[m[1].toLowerCase()];
-    if (!key) return null;
-    return { nick: m[1].toLowerCase(), engine: key, name: ENGINES[key].name, query: m[2], url: ENGINES[key].url + encodeURIComponent(m[2]) };
+    if (!m) return null;
+    const key = m[1].toLowerCase();
+    const own = (custom || []).find((e) => e.nick.toLowerCase() === key);
+    if (own) return { nick: key, engine: "custom:" + own.nick, name: own.name, query: m[2], url: fillEngine(own, m[2]) };
+    const built = NICKNAMES[key];
+    if (!built) return null;
+    return { nick: key, engine: built, name: ENGINES[built].name, query: m[2], url: ENGINES[built].url + encodeURIComponent(m[2]) };
+  }
+
+  /* Plain text typed with a custom default engine becomes a URL here; the core only knows the built-in engines. */
+  function customSearchUrl(settings, text) {
+    const key = settings && settings.searchEngine;
+    if (typeof key !== "string" || !key.startsWith("custom:")) return null;
+    const e = customEngines(settings).find((x) => "custom:" + x.nick === key);
+    return e ? fillEngine(e, text) : null;
+  }
+
+  function engineName(settings) {
+    const key = settings.searchEngine;
+    const own = typeof key === "string" && key.startsWith("custom:") ? customEngines(settings).find((x) => "custom:" + x.nick === key) : null;
+    return own ? own.name : (ENGINES[key] || ENGINES.duckduckgo).name;
   }
 
   const isInternal = (u) => typeof u === "string" && u.startsWith("tandem://");
@@ -96,5 +119,5 @@
     try { return navigator.clipboard.writeText(s); } catch (e) { return Promise.reject(e); }
   }
 
-  T.util = { GROUP_COLORS, ENGINES, NICKNAMES, nickname, isInternal, host, splitUrl, looksLikeUrl, tileColor, groupColor, letter, fuzzy, dayLabel, hhmm, clamp, baseName, debounce, deepMerge, clone, copyText, reducedMotion };
+  T.util = { GROUP_COLORS, ENGINES, NICKNAMES, nickname, customEngines, validEngine, customSearchUrl, engineName, isInternal, host, splitUrl, looksLikeUrl, tileColor, groupColor, letter, fuzzy, dayLabel, hhmm, clamp, baseName, debounce, deepMerge, clone, copyText, reducedMotion };
 })((window.T = window.T || {}));

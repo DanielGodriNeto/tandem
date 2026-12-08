@@ -19,8 +19,11 @@
   }
 
   function navigate(text, inNewTab) {
-    if (inNewTab) return newTab(text);
-    send("navigate", { text });
+    const t = text.trim();
+    const custom = !T.util.isInternal(t) && !T.util.looksLikeUrl(t) ? T.util.customSearchUrl(S.settings(), t) : null;
+    const target = custom || text;
+    if (inNewTab) return newTab(target);
+    send("navigate", { text: target });
   }
 
   function cycle(dir) {

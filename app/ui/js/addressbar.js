@@ -66,31 +66,45 @@
     el.input.blur();
     if (row && row.tab != null) return T.actions.selectTab(row.tab);
     const target = row && row.url ? row.url : text;
+    if (row && row.site) S.bumpTyped(row.url);
+    else if (U.looksLikeUrl(target)) S.bumpTyped(/^[a-z][a-z0-9+.-]*:\/\//i.test(target) ? target : "https://" + target);
     if (target) T.actions.navigate(target, newTab);
   }
 
   /* ---------- suggestions ---------- */
+  const TYPED_BONUS = 8, TYPED_CAP = 10;
+  const typedBonus = (x) => Math.min(S.typedCount(x.url), TYPED_CAP) * TYPED_BONUS;
+
+  /* Fuzzy score plus a boost for sites the user opens from this bar, so favourites float up. */
   function matches(list, q, n) {
-    return list.map((x) => ({ x, s: Math.max(U.fuzzy(q, x.title || ""), U.fuzzy(q, x.url || "")) }))
-      .filter((r) => r.s >= 0).sort((a, b) => b.s - a.s).slice(0, n).map((r) => r.x);
+    return list.map((x) => ({ x, f: Math.max(U.fuzzy(q, x.title || ""), U.fuzzy(q, x.url || "")) }))
+      .filter((r) => r.f >= 0).map((r) => ({ x: r.x, s: r.f + typedBonus(r.x) }))
+      .sort((a, b) => b.s - a.s).slice(0, n).map((r) => r.x);
   }
 
   function collect(q) {
     const st = S.get(), out = [];
-    const engine = (U.ENGINES[S.settings().searchEngine] || U.ENGINES.duckduckgo).name;
-    const nick = U.nickname(q);
+    const engine = U.engineName(S.settings());
+    const nick = U.nickname(q, U.customEngines(S.settings()));
     if (nick) out.push({ icon: "search", title: nick.query, sub: "Pesquisar com " + nick.name + " (" + nick.nick + ")", url: nick.url });
     else out.push(U.looksLikeUrl(q) ? { icon: "globe", title: q, sub: "Abrir endereço", url: q } : { icon: "search", title: q, sub: "Pesquisar com " + engine, url: q });
     const seen = new Set();
     const tabs = matches(st.tabs.filter((t) => !t.active && t.engine !== "internal"), q, 2).map((t) => ({ head: "Abas abertas", icon: "tabs", title: t.title, sub: "Mudar para esta aba", tab: t.id }));
-    const bms = matches(st.bookmarks, q, 4).map((b) => { seen.add(b.url); return { head: "Favoritos", icon: "star", title: b.title, sub: b.url, url: b.url }; });
-    const hist = matches(st.history.filter((x) => !seen.has(x.url)), q, 5).map((x) => ({ head: "Histórico", icon: "history", title: x.title, sub: x.url, url: x.url }));
+    const bms = matches(st.bookmarks, q, 4).map((b) => { seen.add(b.url); return { head: "Favoritos", icon: "star", title: b.title, sub: b.url, url: b.url, site: true }; });
+    const hist = matches(st.history.filter((x) => !seen.has(x.url)), q, 5).map((x) => ({ head: "Histórico", icon: "history", title: x.title, sub: x.url, url: x.url, site: true }));
     return out.concat(tabs, bms, hist);
   }
 
-  /* Empty field: show the latest pages, nothing selected so Enter does not navigate by accident. */
+  /* Empty field: the sites opened most from this bar, then the latest pages. Nothing is selected so Enter does not navigate by accident. */
   function recent() {
-    return S.get().history.slice(0, 6).map((x) => ({ head: "Recentes", icon: "history", title: x.title || x.url, sub: x.url, url: x.url }));
+    const hist = S.get().history;
+    const seen = new Set();
+    const top = hist.filter((x) => S.typedCount(x.url) >= 2).sort((a, b) => S.typedCount(b.url) - S.typedCount(a.url))
+      .filter((x) => { const k = U.host(x.url); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 3)
+      .map((x) => ({ head: "Mais usados", icon: "star", title: x.title || x.url, sub: x.url, url: x.url, site: true }));
+    const latest = hist.filter((x) => !top.includes(x) && !seen.has(U.host(x.url))).slice(0, 6 - top.length)
+      .map((x) => ({ head: "Recentes", icon: "history", title: x.title || x.url, sub: x.url, url: x.url, site: true }));
+    return top.concat(latest);
   }
 
   function update() {

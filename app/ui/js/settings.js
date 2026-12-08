@@ -46,7 +46,8 @@
   }
 
   function selectCtl(r) {
-    const sel = h("select", { class: "field", "aria-label": r.label }, r.options.map(([v, l]) => h("option", { value: v }, l)));
+    const options = typeof r.options === "function" ? r.options() : r.options;
+    const sel = h("select", { class: "field", "aria-label": r.label }, options.map(([v, l]) => h("option", { value: v }, l)));
     sel.value = get(r.path);
     sel.addEventListener("change", () => set(r.path, sel.value));
     return sel;
@@ -172,6 +173,31 @@
     return h("div", { class: "keys" }, Object.entries(U.NICKNAMES).map(([n, e]) => h("div", { class: "k" }, h("span", null, U.ENGINES[e].name), h("span", { class: "kbd" }, n + " texto"))));
   }
 
+  /* Custom engines: name, nickname and a URL with %s where the search goes. Invalid rows are kept but ignored. */
+  function enginesCtl() {
+    const list = get("customEngines") || [];
+    const rows = list.map((e, i) => {
+      const name = h("input", { class: "field", value: e.name, placeholder: "Nome", "aria-label": "Nome do mecanismo" });
+      const nick = h("input", { class: "field mono", value: e.nick, placeholder: "apelido", "aria-label": "Apelido do mecanismo" });
+      const url = h("input", { class: "field mono", value: e.url, placeholder: "https://exemplo.com/?q=%s", "aria-label": "Endereço com %s" });
+      const bad = h("span", { class: "chip", style: { color: "var(--danger)" } }, "");
+      const upd = () => {
+        const next = { name: name.value.trim(), nick: nick.value.trim(), url: url.value.trim() };
+        S.updateSettings((s) => { s.customEngines[i] = next; });
+        lastKey = keyOf();
+        bad.textContent = U.validEngine(next) ? "" : "Inválido: apelido de 1 a 8 letras/números, endereço http(s) com %s";
+      };
+      [name, nick, url].forEach((n) => n.addEventListener("change", () => { upd(); renderMain(true); }));
+      const del = h("button", { class: "ibtn", title: "Remover mecanismo", "aria-label": "Remover mecanismo", onClick: () => { S.updateSettings((s) => s.customEngines.splice(i, 1)); lastKey = keyOf(); renderMain(true); } }, T.icon("trash", 14));
+      bad.textContent = U.validEngine(e) ? "" : "Inválido: apelido de 1 a 8 letras/números, endereço http(s) com %s";
+      return h("div", { class: "ed eng" }, name, nick, url, del, bad);
+    });
+    const add = h("button", { class: "btn", style: { justifySelf: "start" }, onClick: () => { S.updateSettings((s) => { s.customEngines = (s.customEngines || []).concat({ name: "Meu mecanismo", nick: "m", url: "https://exemplo.com/?q=%s" }); }); lastKey = keyOf(); renderMain(true); } }, T.icon("plus", 14), "Adicionar mecanismo");
+    return h("div", { class: "list-ed" }, rows, add);
+  }
+
+  const searchOptions = () => Object.entries(U.ENGINES).map(([k, e]) => [k, e.name]).concat(U.customEngines(S.settings()).map((e) => ["custom:" + e.nick, e.name + " (" + e.nick + ")"]));
+
   function privacyCtl() {
     return h("button", { class: "btn danger", onClick: () => T.panels.clearHistory() }, T.icon("trash", 14), "Limpar histórico…");
   }
@@ -218,8 +244,9 @@
       R({ label: "Atalhos (speed dial)", desc: "Para organizar por grupo, use a própria página inicial.", type: "custom", col: true, kw: "speed dial atalhos sites", render: dialCtl }),
     ] },
     { id: "busca", title: "Barra de endereço e busca", icon: "search", lead: "O que acontece quando você digita texto que não é um endereço.", rows: [
-      R({ label: "Mecanismo de busca", desc: "Usado na barra de endereço e na caixa da página inicial.", type: "select", path: "searchEngine", options: [["duckduckgo", "DuckDuckGo"], ["google", "Google"], ["bing", "Bing"], ["brave", "Brave Search"], ["startpage", "Startpage"]] }),
+      R({ label: "Mecanismo de busca", desc: "Usado na barra de endereço e na caixa da página inicial.", type: "select", path: "searchEngine", options: searchOptions }),
       R({ label: "Apelidos de busca", desc: "Na barra de endereço, digite o apelido, um espaço e a busca. Ex.: g rust abre a busca do Google.", type: "custom", col: true, kw: "nickname apelido atalho busca", render: nicknamesCtl }),
+      R({ label: "Mecanismos personalizados", desc: "Crie o seu: nome, apelido e o endereço da busca com %s no lugar do texto. O apelido funciona na barra de endereço e o mecanismo pode ser o padrão acima.", type: "custom", col: true, kw: "custom engine mecanismo personalizado busca nickname apelido", render: enginesCtl }),
     ] },
     { id: "motores", title: "Motores", icon: "bolt", lead: "Quem desenha as páginas. Você pode trocar o motor de uma aba a qualquer momento pelo selo na barra de endereço.", rows: [
       R({ label: "Política de motor", type: "opts", col: true, path: "enginePolicy", kw: "servo chromium motor engine automático", options: [
