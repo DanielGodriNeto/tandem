@@ -3,9 +3,13 @@
 .backdrop{position:fixed;inset:0}
 .backdrop.dim{background:var(--scrim);animation:fade var(--dur-slow) var(--ease)}
 @keyframes fade{from{opacity:0}to{opacity:1}}
-@keyframes pop{from{opacity:0;transform:translateY(-.25rem) scale(.985)}to{opacity:1;transform:none}}
+/* popups: transform 300ms + opacity 150ms, both ease-out */
+@keyframes pop-t{from{transform:translateY(-.25rem) scale(.985)}}
+@keyframes pop-t-c{from{transform:translateX(-50%) translateY(-.25rem) scale(.985)}}
+@keyframes pop-o{from{opacity:0}}
+:root{--pop:pop-t 300ms ease-out,pop-o 150ms ease-out;--pop-c:pop-t-c 300ms ease-out,pop-o 150ms ease-out}
 
-.menu{position:fixed;min-width:12.5rem;max-width:20rem;padding:.25rem;background:var(--bg2);border:1px solid var(--line-strong);border-radius:var(--r-md);box-shadow:var(--shadow-pop);animation:pop var(--dur) var(--ease);max-height:calc(100vh - 1rem);overflow-y:auto;z-index:2}
+.menu{position:fixed;min-width:12.5rem;max-width:20rem;padding:.25rem;background:var(--bg2);border:1px solid var(--line-strong);border-radius:var(--r-md);box-shadow:var(--shadow-pop);animation:var(--pop);max-height:calc(100vh - 1rem);overflow-y:auto;z-index:2}
 .mi{display:flex;align-items:center;gap:.625rem;width:100%;height:1.875rem;padding:0 .5rem;border-radius:var(--r-sm);color:var(--text);text-align:left}
 .mi .ico{color:var(--text-3)}
 .mi .lbl{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
@@ -20,13 +24,13 @@
 .m-sep{height:1px;margin:.25rem .25rem;background:var(--line)}
 .m-head{padding:.375rem .5rem .125rem;font:600 .65625rem var(--font-ui);letter-spacing:.08em;text-transform:uppercase;color:var(--text-3)}
 
-.dlg{position:fixed;left:50%;top:18vh;transform:translateX(-50%);width:min(26rem,calc(100vw - 2rem));background:var(--bg2);border:1px solid var(--line-strong);border-radius:var(--r-lg);box-shadow:var(--shadow-pop);padding:1.125rem 1.25rem 1rem;display:grid;gap:.875rem;animation:pop var(--dur-slow) var(--ease);z-index:2}
+.dlg{position:fixed;left:50%;top:18vh;transform:translateX(-50%);width:min(26rem,calc(100vw - 2rem));background:var(--bg2);border:1px solid var(--line-strong);border-radius:var(--r-lg);box-shadow:var(--shadow-pop);padding:1.125rem 1.25rem 1rem;display:grid;gap:.875rem;animation:var(--pop-c);z-index:2}
 .dlg h3{font:600 1rem var(--font-display)}
 .dlg p{color:var(--text-2);line-height:1.5}
 .dlg label{display:grid;gap:.25rem;font-size:.75rem;color:var(--text-2)}
 .dlg .acts{display:flex;justify-content:flex-end;gap:.5rem;margin-top:.25rem}
 
-.pal{position:fixed;left:50%;top:12vh;transform:translateX(-50%);width:min(40rem,calc(100vw - 2rem));max-height:min(32rem,76vh);display:flex;flex-direction:column;background:var(--bg2);border:1px solid var(--line-strong);border-radius:var(--r-lg);box-shadow:var(--shadow-pop);overflow:hidden;animation:pop var(--dur-slow) var(--ease);z-index:2}
+.pal{position:fixed;left:50%;top:12vh;transform:translateX(-50%);width:min(40rem,calc(100vw - 2rem));max-height:min(32rem,76vh);display:flex;flex-direction:column;background:var(--bg2);border:1px solid var(--line-strong);border-radius:var(--r-lg);box-shadow:var(--shadow-pop);overflow:hidden;animation:var(--pop-c);z-index:2}
 .pal-in{display:flex;align-items:center;gap:.625rem;padding:0 .875rem;height:3rem;border-bottom:1px solid var(--line);color:var(--text-3)}
 .pal-in input{flex:1;background:none;border:0;outline:0;font-size:1rem;color:var(--text);height:100%}
 .pal-in input::placeholder{color:var(--text-3)}
@@ -41,5 +45,8 @@
 .pi mark{background:none;color:var(--accent-fg);font-weight:600}
 .pal-foot{display:flex;gap:1rem;padding:.4375rem .875rem;border-top:1px solid var(--line);font-size:.71875rem;color:var(--text-3)}
 .pal-foot span{display:inline-flex;gap:.375rem;align-items:center}
+.hovercard{position:fixed;z-index:120;max-width:20rem;padding:.375rem .625rem;border-radius:var(--r-md);background:var(--bg2);border:1px solid var(--line-strong);box-shadow:var(--shadow-pop);pointer-events:none;display:grid;gap:.125rem;font:var(--tab-font)/1rem "Segoe UI",var(--font-ui);animation:var(--pop)}
+.hovercard .hc-t{color:var(--text);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hovercard .hc-u{color:var(--text-3);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .pop-ws{position:fixed;width:16rem}
 .ws-new{display:flex;gap:.375rem;padding:.375rem}

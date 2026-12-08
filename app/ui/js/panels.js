@@ -264,14 +264,46 @@
       h("button", { class: "rail-btn", title: "Configurações", "aria-label": "Configurações", onClick: () => T.actions.openInternal("tandem://settings") }, T.icon("sliders", 18)));
   }
 
+  /* Panel slide: width only. Opens in 128ms, closes in 64ms, both ease-out. */
+  let slide = null;
+
+  function slideWidth(box, opening) {
+    if (slide) slide.cancel();
+    if (U.reducedMotion()) return false;
+    const w = box.offsetWidth;
+    box.classList.add("sliding");
+    box.style.setProperty("--pw", w + "px");
+    const frames = opening ? [{ width: "0px" }, { width: w + "px" }] : [{ width: w + "px" }, { width: "0px" }];
+    const a = box.animate(frames, { duration: opening ? 128 : 64, easing: "ease-out", fill: opening ? "none" : "forwards" });
+    const end = () => { if (slide === a) slide = null; box.classList.remove("sliding"); if (!opening) { finishClose(box); a.cancel(); } };
+    a.onfinish = end;
+    a.oncancel = () => box.classList.remove("sliding");
+    slide = a;
+    return true;
+  }
+
+  function finishClose(box) {
+    if (cur) return;
+    box.classList.remove("on");
+    box.textContent = "";
+  }
+
   function render() {
     renderRail();
     const box = document.getElementById("panel");
     const want = S.ui.panel && DEFS[S.ui.panel] && (S.ui.panel === "web" || S.settings().panels.includes(S.ui.panel)) ? S.ui.panel : null;
-    box.classList.toggle("on", !!want);
-    if (!want) { cur = null; box.textContent = ""; }
-    else if (!cur || cur.id !== want) mountPanel(want);
-    else update(false);
+    const was = box.classList.contains("on") && !(slide && !cur);
+    if (!want) {
+      cur = null;
+      if (was && slideWidth(box, false)) { T.layout.sync(); return; }
+      if (slide) slide.cancel();
+      finishClose(box);
+    } else {
+      box.classList.add("on");
+      if (!cur || cur.id !== want) mountPanel(want);
+      else update(false);
+      if (!was) slideWidth(box, true);
+    }
     T.layout.sync();
   }
 

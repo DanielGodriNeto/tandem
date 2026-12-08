@@ -23,6 +23,7 @@
       onState: (s) => S.setState(s),
       onToast: (t) => T.toast.show(String(t)),
     };
+    T.hovercard.init();
     T.addressbar.build();
     T.statusbar.build();
     T.content.init();

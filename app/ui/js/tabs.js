@@ -4,6 +4,10 @@
   const send = (c, f) => T.ipc.send(c, f);
   let drag = null;
   let lastActive = null;
+  const GROW_MS = 200;
+  let known = new Set();
+  const entering = new Map(); // id -> start time of the grow animation
+  const closing = new Map(); // id -> start time of the shrink animation
 
   const isVertical = () => S.settings().tabPosition === "left";
 
@@ -22,11 +26,11 @@
   function tabEl(t, vertical) {
     const cls = ["tab", t.engine, t.active && "active", t.pinned && "pinned", t.hibernated && "hib", t.groupSuggested && t.group && "suggested"].filter(Boolean).join(" ");
     const state = t.hibernated ? " (hibernada)" : "";
-    const el = h("div", { class: cls, draggable: true, role: "tab", tabindex: 0, "aria-selected": String(!!t.active), title: (t.title || t.url) + state + (t.engine !== "internal" ? "\n" + t.url : ""), dataset: { id: t.id } },
+    const el = h("div", { class: cls, draggable: true, role: "tab", tabindex: 0, "aria-selected": String(!!t.active), "aria-label": (t.title || t.url) + state, dataset: { id: t.id } },
       favFor(t),
       h("span", { class: "tt" }, t.title || t.url),
       t.groupSuggested && t.group ? suggestButtons(t) : null,
-      h("span", { class: "eng " + t.engine, title: t.engine === "servo" ? "Servo" : t.engine === "chromium" ? "Chromium" : "Interno" }),
+      h("span", { class: "eng " + t.engine }),
       h("button", { class: "x", tabindex: -1, "aria-label": "Fechar aba", onClick: (e) => { e.stopPropagation(); T.actions.closeTab(t.id); } }, T.icon("close", 12)));
     wireTab(el, t, vertical);
     return el;
@@ -166,6 +170,43 @@
       h("span", { class: "ws-tile" }, ws[0].toUpperCase()), h("span", { class: "ws-name ellipsis" }, ws), T.icon("chevD", 14));
   }
 
+  /* ---------- tab width animation (new tab grows, closing tab shrinks) ---------- */
+  const COLLAPSED = { flexBasis: "0px", minWidth: "0px", maxWidth: "0px", opacity: 0 };
+
+  function runWidth(el, closingTab, elapsed) {
+    el.classList.add("anim");
+    const frames = closingTab ? [COLLAPSED] : [Object.assign({ offset: 0 }, COLLAPSED)];
+    const a = el.animate(frames, { duration: GROW_MS, delay: -elapsed, easing: "ease-out", fill: closingTab ? "forwards" : "none" });
+    a.onfinish = () => el.classList.remove("anim");
+    a.oncancel = () => el.classList.remove("anim");
+  }
+
+  function animateStrip(scroll) {
+    const now = performance.now();
+    const ids = S.get().tabs.map((t) => t.id);
+    const fresh = known.size ? ids.filter((id) => !known.has(id)) : [];
+    known = new Set(ids);
+    if (fresh.length <= 2) fresh.forEach((id) => entering.set(id, now));
+    if (U.reducedMotion()) return;
+    scroll.querySelectorAll(".tab:not(.pinned)").forEach((el) => {
+      const id = Number(el.dataset.id);
+      const c = closing.get(id), e = entering.get(id);
+      if (c != null) runWidth(el, true, Math.min(now - c, GROW_MS));
+      else if (e != null && now - e < GROW_MS) runWidth(el, false, now - e);
+    });
+    entering.forEach((t, id) => { if (now - t >= GROW_MS) entering.delete(id); });
+  }
+
+  /* Shrink the tab, then resolve true so the caller can close it. Resolves false for a close already underway. */
+  function animateClose(id) {
+    if (closing.has(id)) return Promise.resolve(false);
+    const el = !isVertical() && document.querySelector('#tabbar .tabs-scroll .tab[data-id="' + id + '"]:not(.pinned)');
+    if (!el || U.reducedMotion()) return Promise.resolve(true);
+    closing.set(id, performance.now());
+    runWidth(el, true, 0);
+    return new Promise((res) => setTimeout(() => { closing.delete(id); res(true); }, GROW_MS));
+  }
+
   /* ---------- bars ---------- */
   const newBtn = () => h("button", { class: "ibtn", title: "Nova aba (Ctrl+T)", "aria-label": "Nova aba", onClick: () => T.actions.newTab() }, T.icon("plus", 16));
 
@@ -191,6 +232,7 @@
     spacer.addEventListener("dblclick", () => T.actions.newTab());
     revealActive(scroll);
     updateOverflow(wrap, scroll);
+    animateStrip(scroll);
   }
 
   function wireStripDrop(node) {
@@ -238,9 +280,9 @@
   }
 
   function render() {
-    if (isVertical()) renderSide(); else renderTop();
+    if (isVertical()) { renderSide(); known = new Set(S.get().tabs.map((t) => t.id)); } else renderTop();
     T.layout.sync();
   }
 
-  T.tabs = { render };
+  T.tabs = { render, animateClose };
 })((window.T = window.T || {}));

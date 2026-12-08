@@ -80,9 +80,11 @@
   }
   const clone = (o) => JSON.parse(JSON.stringify(o));
 
+  const reducedMotion = () => !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+
   function copyText(s) {
     try { return navigator.clipboard.writeText(s); } catch (e) { return Promise.reject(e); }
   }
 
-  T.util = { GROUP_COLORS, ENGINES, isInternal, host, splitUrl, looksLikeUrl, tileColor, groupColor, letter, fuzzy, dayLabel, hhmm, clamp, baseName, debounce, deepMerge, clone, copyText };
+  T.util = { GROUP_COLORS, ENGINES, isInternal, host, splitUrl, looksLikeUrl, tileColor, groupColor, letter, fuzzy, dayLabel, hhmm, clamp, baseName, debounce, deepMerge, clone, copyText, reducedMotion };
 })((window.T = window.T || {}));
