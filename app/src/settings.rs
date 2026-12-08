@@ -3,7 +3,7 @@
 
 use serde_json::Value;
 
-use crate::print::{Margins, PdfOptions};
+use crate::print::{Margins, Paper, PdfOptions};
 use crate::store;
 
 const FILE: &str = "settings.json";
@@ -85,7 +85,13 @@ impl Settings {
             Some("none") => Margins::None,
             _ => Margins::Normal,
         };
-        PdfOptions { landscape: text("pdfOrientation") == Some("landscape"), margins, backgrounds: self.0.get("pdfBackgrounds").and_then(Value::as_bool).unwrap_or(false) }
+        let paper = match text("pdfPaper") {
+            Some("letter") => Paper::Letter,
+            Some("legal") => Paper::Legal,
+            _ => Paper::A4,
+        };
+        let flag = |key: &str| self.0.get(key).and_then(Value::as_bool).unwrap_or(false);
+        PdfOptions { landscape: text("pdfOrientation") == Some("landscape"), margins, backgrounds: flag("pdfBackgrounds"), paper, header_footer: flag("pdfHeaderFooter") }
     }
 
     /// Idle minutes before a tab is unloaded; 0 means never.
@@ -198,8 +204,11 @@ mod tests {
     fn pdf_options_read_the_three_settings_and_default_when_unknown() {
         assert_eq!(Settings::default().pdf_options(), PdfOptions::default());
         let s = settings(json!({"pdfOrientation": "landscape", "pdfMargins": "none", "pdfBackgrounds": true}));
-        assert_eq!(s.pdf_options(), PdfOptions { landscape: true, margins: Margins::None, backgrounds: true });
-        let s = settings(json!({"pdfOrientation": "sideways", "pdfMargins": "huge", "pdfBackgrounds": "yes"}));
+        assert_eq!(s.pdf_options(), PdfOptions { landscape: true, margins: Margins::None, backgrounds: true, ..PdfOptions::default() });
+        let s = settings(json!({"pdfPaper": "legal", "pdfHeaderFooter": true}));
+        assert_eq!((s.pdf_options().paper, s.pdf_options().header_footer), (Paper::Legal, true));
+        assert_eq!(settings(json!({"pdfPaper": "letter"})).pdf_options().paper, Paper::Letter);
+        let s = settings(json!({"pdfOrientation": "sideways", "pdfMargins": "huge", "pdfBackgrounds": "yes", "pdfPaper": "tabloid", "pdfHeaderFooter": 1}));
         assert_eq!(s.pdf_options(), PdfOptions::default());
         assert_eq!(settings(json!({"pdfMargins": "small"})).pdf_options().margins, Margins::Small);
     }

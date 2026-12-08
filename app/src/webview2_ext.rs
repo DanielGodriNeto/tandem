@@ -629,6 +629,10 @@ fn print_settings(core: &ICoreWebView2_7, options: crate::print::PdfOptions) -> 
         settings.SetMarginLeft(margin).ok()?;
         settings.SetMarginRight(margin).ok()?;
         settings.SetShouldPrintBackgrounds(options.backgrounds).ok()?;
+        let (width, height) = options.paper.inches();
+        settings.SetPageWidth(width).ok()?;
+        settings.SetPageHeight(height).ok()?;
+        settings.SetShouldPrintHeaderAndFooter(options.header_footer).ok()?;
         Some(settings)
     }
 }

@@ -27,6 +27,25 @@ impl Margins {
     }
 }
 
+/// Paper size of a saved PDF.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Paper {
+    A4,
+    Letter,
+    Legal,
+}
+
+impl Paper {
+    /// Width and height in inches, upright (WebView2 turns the sheet for landscape).
+    pub fn inches(self) -> (f64, f64) {
+        match self {
+            Self::A4 => (8.27, 11.69),
+            Self::Letter => (8.5, 11.0),
+            Self::Legal => (8.5, 14.0),
+        }
+    }
+}
+
 /// How a page is laid out when saved as PDF.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PdfOptions {
@@ -34,11 +53,14 @@ pub struct PdfOptions {
     pub margins: Margins,
     /// Print background colours and images.
     pub backgrounds: bool,
+    pub paper: Paper,
+    /// Print the page title and address, the date and page numbers at the edges.
+    pub header_footer: bool,
 }
 
 impl Default for PdfOptions {
     fn default() -> Self {
-        Self { landscape: false, margins: Margins::Normal, backgrounds: false }
+        Self { landscape: false, margins: Margins::Normal, backgrounds: false, paper: Paper::A4, header_footer: false }
     }
 }
 
@@ -139,7 +161,18 @@ mod tests {
     fn margins_are_in_inches_and_shrink() {
         assert!(Margins::Normal.inches() > Margins::Small.inches() && Margins::Small.inches() > Margins::None.inches());
         assert_eq!(Margins::None.inches(), 0.0);
-        assert!(!PdfOptions::default().landscape && !PdfOptions::default().backgrounds);
+        assert!(!PdfOptions::default().landscape && !PdfOptions::default().backgrounds && !PdfOptions::default().header_footer);
+    }
+
+    #[test]
+    fn paper_sizes_are_upright_and_distinct() {
+        for paper in [Paper::A4, Paper::Letter, Paper::Legal] {
+            let (w, h) = paper.inches();
+            assert!(w < h, "{paper:?} is taller than wide");
+        }
+        assert!(Paper::Legal.inches().1 > Paper::Letter.inches().1);
+        assert_ne!(Paper::A4.inches(), Paper::Letter.inches());
+        assert_eq!(PdfOptions::default().paper, Paper::A4);
     }
 
     #[test]
