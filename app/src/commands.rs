@@ -157,7 +157,12 @@ impl Model {
     fn open_download(&self, id: u32) {
         let downloads = self.downloads.borrow();
         let Some(file) = downloads.file_of(id) else { return };
-        let _ = Command::new("explorer").raw_arg(format!("/select,\"{file}\"")).spawn();
+        // A quote would end the quoted path and let the rest act as extra
+        // explorer arguments; real Windows file names never contain one.
+        if file.contains('"') || !std::path::Path::new(&file).is_absolute() {
+            return;
+        }
+        let _ =Command::new("explorer").raw_arg(format!("/select,\"{file}\"")).spawn();
     }
 }
 
