@@ -33,6 +33,7 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
 | `back` / `forward` / `reload` / `stop` | | active tab |
 | `zoom` | `level` (0.25–5.0) | active tab |
 | `find` | `text, backwards?, clear?` | find in page, active tab. Chromium only: other engines get a toast. `clear` drops the selection |
+| `reader` | `on?` | reader view of the active tab; `on` omitted toggles. Chromium only with a page open: others get a toast. Asks the page for its article (validated in `reader.rs`), then pushes `onReader` |
 | `hibernate` | `id` | unload engine now, keep tab |
 | `agent_resume` | `id` | the human hands an agent tab back ("Devolver para a IA") |
 | `agent_stop` | | "Parar IA": revoke the agent until restart, rotate the token |
@@ -54,6 +55,7 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
 - `window.tandem.onToast(text)` — short user message.
 - `window.tandem.onThumb(id, dataUrl)` — page picture (JPEG data URL, full size) of the active Chromium tab, sent about a second after a page finishes loading or a tab is shown (at most every 4 s per tab). The UI shrinks it, keeps at most 40 in memory and never saves them.
 - `window.tandem.onFind({n, ok})` — answer to `find`: `n` matches in the page text, `ok` true when one was selected.
+- `window.tandem.onReader(id, article)` — article for the reader view of tab `id`: `{title, byline, site, lang, minutes, blocks}`, blocks being `{t:"h2"|"h3"|"p"|"li"|"quote"|"pre", x}` or `{t:"img", src, alt}` (https only). `null` when the page has no article; the UI then shows a notice. The UI draws it with `textContent` only.
 
 ```jsonc
 {
