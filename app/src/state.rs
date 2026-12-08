@@ -23,6 +23,10 @@ pub struct TabView {
     pub group_suggested: bool,
     pub workspace: String,
     pub zoom: f64,
+    /// Created for an AI agent (workspace "Agentes").
+    pub agent: bool,
+    /// Why the agent is waiting for the human, when it is.
+    pub agent_waiting: Option<String>,
 }
 
 #[derive(Serialize)]
@@ -81,6 +85,8 @@ mod tests {
             group_suggested: false,
             workspace: "Geral".into(),
             zoom: 1.0,
+            agent: false,
+            agent_waiting: None,
         };
         let json = serde_json::to_value(tab).unwrap();
         assert_eq!(json["groupSuggested"], false);

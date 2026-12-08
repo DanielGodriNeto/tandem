@@ -58,6 +58,8 @@ pub enum UserEvent {
     /// Servo crashed or showed nothing; the reason is user-facing text.
     ServoFailed(servo::WebViewId, &'static str),
     Ui(String),
+    /// A command from an AI agent on the pipe (docs/AI-MODE.md).
+    Agent(agent::AgentJob),
 }
 
 fn window_bounds(window: &Window) -> Bounds {
@@ -140,7 +142,8 @@ impl Browser {
             .expect("ui webview");
         let ui_hwnd = zorder::first_webview(&window);
         let model = build_model(event_loop, &window, proxy.clone());
-        hibernate::spawn_ticker(proxy);
+        hibernate::spawn_ticker(proxy.clone());
+        agent::start(proxy);
         let browser = Self { window, ui, ui_hwnd, model, saved_session: String::new() };
         browser.lower_ui();
         browser
@@ -257,6 +260,12 @@ impl ApplicationHandler<UserEvent> for App {
                 }
             }
             UserEvent::Ui(body) => b.on_ui(&body),
+            UserEvent::Agent(job) => {
+                let changed = agent::execute(&mut b.model.tabs, &b.model.settings, job, unix_now());
+                if changed {
+                    b.push_state();
+                }
+            }
         }
     }
 

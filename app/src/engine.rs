@@ -46,6 +46,11 @@ pub trait Engine {
     /// Cookies this engine holds for `url`, as Set-Cookie strings.
     /// Used only to carry a login across an engine swap; never logged.
     fn cookies(&self, url: &str) -> Vec<String>;
+    /// Runs `js` in the page and passes the JSON text of its value to `done`
+    /// when finished. False when this engine cannot (only Chromium can).
+    fn eval(&self, _js: &str, _done: Box<dyn Fn(String) + Send>) -> bool {
+        false
+    }
     /// Servo's id for this tab's view, so Servo callbacks can find the tab.
     fn servo_id(&self) -> Option<servo::WebViewId> {
         None

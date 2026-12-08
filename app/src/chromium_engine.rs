@@ -104,7 +104,9 @@ impl Engine for ChromiumEngine {
     }
 
     fn load(&self, url: &str) {
-        let _ = self.view.load_url(url);
+        if self.view.load_url(url).is_ok() {
+            self.info.borrow_mut().loading = true;
+        }
     }
 
     fn back(&self) {
@@ -142,6 +144,10 @@ impl Engine for ChromiumEngine {
     fn snapshot(&self) -> (Option<String>, Option<String>) {
         let info = self.info.borrow();
         (info.url.clone(), info.title.clone())
+    }
+
+    fn eval(&self, js: &str, done: Box<dyn Fn(String) + Send>) -> bool {
+        self.view.evaluate_script_with_callback(js, done).is_ok()
     }
 
     fn cookies(&self, url: &str) -> Vec<String> {

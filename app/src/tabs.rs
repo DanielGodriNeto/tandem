@@ -3,6 +3,7 @@
 
 use std::time::Instant;
 
+use crate::agent::rules as scope;
 use crate::closed::{ClosedStack, ClosedTab};
 use crate::engine::{Bounds, Engine, EngineKind};
 use crate::factory::EngineFactory;
@@ -15,6 +16,10 @@ use crate::settings::Settings;
 use crate::state::{GroupView, TabView};
 use crate::grouping::{self, GroupModel};
 use crate::tab_meta::{group_color, initial_title, is_internal};
+
+mod agent;
+
+pub use agent::{AgentInfo, AgentTab};
 
 pub const START_PAGE: &str = "tandem://start";
 const DEFAULT_WORKSPACE: &str = "Geral";
@@ -39,6 +44,8 @@ struct Tab {
     workspace: String,
     zoom: f64,
     last_active: Instant,
+    /// Set only on tabs the browser created for an AI agent.
+    agent: Option<AgentTab>,
 }
 
 /// What a page did, for the history.
@@ -112,9 +119,14 @@ impl Tabs {
     }
 
     pub fn close(&mut self, id: u32, settings: &Settings) {
+        self.close_tab(id, settings, true);
+    }
+
+    /// Removes a tab; `remember` puts it on the reopen stack.
+    fn close_tab(&mut self, id: u32, settings: &Settings, remember: bool) {
         let Some(i) = self.position(id) else { return };
         let tab = self.tabs.remove(i);
-        if !is_internal(&tab.url) {
+        if remember && !is_internal(&tab.url) {
             self.closed.push(ClosedTab { url: tab.url.clone(), title: tab.title.clone() });
         }
         if self.tabs.is_empty() {
@@ -138,7 +150,7 @@ impl Tabs {
     }
 
     fn active_workspace(&self) -> String {
-        let active = self.tabs.get(self.active);
+        let active = self.tabs.get(self.active).filter(|t| t.workspace != scope::WORKSPACE);
         active.map_or_else(|| DEFAULT_WORKSPACE.to_string(), |t| t.workspace.clone())
     }
 
@@ -163,6 +175,7 @@ impl Tabs {
             workspace,
             zoom: 1.0,
             last_active: Instant::now(),
+            agent: None,
         };
         self.next_id += 1;
         self.tabs.push(tab);
@@ -246,7 +259,7 @@ impl Tabs {
 
     /// Manual swap of the active tab; the choice is remembered for the site.
     pub fn swap_engine(&mut self) {
-        let current = self.tabs.get(self.active).and_then(|t| t.engine.as_ref());
+        let current = self.tabs.get(self.active).filter(|t| t.agent.is_none()).and_then(|t| t.engine.as_ref());
         let Some(kind) = current.map(|e| e.kind().other()) else { return };
         self.rebuild_on(self.active, kind);
     }
@@ -287,7 +300,11 @@ impl Tabs {
             self.sync_views();
             return;
         }
-        let wanted = pick_engine(&url, &self.rules, settings.engine_policy());
+        let wanted = if tab.agent.is_some() {
+            EngineKind::Chromium
+        } else {
+            pick_engine(&url, &self.rules, settings.engine_policy())
+        };
         let reusable = tab.engine.as_ref().filter(|e| e.kind() == wanted);
         if let Some(engine) = reusable {
             engine.load(&url);
@@ -347,7 +364,7 @@ impl Tabs {
             .map(|(i, t)| Candidate {
                 id: t.id,
                 active: i == self.active,
-                pinned: t.pinned,
+                pinned: t.pinned || t.agent.is_some(),
                 live_web: t.engine.is_some(),
                 last_active: t.last_active,
             })
@@ -420,7 +437,8 @@ impl Tabs {
     }
 
     pub fn set_workspace(&mut self, id: u32, workspace: &str) {
-        if workspace.trim().is_empty() || self.position(id).is_none() {
+        let agent_tab = self.tabs.iter().any(|t| t.id == id && t.agent.is_some());
+        if workspace.trim().is_empty() || self.position(id).is_none() || agent_tab || workspace == scope::WORKSPACE {
             return;
         }
         self.ensure_workspace(workspace);
@@ -476,6 +494,8 @@ impl Tabs {
                 group_suggested: t.group_suggested,
                 workspace: t.workspace.clone(),
                 zoom: t.zoom,
+                agent: t.agent.is_some(),
+                agent_waiting: t.agent.as_ref().and_then(|a| a.waiting.clone()),
             })
             .collect()
     }
@@ -498,9 +518,11 @@ impl Tabs {
     // ---- session ----
 
     pub fn session(&self) -> Session {
-        let tabs = self
-            .tabs
-            .iter()
+        let saved: Vec<&Tab> = self.tabs.iter().filter(|t| t.agent.is_none()).collect();
+        let active_id = self.tabs.get(self.active).map(|t| t.id);
+        let active = saved.iter().position(|t| Some(t.id) == active_id).unwrap_or(0);
+        let tabs = saved
+            .into_iter()
             .map(|t| SessionTab {
                 url: t.url.clone(),
                 title: t.title.clone(),
@@ -510,7 +532,8 @@ impl Tabs {
                 workspace: t.workspace.clone(),
             })
             .collect();
-        Session { tabs, active: self.active, workspaces: self.workspaces.clone() }
+        let workspaces = self.workspaces.iter().filter(|w| *w != scope::WORKSPACE).cloned().collect();
+        Session { tabs, active, workspaces }
     }
 
     /// Recreates saved tabs; all but the active one start hibernated.
@@ -519,7 +542,7 @@ impl Tabs {
         if session.tabs.is_empty() {
             return false;
         }
-        for name in &session.workspaces {
+        for name in session.workspaces.iter().filter(|w| *w != scope::WORKSPACE) {
             self.ensure_workspace(name);
         }
         for saved in &session.tabs {
@@ -532,7 +555,11 @@ impl Tabs {
 
     fn push_restored(&mut self, saved: &SessionTab) {
         let hibernated = !is_internal(&saved.url);
-        self.push_tab(saved.url.clone(), saved.title.clone(), saved.workspace.clone(), hibernated);
+        let workspace = match saved.workspace.as_str() {
+            scope::WORKSPACE => DEFAULT_WORKSPACE.to_string(),
+            other => other.to_string(),
+        };
+        self.push_tab(saved.url.clone(), saved.title.clone(), workspace, hibernated);
         if let Some(tab) = self.tabs.last_mut() {
             tab.pinned = saved.pinned;
             tab.group = saved.group.clone();
@@ -569,6 +596,9 @@ fn refresh_tab(tab: &mut Tab, out: &mut Refresh) {
     tab.url = new_url.unwrap_or_else(|| tab.url.clone());
     tab.title = new_title.unwrap_or_else(|| tab.title.clone());
     out.changed = true;
+    if tab.agent.is_some() {
+        return;
+    }
     let (url, title) = (tab.url.clone(), tab.title.clone());
     out.events.push(if url_changed {
         PageEvent::Committed { url, title }
