@@ -86,7 +86,7 @@
   ].map((r, i) => ({ id: i + 1, url: r[0], title: r[1], time: now - i * 2400 - (i > 7 ? 86400 : 0) }));
 
   function tab(id, url, title, engine, o) {
-    return Object.assign({ id, url, title, engine, active: false, pinned: false, hibernated: false, loading: false, group: null, groupSuggested: false, workspace: "Geral", zoom: 1 }, o);
+    return Object.assign({ id, url, title, engine, active: false, pinned: false, hibernated: false, loading: false, group: null, groupSuggested: false, workspace: "Geral", zoom: 1, reader: false }, o);
   }
   function bm(id, url, title, folder) { return { id, url, title, folder }; }
 
@@ -130,7 +130,7 @@
 
   function openIn(t, text) {
     const url = resolve(text);
-    t.url = url; t.engine = engineFor(url); t.title = titleFor(url, text); t.hibernated = false;
+    t.reader = false; t.url = url; t.engine = engineFor(url); t.title = titleFor(url, text); t.hibernated = false;
     addHistory(url, t.title);
     if (!U.isInternal(url)) load(t);
   }
@@ -196,6 +196,14 @@
     set_group(m) { const t = find(m.id); if (t) { t.group = m.group; t.groupSuggested = false; } },
     set_workspace(m) { const t = find(m.id); if (t) t.workspace = m.workspace; },
     swap() { const t = active(); if (!t || t.engine === "internal") return; t.engine = t.engine === "servo" ? "chromium" : "servo"; toast("Aba movida para " + (t.engine === "servo" ? "Servo" : "Chromium")); load(t); },
+    reader(m) {
+      const t = active();
+      const want = m.on == null ? !(t && t.reader) : m.on;
+      if (!want) { if (t) t.reader = false; return; }
+      if (!t || t.engine !== "chromium") return toast("O modo leitura só funciona em abas Chromium com uma página aberta. Troque o motor da aba.");
+      t.reader = true;
+      setTimeout(() => { emit(); window.tandem.onReader(t.id, sampleArticle(t)); }, 40);
+    },
     back() { const t = active(); if (t) load(t); },
     forward() { const t = active(); if (t) load(t); },
     reload() { const t = active(); if (t) load(t); },
@@ -222,6 +230,20 @@
       const g = S.groups.find((x) => x.name === m.from); if (g) g.name = m.to;
     },
   };
+
+  /* Stands in for the core's article extraction. */
+  function sampleArticle(t) {
+    const para = "Este é um parágrafo de exemplo para o modo leitura, com texto suficiente para mostrar a medida da linha, o espaçamento entre linhas e o ritmo da leitura em uma tela larga. ";
+    return {
+      title: t.title, byline: "Equipe Godri", site: T.util.host(t.url), lang: "pt", minutes: 4,
+      blocks: [
+        { t: "h2", x: "Uma seção para começar" }, { t: "p", x: para.repeat(2) }, { t: "p", x: para },
+        { t: "quote", x: "Uma citação curta destaca uma ideia do texto." },
+        { t: "h3", x: "Detalhes" }, { t: "li", x: "Primeiro item de uma lista de exemplo" }, { t: "li", x: "Segundo item da mesma lista" },
+        { t: "pre", x: "fn main() {\n    println!(\"olá\");\n}" }, { t: "p", x: para.repeat(3) },
+      ],
+    };
+  }
 
   /* Stands in for the core's page capture: a plain picture per site. */
   function fakeThumb() {

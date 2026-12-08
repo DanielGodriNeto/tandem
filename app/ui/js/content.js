@@ -1,18 +1,19 @@
 (function (T) {
   "use strict";
   const { h, mount } = T.dom, U = T.util;
-  let internal, mock, startRoot, setRoot, shown = "", mockKey = "", held = false;
+  let internal, mock, startRoot, setRoot, readRoot, shown = "", mockKey = "", held = false;
 
   function kindOf(tab) {
     if (!tab) return "none";
     if (tab.url.indexOf("tandem://start") === 0) return "start";
     if (tab.url.indexOf("tandem://settings") === 0) return "settings";
+    if (T.reader.has(tab)) return "reader";
     return "web";
   }
 
   function showInternal(kind) {
     if (shown !== kind) {
-      mount(internal, kind === "start" ? startRoot : setRoot);
+      mount(internal, kind === "start" ? startRoot : kind === "reader" ? readRoot : setRoot);
       internal.scrollTop = 0;
       shown = kind;
     }
@@ -36,7 +37,11 @@
     const kind = kindOf(tab);
     internal.classList.remove("on");
     mock.classList.remove("on");
-    if (kind === "start" || kind === "settings") {
+    T.reader.prune();
+    if (kind === "reader") {
+      showInternal(kind);
+      T.reader.update(tab);
+    } else if (kind === "start" || kind === "settings") {
       showInternal(kind);
       (kind === "start" ? T.startpage : T.settingsPage).update();
     } else if (kind === "web" && T.ipc.isMock) {
@@ -52,6 +57,7 @@
     mock = document.getElementById("mock-page");
     startRoot = T.startpage.build();
     setRoot = T.settingsPage.build();
+    readRoot = T.reader.build();
   }
 
   /* Mock-mode counterpart of the core hiding engine views when layout height is 0. */
