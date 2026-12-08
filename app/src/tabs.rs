@@ -15,6 +15,7 @@ use crate::servo_engine::ServoHost;
 use crate::session::{Session, SessionTab};
 use crate::settings::Settings;
 use crate::state::{GroupView, TabView};
+use crate::tile::{self, Tile};
 use crate::grouping::{self, GroupModel};
 use crate::tab_meta::{group_color, initial_title, is_internal};
 
@@ -84,6 +85,8 @@ pub struct Tabs {
     closed: ClosedStack,
     workspaces: Vec<String>,
     model: GroupModel,
+    /// Tabs shown side by side while one of them is active.
+    tile: Tile,
 }
 
 impl Tabs {
@@ -98,6 +101,7 @@ impl Tabs {
             closed: ClosedStack::default(),
             workspaces: vec![DEFAULT_WORKSPACE.to_string()],
             model: grouping::load(),
+            tile: Tile::default(),
         }
     }
 
@@ -150,6 +154,7 @@ impl Tabs {
     fn close_tab(&mut self, id: u32, settings: &Settings, remember: bool) {
         let Some(i) = self.position(id) else { return };
         let tab = self.tabs.remove(i);
+        self.tile.remove(id);
         if remember && !is_internal(&tab.url) {
             self.closed.push(ClosedTab { url: tab.url.clone(), title: tab.title.clone() });
         }
@@ -282,25 +287,90 @@ impl Tabs {
         true
     }
 
-    /// Shows the active tab's engine inside the UI's layout rect and hides
-    /// everything else, including the Servo window.
+    /// Positions of the tiled tabs that can still be shown side by side, in
+    /// screen order; empty when fewer than two qualify.
+    fn tile_members(&self) -> Vec<usize> {
+        let members: Vec<usize> = self
+            .tile
+            .ids()
+            .iter()
+            .filter_map(|id| self.position(*id))
+            .filter(|i| self.tile_ready(&self.tabs[*i]))
+            .collect();
+        if members.len() < tile::MIN_TILES {
+            return Vec::new();
+        }
+        members
+    }
+
+    /// A tab can sit in a tile when a Chromium view shows its page.
+    fn tile_ready(&self, tab: &Tab) -> bool {
+        tab.agent.is_none() && tab.reader.is_none() && tab.engine.as_ref().is_some_and(|e| e.kind() == EngineKind::Chromium)
+    }
+
+    /// Tabs on screen now with the rect each one fills.
+    fn shown_views(&self) -> Vec<(usize, Bounds)> {
+        let Some(area) = self.layout else { return Vec::new() };
+        let members = self.tile_members();
+        if members.contains(&self.active) {
+            let rects = tile::layout(area, members.len());
+            return members.into_iter().zip(rects).collect();
+        }
+        let page = self.tabs.get(self.active).filter(|t| t.reader.is_none() && t.engine.is_some());
+        page.map(|_| vec![(self.active, area)]).unwrap_or_default()
+    }
+
+    /// Shows the engines of the tabs on screen inside the UI's layout rect and
+    /// hides everything else, including the Servo window.
     fn sync_views(&self) {
+        let shown = self.shown_views();
         for (i, tab) in self.tabs.iter().enumerate() {
             let Some(engine) = &tab.engine else { continue };
-            if i != self.active || self.layout.is_none() || tab.reader.is_some() {
+            if !shown.iter().any(|(j, _)| *j == i) {
                 engine.set_visible(false);
             }
         }
-        let shown = self.tabs.get(self.active).filter(|t| t.reader.is_none()).and_then(|t| t.engine.as_ref()).zip(self.layout);
-        let Some((engine, bounds)) = shown else {
+        if shown.is_empty() {
             self.factory.servo.window.set_visible(false);
             return;
-        };
-        engine.set_bounds(bounds);
-        if engine.kind() == EngineKind::Chromium {
-            self.factory.servo.window.set_visible(false);
         }
-        engine.set_visible(true);
+        for (i, bounds) in shown {
+            let Some(engine) = self.tabs[i].engine.as_ref() else { continue };
+            engine.set_bounds(bounds);
+            if engine.kind() == EngineKind::Chromium {
+                self.factory.servo.window.set_visible(false);
+            }
+            engine.set_visible(true);
+        }
+    }
+
+    /// Ids of the tabs shown side by side (empty when not tiled).
+    pub fn tiled_ids(&self) -> Vec<u32> {
+        self.tile_members().into_iter().map(|i| self.tabs[i].id).collect()
+    }
+
+    /// Shows `ids` side by side (2 to 4 Chromium tabs); the first becomes
+    /// active unless the active tab is one of them.
+    pub fn tile_tabs(&mut self, ids: &[u32], settings: &Settings) -> Result<(), &'static str> {
+        let ready = ids.iter().all(|id| self.position(*id).is_some_and(|i| self.tile_ready(&self.tabs[i])));
+        if !ready {
+            return Err("Só abas Chromium abertas podem ficar lado a lado.");
+        }
+        if !self.tile.set(ids) {
+            return Err("Escolha de 2 a 4 abas diferentes para o lado a lado.");
+        }
+        if !self.tile.contains(self.tabs[self.active].id) {
+            if let Some(i) = self.position(ids[0]) {
+                self.activate(i, settings);
+            }
+        }
+        self.sync_views();
+        Ok(())
+    }
+
+    pub fn untile(&mut self) {
+        self.tile.clear();
+        self.sync_views();
     }
 
     /// Stores the content rect the UI reported. No-op when unchanged.
@@ -475,7 +545,7 @@ impl Tabs {
     /// Unloads a tab's engine now. The active tab is never hibernated.
     pub fn hibernate(&mut self, id: u32) -> bool {
         match self.position(id) {
-            Some(i) if i != self.active => self.unload(i),
+            Some(i) if i != self.active && !self.tile.contains(id) => self.unload(i),
             _ => false,
         }
     }
@@ -500,7 +570,7 @@ impl Tabs {
             .map(|(i, t)| Candidate {
                 id: t.id,
                 active: i == self.active,
-                pinned: t.pinned || t.agent.is_some(),
+                pinned: t.pinned || t.agent.is_some() || self.tile.contains(t.id),
                 live_web: t.engine.is_some(),
                 last_active: t.last_active,
             })
@@ -628,6 +698,7 @@ impl Tabs {
     // ---- snapshots ----
 
     pub fn view(&self) -> Vec<TabView> {
+        let tiled = self.tiled_ids();
         self.tabs
             .iter()
             .enumerate()
@@ -646,6 +717,7 @@ impl Tabs {
                 zoom: t.zoom,
                 agent: t.agent.is_some(),
                 reader: t.reader.is_some(),
+                tiled: tiled.contains(&t.id),
                 audible: t.engine.as_ref().is_some_and(|e| e.audible()),
                 muted: t.engine.as_ref().is_some_and(|e| e.muted()),
                 agent_waiting: t.agent.as_ref().and_then(|a| a.waiting.as_ref()).map(|w| w.text.clone()),

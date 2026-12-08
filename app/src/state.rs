@@ -28,6 +28,8 @@ pub struct TabView {
     pub agent: bool,
     /// Shown as an article (reader view); the text arrives with `onReader`.
     pub reader: bool,
+    /// Shown side by side with other tabs (tiling).
+    pub tiled: bool,
     /// The page is making sound (a muted page still counts).
     pub audible: bool,
     /// The tab is muted.
@@ -108,6 +110,7 @@ mod tests {
             zoom: 1.0,
             agent: false,
             reader: false,
+            tiled: false,
             audible: true,
             muted: false,
             agent_waiting: None,
