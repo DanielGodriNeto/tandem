@@ -1,0 +1,98 @@
+# Tandem — UI ↔ core contract (v2)
+
+The browser chrome is an HTML app (`app/ui/`) running in a WebView2 layer that
+covers the whole window. Page content (Servo or Chromium views) is drawn ABOVE it,
+inside the rectangle the UI reports with `layout`. Anything the UI draws inside
+that rectangle is hidden while a web tab is active. Internal pages
+(`tandem://start`, `tandem://settings`) have no engine: the core hides every
+engine view and the UI draws the page in that rectangle.
+
+UI files are served by the core from the custom protocol `tandem://ui/<path>`
+(on Windows WebView2 exposes it as `http://tandem.localhost/<path>`; use only
+relative paths inside the UI). `index.html` must also work opened directly from
+disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
+
+## UI → core
+
+`window.ipc.postMessage(JSON.stringify({cmd, ...}))`. Unknown commands are ignored.
+
+| cmd | fields | effect |
+|---|---|---|
+| `ready` | | core replies with a full `onState` |
+| `layout` | `x, y, width, height` (CSS px, relative to window) | content rect for engine views |
+| `navigate` | `text` | URL or search text, active tab |
+| `new_tab` | `url?` | default `tandem://start` |
+| `select` | `id` | |
+| `close` | `id` | |
+| `reopen_closed` | | last closed tab |
+| `move_tab` | `id, index` | reorder |
+| `pin` | `id, pinned` | |
+| `set_group` | `id, group` (string or null) | user feedback for the grouping model |
+| `set_workspace` | `id, workspace` | |
+| `swap` | | active tab to the other engine |
+| `back` / `forward` / `reload` / `stop` | | active tab |
+| `zoom` | `level` (0.25–5.0) | active tab |
+| `hibernate` | `id` | unload engine now, keep tab |
+| `settings_set` | `settings` (full object) | persisted to `%APPDATA%\Tandem\settings.json` |
+| `bookmark_add` | `url, title, folder?` | |
+| `bookmark_remove` | `id` | |
+| `note_save` | `id?, text, url?` | |
+| `note_remove` | `id` | |
+| `reading_add` | `url, title` | |
+| `reading_remove` | `id` | |
+| `history_clear` | | |
+| `history_remove` | `id` | |
+| `download_open` | `id` | open the file's folder |
+| `group_rename` | `from, to` | |
+
+## core → UI
+
+- `window.tandem.onState(state)` — full snapshot, sent after every change.
+- `window.tandem.onToast(text)` — short user message.
+
+```jsonc
+{
+  "tabs": [{
+    "id": 1, "url": "https://…", "title": "…",
+    "engine": "servo" | "chromium" | "internal",
+    "active": true, "pinned": false, "hibernated": false, "loading": false,
+    "group": "Trabalho" | null,          // null = ungrouped
+    "groupSuggested": true,             // set by the model, not by the user
+    "workspace": "Geral",
+    "zoom": 1.0
+  }],
+  "closedCount": 2,
+  "workspaces": ["Geral", "Trabalho"],
+  "groups": [{ "name": "Trabalho", "color": "#4fa3a5" }],
+  "bookmarks": [{ "id": 1, "url": "", "title": "", "folder": "Favoritos" }],
+  "history": [{ "id": 1, "url": "", "title": "", "time": 1765100000 }],   // newest first, max 300
+  "notes": [{ "id": 1, "text": "", "url": null, "time": 0 }],
+  "reading": [{ "id": 1, "url": "", "title": "", "time": 0 }],
+  "downloads": [{ "id": 1, "url": "", "file": "C:\\…\\x.zip", "state": "running" | "done" | "failed" }],
+  "memory": { "appMB": 480, "liveTabs": 3, "hibernatedTabs": 2 },
+  "settings": { /* see below */ }
+}
+```
+
+## Settings (UI owns defaults; core reads the fields it needs)
+
+```jsonc
+{
+  "theme": "dark" | "light" | "system",
+  "accent": "#e8743b",
+  "density": "compact" | "comfortable",
+  "tabPosition": "top" | "left",
+  "panelSide": "left" | "right",
+  "showStatusBar": true,
+  "searchEngine": "duckduckgo" | "google" | "bing" | "brave" | "startpage",
+  "enginePolicy": "auto" | "servo" | "chromium",
+  "hibernateMinutes": 15,            // 0 = never
+  "autoGroup": true,
+  "restoreSession": true,
+  "startPage": {
+    "speedDial": [{ "title": "YouTube", "url": "https://youtube.com" }],
+    "showClock": true, "showWeather": true, "showStats": true,
+    "city": "", "background": "default"
+  }
+}
+```
