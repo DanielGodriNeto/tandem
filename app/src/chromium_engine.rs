@@ -50,6 +50,21 @@ fn with_downloads(
         })
 }
 
+/// Injects the gesture script and listens for its messages. Agent tabs get none.
+fn with_gestures(
+    builder: wry::WebViewBuilder,
+    nonce: String,
+    enabled: bool,
+    proxy: EventLoopProxy<UserEvent>,
+) -> wry::WebViewBuilder {
+    let script = crate::gesture::script(&nonce, enabled);
+    builder.with_initialization_script(script).with_ipc_handler(move |request| {
+        if let Some(gesture) = crate::gesture::from_message(&nonce, request.body()) {
+            let _ = proxy.send_event(UserEvent::Gesture(gesture));
+        }
+    })
+}
+
 pub struct ChromiumEngine {
     view: Rc<wry::WebView>,
     /// `CapturePreview` only completes for a shown view.
@@ -70,6 +85,7 @@ impl ChromiumEngine {
         proxy: EventLoopProxy<UserEvent>,
         downloads: Rc<RefCell<Downloads>>,
         for_agent: bool,
+        gestures: bool,
     ) -> wry::Result<Self> {
         let first_url = if cookies.is_empty() { url } else { "about:blank" };
         let info = Rc::new(RefCell::new(PageInfo::default()));
@@ -77,8 +93,10 @@ impl ChromiumEngine {
         let (load_info, load_proxy) = (info.clone(), proxy.clone());
         let audio_proxy = proxy.clone();
         let key_proxy = proxy.clone();
+        let gesture_proxy = proxy.clone();
+        let nonce = crate::gesture::new_nonce();
         let builder = with_downloads(wry::WebViewBuilder::new(), downloads, proxy, for_agent);
-        let view = builder
+        let view = with_gestures(builder, nonce, gestures && !for_agent, gesture_proxy)
             .with_navigation_handler(move |next| !for_agent || crate::agent::rules::allows_navigation(&next))
             .with_url(first_url)
             .with_bounds(to_rect(bounds))
@@ -202,6 +220,10 @@ impl Engine for ChromiumEngine {
             return crate::webview2_ext::capture(&self.view, png, done);
         }
         self.capture_parked(png, done)
+    }
+
+    fn set_gestures(&self, on: bool) {
+        self.run(&crate::gesture::enabled_script(on));
     }
 
     fn audible(&self) -> bool {

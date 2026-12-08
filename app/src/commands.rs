@@ -241,6 +241,7 @@ impl Model {
         let Some(new) = Settings::from_value(value) else { return };
         self.settings = new;
         settings::save(&self.settings);
+        self.tabs.set_gestures(self.settings.gestures());
         if let Some(agent) = &self.agent {
             agent.set_enabled(self.settings.agent_mode());
         }

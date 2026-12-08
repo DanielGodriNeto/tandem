@@ -109,6 +109,19 @@ impl Tabs {
         self.tabs.is_empty()
     }
 
+    /// Id of the active tab, if there is one.
+    pub fn active_id(&self) -> Option<u32> {
+        self.tabs.get(self.active).map(|t| t.id)
+    }
+
+    /// Turns mouse gestures on or off for every Chromium view, now and later.
+    pub fn set_gestures(&self, on: bool) {
+        self.factory.gestures.set(on);
+        for engine in self.tabs.iter().filter_map(|t| t.engine.as_ref()) {
+            engine.set_gestures(on);
+        }
+    }
+
     pub fn is_active(&self, id: u32) -> bool {
         self.tabs.get(self.active).is_some_and(|t| t.id == id)
     }

@@ -18,6 +18,8 @@ pub struct EngineFactory {
     pub proxy: EventLoopProxy<UserEvent>,
     /// Where new Chromium views are placed until the UI reports a layout.
     pub bounds: Cell<Bounds>,
+    /// Whether new Chromium views start with mouse gestures on.
+    pub gestures: Cell<bool>,
     pub downloads: Rc<RefCell<Downloads>>,
 }
 
@@ -37,6 +39,7 @@ impl EngineFactory {
                     self.proxy.clone(),
                     self.downloads.clone(),
                     for_agent,
+                    self.gestures.get(),
                 )?;
                 Ok(Box::new(engine))
             }

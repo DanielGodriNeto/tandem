@@ -80,6 +80,7 @@ pub enum UserEvent {
     Shot(bool, Option<Vec<u8>>),
     /// A Godri shortcut pressed while a Chromium page had the keyboard.
     Key(shortcut_keys::KeyPress),
+    Gesture(gesture::Gesture),
 }
 
 fn window_bounds(window: &Window) -> Bounds {
@@ -232,6 +233,21 @@ impl Browser {
         let _ = self.ui.evaluate_script(&shortcut_keys::replay_script(press));
     }
 
+    /// Runs what a mouse gesture on the active page asks for.
+    fn page_gesture(&mut self, gesture: gesture::Gesture) {
+        let command = match gesture {
+            gesture::Gesture::Back => UiCommand::Back,
+            gesture::Gesture::Forward => UiCommand::Forward,
+            gesture::Gesture::NewTab => UiCommand::NewTab { url: None },
+            gesture::Gesture::CloseTab => match self.model.tabs.active_id() {
+                Some(id) => UiCommand::Close { id },
+                None => return,
+            },
+        };
+        let _ = self.model.dispatch(command, unix_now());
+        self.push_state();
+    }
+
     fn find_result(&self, json: &str) {
         let script = format!("window.tandem && window.tandem.onFind && window.tandem.onFind({json})");
         let _ = self.ui.evaluate_script(&script);
@@ -274,6 +290,7 @@ fn build_model(
         servo,
         proxy,
         bounds: Cell::new(bounds),
+        gestures: Cell::new(settings.gestures()),
         downloads: downloads.clone(),
     };
     let mut tabs = Tabs::new(factory);
@@ -329,6 +346,7 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::Reader(id, url, json) => b.reader_ready(id, &url, &json),
             UserEvent::Shot(area, png) => b.shot_ready(area, png),
             UserEvent::Key(press) => b.page_key(&press),
+            UserEvent::Gesture(gesture) => b.page_gesture(gesture),
             UserEvent::Agent(job) => {
                 let effects = agent::execute(&mut b.model.tabs, &mut b.model.settings, job, unix_now());
                 if effects.changed {

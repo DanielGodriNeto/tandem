@@ -57,6 +57,8 @@ pub trait Engine {
     fn capture(&self, _png: bool, _done: Box<dyn FnOnce(Option<Vec<u8>>)>) -> bool {
         false
     }
+    /// Turns mouse gestures on or off in this view (Chromium only).
+    fn set_gestures(&self, _on: bool) {}
     /// True while the page makes sound (a muted page still counts).
     fn audible(&self) -> bool {
         false
