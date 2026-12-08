@@ -2,3 +2,4 @@ target/
 build*.log
 *.ppm
 .claude/
+.codegraph/
