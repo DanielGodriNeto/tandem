@@ -231,6 +231,10 @@ impl Engine for ChromiumEngine {
         self.capture_parked(png, done)
     }
 
+    fn capture_full(&self, done: Box<dyn FnOnce(Option<Vec<u8>>)>) -> bool {
+        crate::webview2_ext::capture_full(&self.view, done)
+    }
+
     fn view_id(&self) -> Option<u64> {
         Some(self.view_id)
     }

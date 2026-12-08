@@ -7,8 +7,8 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     ICoreWebView2_8, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG,
     COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN,
 };
-use webview2_com::{AcceleratorKeyPressedEventHandler, CapturePreviewCompletedHandler, FocusChangedEventHandler, IsDocumentPlayingAudioChangedEventHandler};
-use windows::core::{Interface, BOOL};
+use webview2_com::{AcceleratorKeyPressedEventHandler, CallDevToolsProtocolMethodCompletedHandler, CapturePreviewCompletedHandler, FocusChangedEventHandler, IsDocumentPlayingAudioChangedEventHandler};
+use windows::core::{w, Interface, BOOL, HSTRING};
 use windows::Win32::System::Com::{IStream, STATFLAG_NONAME, STATSTG, STREAM_SEEK_SET};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_MENU, VK_SHIFT};
 use windows::Win32::UI::Shell::SHCreateMemStream;
@@ -31,6 +31,63 @@ pub fn capture(view: &wry::WebView, png: bool, done: Box<dyn FnOnce(Option<Vec<u
     }));
     // SAFETY: the stream and handler outlive the call; WebView2 holds its own references.
     unsafe { view.webview().CapturePreview(format, &stream, &handler) }.is_ok()
+}
+
+/// Tallest full-page capture, in CSS pixels; longer pages are cut here.
+const MAX_FULL_HEIGHT: f64 = 16_000.0;
+/// Widest full-page capture, in CSS pixels.
+const MAX_FULL_WIDTH: f64 = 8_000.0;
+
+/// The size of the whole page from a `Page.getLayoutMetrics` reply, capped.
+pub fn full_page_size(metrics_json: &str) -> Option<(f64, f64)> {
+    let value: serde_json::Value = serde_json::from_str(metrics_json).ok()?;
+    let size = value.get("cssContentSize")?;
+    let (w, h) = (size.get("width")?.as_f64()?, size.get("height")?.as_f64()?);
+    if !(w >= 1.0 && h >= 1.0) {
+        return None;
+    }
+    Some((w.min(MAX_FULL_WIDTH).ceil(), h.min(MAX_FULL_HEIGHT).ceil()))
+}
+
+/// The `Page.captureScreenshot` parameters for a whole page of this size.
+pub fn full_page_params(width: f64, height: f64) -> String {
+    serde_json::json!({
+        "format": "png",
+        "captureBeyondViewport": true,
+        "fromSurface": true,
+        "clip": { "x": 0, "y": 0, "width": width, "height": height, "scale": 1 }
+    })
+    .to_string()
+}
+
+/// The PNG bytes inside a `Page.captureScreenshot` reply.
+pub fn screenshot_bytes(reply_json: &str) -> Option<Vec<u8>> {
+    let value: serde_json::Value = serde_json::from_str(reply_json).ok()?;
+    let bytes = crate::capture::decode_base64(value.get("data")?.as_str()?)?;
+    (bytes.len() as u64 <= MAX_CAPTURE && crate::capture::is_png(&bytes)).then_some(bytes)
+}
+
+/// Takes a picture of the whole page, below the fold too, through the DevTools
+/// protocol. Same contract as [`capture`].
+pub fn capture_full(view: &wry::WebView, done: Box<dyn FnOnce(Option<Vec<u8>>)>) -> bool {
+    let core = view.webview();
+    let shot_core = core.clone();
+    let metrics = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |result, json| {
+        let Some((w, h)) = result.ok().and_then(|()| full_page_size(&json)) else {
+            done(None);
+            return Ok(());
+        };
+        let finish = CallDevToolsProtocolMethodCompletedHandler::create(Box::new(move |result, json| {
+            done(result.ok().and_then(|()| screenshot_bytes(&json)));
+            Ok(())
+        }));
+        let params = HSTRING::from(full_page_params(w, h));
+        // SAFETY: strings and handler outlive the call; WebView2 keeps its own references.
+        let _ = unsafe { shot_core.CallDevToolsProtocolMethod(w!("Page.captureScreenshot"), &params, &finish) };
+        Ok(())
+    }));
+    // SAFETY: as above.
+    unsafe { core.CallDevToolsProtocolMethod(w!("Page.getLayoutMetrics"), w!("{}"), &metrics) }.is_ok()
 }
 
 /// Everything in `stream`, from the start; `None` when empty or too large.
@@ -133,4 +190,39 @@ pub fn on_got_focus(view: &wry::WebView, got: impl Fn() + 'static) {
 fn held(vk: VIRTUAL_KEY) -> bool {
     // SAFETY: GetKeyState has no preconditions.
     unsafe { GetKeyState(i32::from(vk.0)) < 0 }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn page_size_comes_from_css_content_size_and_is_capped() {
+        assert_eq!(full_page_size(r#"{"cssContentSize":{"width":1280.4,"height":3000}}"#), Some((1281.0, 3000.0)));
+        assert_eq!(full_page_size(r#"{"cssContentSize":{"width":100,"height":90000}}"#), Some((100.0, 16_000.0)));
+        assert_eq!(full_page_size(r#"{"cssContentSize":{"width":99999,"height":10}}"#), Some((8_000.0, 10.0)));
+    }
+
+    #[test]
+    fn page_size_rejects_bad_replies() {
+        assert_eq!(full_page_size("not json"), None);
+        assert_eq!(full_page_size("{}"), None);
+        assert_eq!(full_page_size(r#"{"cssContentSize":{"width":0,"height":10}}"#), None);
+    }
+
+    #[test]
+    fn params_ask_for_the_whole_page() {
+        let params: serde_json::Value = serde_json::from_str(&full_page_params(800.0, 5000.0)).unwrap();
+        assert_eq!(params["captureBeyondViewport"], true);
+        assert_eq!(params["clip"]["height"], 5000.0);
+        assert_eq!(params["clip"]["scale"], 1);
+    }
+
+    #[test]
+    fn screenshot_reply_must_hold_a_png() {
+        // "iVBORw0KGgoA" is the PNG signature plus one byte.
+        assert_eq!(screenshot_bytes(r#"{"data":"iVBORw0KGgoA"}"#), Some(vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0]));
+        assert_eq!(screenshot_bytes(r#"{"data":"AAAA"}"#), None);
+        assert_eq!(screenshot_bytes("{}"), None);
+    }
 }

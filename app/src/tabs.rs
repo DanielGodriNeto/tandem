@@ -632,16 +632,17 @@ impl Tabs {
     /// Starts a PNG capture of the active tab's page for the user. False when
     /// it cannot (Servo, hibernated, internal, reader or agent tabs). The
     /// picture reaches the event loop later as `UserEvent::Shot`.
-    pub fn capture_active(&self, area: bool) -> bool {
+    pub fn capture_active(&self, full: bool, delivery: crate::capture::Delivery) -> bool {
         let Some(tab) = self.tabs.get(self.active).filter(|t| t.agent.is_none() && t.reader.is_none()) else { return false };
         let Some(engine) = tab.engine.as_ref() else { return false };
         let proxy = self.factory.proxy.clone();
-        engine.capture(
-            true,
-            Box::new(move |bytes| {
-                let _ = proxy.send_event(crate::UserEvent::Shot(area, bytes));
-            }),
-        )
+        let done = Box::new(move |bytes| {
+            let _ = proxy.send_event(crate::UserEvent::Shot(delivery, bytes));
+        });
+        if full {
+            return engine.capture_full(done);
+        }
+        engine.capture(true, done)
     }
 
     /// Puts the article the page returned in place of tab `id`'s page and

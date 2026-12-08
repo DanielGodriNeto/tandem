@@ -57,6 +57,10 @@ pub trait Engine {
     fn capture(&self, _png: bool, _done: Box<dyn FnOnce(Option<Vec<u8>>)>) -> bool {
         false
     }
+    /// Like `capture`, but of the whole page, below the fold included (PNG).
+    fn capture_full(&self, _done: Box<dyn FnOnce(Option<Vec<u8>>)>) -> bool {
+        false
+    }
     /// Id that this view's gesture messages carry (Chromium tabs only).
     fn view_id(&self) -> Option<u64> {
         None

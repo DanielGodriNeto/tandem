@@ -56,8 +56,9 @@ pub enum UiCommand {
     /// Where the UI put the web panel body; height 0 hides the view.
     PanelLayout { x: f64, y: f64, width: f64, height: f64 },
     Untile,
-    /// Captures the active page: `area` hands the picture to the UI to crop, otherwise it is saved whole.
-    Capture { area: Option<bool> },
+    /// Captures the active page: `area` hands the picture to the UI to crop, `copy` to put on
+    /// the clipboard, otherwise it is saved; `full` takes the whole page, not just what shows.
+    Capture { area: Option<bool>, full: Option<bool>, copy: Option<bool> },
     /// Saves the PNG (base64) the UI cropped from an area capture.
     CaptureSave { png: String },
     /// Saves open tabs as a named session; `workspace` limits it to that workspace.
@@ -124,7 +125,7 @@ impl Model {
             C::WebpanelOpen { id } => return self.open_webpanel(id),
             C::WebpanelClose => self.tabs.close_panel(),
             C::PanelLayout { x, y, width, height } => self.tabs.set_panel_rect(Bounds { x, y, width, height }),
-            C::Capture { area } => return self.capture(area.unwrap_or(false)),
+            C::Capture { area, full, copy } => return self.capture(full.unwrap_or(false), area.unwrap_or(false), copy.unwrap_or(false)),
             C::CaptureSave { png } => return Some(saved_capture_message(crate::capture::save_user_capture(&png))),
             C::SessionSave { name, workspace } => return self.save_named_session(&name, workspace.as_deref(), now),
             C::SessionOpen { id } => return self.open_named_session(id),
@@ -215,8 +216,9 @@ impl Model {
         None
     }
 
-    fn capture(&mut self, area: bool) -> Option<String> {
-        if self.tabs.capture_active(area) {
+    fn capture(&mut self, full: bool, area: bool, copy: bool) -> Option<String> {
+        let delivery = crate::capture::Delivery::from_flags(area && !full, copy);
+        if self.tabs.capture_active(full, delivery) {
             return None;
         }
         Some("A captura só funciona em abas Chromium abertas. Troque o motor da aba.".into())
@@ -385,8 +387,9 @@ mod tests {
         assert!(matches!(parse(r#"{"cmd":"group_rename","from":"a","to":"b"}"#), Some(UiCommand::GroupRename { .. })));
         assert!(matches!(parse(r#"{"cmd":"agent_resume","id":4}"#), Some(UiCommand::AgentResume { id: 4 })));
         assert!(matches!(parse(r#"{"cmd":"agent_stop"}"#), Some(UiCommand::AgentStop)));
-        assert!(matches!(parse(r#"{"cmd":"capture"}"#), Some(UiCommand::Capture { area: None })));
-        assert!(matches!(parse(r#"{"cmd":"capture","area":true}"#), Some(UiCommand::Capture { area: Some(true) })));
+        assert!(matches!(parse(r#"{"cmd":"capture"}"#), Some(UiCommand::Capture { area: None, full: None, copy: None })));
+        assert!(matches!(parse(r#"{"cmd":"capture","area":true}"#), Some(UiCommand::Capture { area: Some(true), full: None, copy: None })));
+        assert!(matches!(parse(r#"{"cmd":"capture","full":true,"copy":true}"#), Some(UiCommand::Capture { area: None, full: Some(true), copy: Some(true) })));
         assert!(matches!(parse(r#"{"cmd":"capture_save","png":"AAAA"}"#), Some(UiCommand::CaptureSave { .. })));
         assert!(parse(r#"{"cmd":"capture_save"}"#).is_none());
         assert!(matches!(parse(r#"{"cmd":"reader"}"#), Some(UiCommand::Reader { on: None })));

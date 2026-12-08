@@ -12,6 +12,36 @@ const MAX_PATH_CHARS: usize = 240;
 const MAX_UPLOAD: usize = 16 * 1024 * 1024;
 const PNG_MAGIC: [u8; 8] = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A];
 
+/// What happens with a finished page capture.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Delivery {
+    /// Written to the screenshots folder.
+    Save,
+    /// Given to the UI to crop, then saved.
+    Crop,
+    /// Given to the UI to put on the clipboard.
+    Copy,
+}
+
+impl Delivery {
+    /// The mode for a `capture` command's flags; cropping wins over copying.
+    pub fn from_flags(area: bool, copy: bool) -> Self {
+        match (area, copy) {
+            (true, _) => Self::Crop,
+            (false, true) => Self::Copy,
+            (false, false) => Self::Save,
+        }
+    }
+
+    /// The name the UI's `onCapture` hook receives.
+    pub fn ui_mode(self) -> &'static str {
+        match self {
+            Self::Copy => "copy",
+            _ => "crop",
+        }
+    }
+}
+
 /// `data:<mime>;base64,<bytes>` for handing an image to the UI.
 pub fn data_url(mime: &str, bytes: &[u8]) -> String {
     let mut out = String::with_capacity(mime.len() + 13 + bytes.len().div_ceil(3) * 4);
@@ -169,6 +199,16 @@ fn save_png_in(dir: &Path, bytes: &[u8]) -> Result<PathBuf, &'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn delivery_follows_the_flags() {
+        assert_eq!(Delivery::from_flags(false, false), Delivery::Save);
+        assert_eq!(Delivery::from_flags(true, false), Delivery::Crop);
+        assert_eq!(Delivery::from_flags(true, true), Delivery::Crop);
+        assert_eq!(Delivery::from_flags(false, true), Delivery::Copy);
+        assert_eq!(Delivery::Copy.ui_mode(), "copy");
+        assert_eq!(Delivery::Crop.ui_mode(), "crop");
+    }
 
     #[test]
     fn base64_matches_known_vectors() {
