@@ -72,6 +72,26 @@ extern "system" {
     fn BCryptGenRandom(algorithm: *mut c_void, buf: *mut u8, len: u32, flags: u32) -> i32;
 }
 
+#[link(name = "user32")]
+extern "system" {
+    fn MessageBoxW(owner: *mut c_void, text: *const u16, caption: *const u16, flags: u32) -> i32;
+}
+
+/// Yes/No question in front of everything; "No" is the default button.
+pub fn confirm(caption: &str, text: &str) -> bool {
+    const YES_NO: u32 = 0x4;
+    const WARNING: u32 = 0x30;
+    const DEFAULT_NO: u32 = 0x100;
+    const FOREGROUND_TOPMOST: u32 = 0x1_0000 | 0x4_0000;
+    const ANSWER_YES: i32 = 6;
+    let (text, caption) = (wide(text), wide(caption));
+    // SAFETY: both strings are NUL-terminated and outlive the call; no owner window.
+    let answer = unsafe {
+        MessageBoxW(std::ptr::null_mut(), text.as_ptr(), caption.as_ptr(), YES_NO | WARNING | DEFAULT_NO | FOREGROUND_TOPMOST)
+    };
+    answer == ANSWER_YES
+}
+
 fn wide(text: &str) -> Vec<u16> {
     text.encode_utf16().chain(std::iter::once(0)).collect()
 }

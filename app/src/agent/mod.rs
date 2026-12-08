@@ -57,6 +57,15 @@ pub fn start(proxy: EventLoopProxy<UserEvent>) -> Option<Arc<Gateway>> {
     Some(gateway)
 }
 
+/// Downloads from agent tabs need the human's yes.
+pub fn confirm_download(url: &str, file_name: &str) -> bool {
+    let name: String = file_name.chars().filter(|c| !c.is_control()).take(120).collect();
+    let text = format!("A IA quer baixar \"{name}\" de {}.
+
+Permitir o download?", log::host_of(url));
+    winsec::confirm("Godri: download pedido pela IA", &text)
+}
+
 fn unix_now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
 }

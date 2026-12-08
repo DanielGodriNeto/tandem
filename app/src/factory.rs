@@ -23,7 +23,8 @@ pub struct EngineFactory {
 
 impl EngineFactory {
     /// New engine on `url`; `cookies` (Set-Cookie strings) are installed first.
-    pub fn create(&self, kind: EngineKind, url: &str, cookies: &[String]) -> Box<dyn Engine> {
+    /// `for_agent` makes downloads from this tab ask the human first.
+    pub fn create(&self, kind: EngineKind, url: &str, cookies: &[String], for_agent: bool) -> Box<dyn Engine> {
         match kind {
             EngineKind::Servo => Box::new(ServoEngine::new(self.servo.clone(), url, cookies)),
             EngineKind::Chromium => Box::new(
@@ -34,6 +35,7 @@ impl EngineFactory {
                     self.bounds.get(),
                     self.proxy.clone(),
                     self.downloads.clone(),
+                    for_agent,
                 )
                 .expect("webview2 tab"),
             ),

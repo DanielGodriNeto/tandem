@@ -212,7 +212,7 @@ impl Tabs {
     /// Replaces the engine of tab `index` with a new one of `kind` on its URL.
     fn spawn_engine(&mut self, index: usize, kind: EngineKind, cookies: &[String]) {
         let Some(tab) = self.tabs.get_mut(index) else { return };
-        let engine = self.factory.create(kind, &tab.url, cookies);
+        let engine = self.factory.create(kind, &tab.url, cookies, tab.agent.is_some());
         if tab.zoom != 1.0 {
             engine.set_zoom(tab.zoom);
         }

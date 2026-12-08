@@ -30,11 +30,15 @@ fn with_downloads(
     builder: wry::WebViewBuilder,
     downloads: Rc<RefCell<Downloads>>,
     proxy: EventLoopProxy<UserEvent>,
+    for_agent: bool,
 ) -> wry::WebViewBuilder {
     let (started, started_proxy) = (downloads.clone(), proxy.clone());
     builder
         .with_download_started_handler(move |url, path| {
             let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("download").to_string();
+            if for_agent && !crate::agent::confirm_download(&url, &name) {
+                return false;
+            }
             let dir = downloads_dir(path);
             *path = started.borrow_mut().start(&url, &dir, &name, |p| p.exists());
             let _ = started_proxy.send_event(UserEvent::StateChanged);
@@ -61,12 +65,13 @@ impl ChromiumEngine {
         bounds: Bounds,
         proxy: EventLoopProxy<UserEvent>,
         downloads: Rc<RefCell<Downloads>>,
+        for_agent: bool,
     ) -> wry::Result<Self> {
         let first_url = if cookies.is_empty() { url } else { "about:blank" };
         let info = Rc::new(RefCell::new(PageInfo::default()));
         let (title_info, title_proxy) = (info.clone(), proxy.clone());
         let (load_info, load_proxy) = (info.clone(), proxy.clone());
-        let builder = with_downloads(wry::WebViewBuilder::new(), downloads, proxy);
+        let builder = with_downloads(wry::WebViewBuilder::new(), downloads, proxy, for_agent);
         let view = builder
             .with_url(first_url)
             .with_bounds(to_rect(bounds))
