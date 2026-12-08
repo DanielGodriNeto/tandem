@@ -12,6 +12,7 @@
     T.agentbar.render();
     T.findbar.render();
     T.content.render();
+    T.tiling.render();
     T.layout.sync();
   }
 

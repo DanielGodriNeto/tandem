@@ -6,6 +6,7 @@
   const HEAVY = /youtube|github|figma|google|slack|linear|amazon|mercadolivre|gmail/;
 
   let nextId = 100;
+  let tileSet = null; /* the set the core remembers; S.tile shows it only while the active tab is in it */
   const closed = [];
   const S = {
     tabs: [
@@ -164,6 +165,8 @@
     const hib = S.tabs.filter((t) => t.hibernated).length;
     S.memory = { appMB: 160 + live * 62 + hib * 4, liveTabs: live, hibernatedTabs: hib };
     S.closedCount = closed.length;
+    const on = active();
+    S.tile = tileSet && on && tileSet.ids.includes(on.id) ? tileSet : null;
     const names = new Set(S.workspaces);
     S.tabs.forEach((t) => names.add(t.workspace));
     S.workspaces = Array.from(names);
@@ -240,8 +243,14 @@
     webpanel_close() { S.webPanel = null; },
     webpanel_remove(m) { S.webPanels = (S.webPanels || []).filter((p) => p.id !== m.id); if (S.webPanel === m.id) S.webPanel = null; },
     panel_layout() {},
-    tile(m) { S.tabs.forEach((t) => { t.tiled = m.ids.includes(t.id); }); },
-    untile() { S.tabs.forEach((t) => { t.tiled = false; }); },
+    tile(m) {
+      S.tabs.forEach((t) => { t.tiled = m.ids.includes(t.id); });
+      if (!m.ids.includes((active() || {}).id)) setActive(m.ids[0]);
+      const cols = m.ids.length === 4 ? 2 : m.ids.length;
+      tileSet = { ids: m.ids, cols: Array(cols).fill(1 / cols), row: 0.5 };
+    },
+    tile_resize(m) { if (tileSet) { tileSet.cols = m.cols; tileSet.row = m.row; } },
+    untile() { S.tabs.forEach((t) => { t.tiled = false; }); tileSet = null; },
     mute(m) {
       const t = find(m.id);
       if (t) t.muted = !!m.muted;
@@ -314,7 +323,7 @@
     const fn = H[msg.cmd];
     if (!fn) return;
     fn(msg);
-    if (msg.cmd !== "layout" && msg.cmd !== "panel_layout") emit();
+    if (msg.cmd !== "layout" && msg.cmd !== "panel_layout" && msg.cmd !== "tile_resize") emit();
     if (msg.cmd === "select" || msg.cmd === "new_tab") setTimeout(fakeThumb, 30);
   }
 
