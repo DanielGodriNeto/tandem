@@ -13,6 +13,7 @@ mod cookie_transfer;
 mod downloads;
 mod engine;
 mod factory;
+mod filter_lists;
 mod find;
 mod gesture;
 mod grouping;

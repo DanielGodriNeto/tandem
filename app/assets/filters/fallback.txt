@@ -1,0 +1,44 @@
+[Adblock Plus 2.0]
+! Title: Godri fallback rules
+! Used only until the downloaded lists are on disk. Own list, third-party hosts only.
+||doubleclick.net^$third-party
+||googlesyndication.com^$third-party
+||googleadservices.com^$third-party
+||adservice.google.com^$third-party
+||google-analytics.com^$third-party
+||googletagmanager.com^$third-party,script
+||googletagservices.com^$third-party
+||scorecardresearch.com^$third-party
+||quantserve.com^$third-party
+||adnxs.com^$third-party
+||adsrvr.org^$third-party
+||criteo.com^$third-party
+||criteo.net^$third-party
+||taboola.com^$third-party
+||outbrain.com^$third-party
+||amazon-adsystem.com^$third-party
+||facebook.net^$third-party,script
+||connect.facebook.net^$third-party
+||hotjar.com^$third-party
+||mixpanel.com^$third-party
+||segment.io^$third-party
+||segment.com^$third-party,script
+||fullstory.com^$third-party
+||moatads.com^$third-party
+||rubiconproject.com^$third-party
+||pubmatic.com^$third-party
+||openx.net^$third-party
+||casalemedia.com^$third-party
+||adform.net^$third-party
+||bluekai.com^$third-party
+||krxd.net^$third-party
+||demdex.net^$third-party
+||everesttech.net^$third-party
+||yieldmo.com^$third-party
+||smartadserver.com^$third-party
+||advertising.com^$third-party
+||2mdn.net^$third-party
+||adsafeprotected.com^$third-party
+||chartbeat.com^$third-party
+||newrelic.com^$third-party,script
+/ads/banner/*$image,third-party
