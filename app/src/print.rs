@@ -2,38 +2,74 @@
 //! (`webview2_ext::print_to_pdf`).
 
 use std::fs::OpenOptions;
+use std::io::ErrorKind;
 use std::path::{Path, PathBuf};
-
-use crate::downloads::unique_path;
 
 /// Longest page title kept in a file name, in characters.
 const MAX_NAME_CHARS: usize = 80;
 const FALLBACK_NAME: &str = "pagina";
-/// Names Windows refuses for a file whatever the extension.
-const RESERVED: [&str; 22] = [
-    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9",
+/// Device names Windows refuses for a file, whatever the extension.
+const RESERVED: [&str; 24] = [
+    "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8", "COM9", "LPT1", "LPT2", "LPT3", "LPT4", "LPT5", "LPT6", "LPT7", "LPT8", "LPT9", "CONIN$", "CONOUT$",
 ];
+/// Superscript digits Windows also treats as COM and LPT port numbers.
+const SUPERSCRIPT_DIGITS: [char; 3] = ['\u{00B9}', '\u{00B2}', '\u{00B3}'];
+/// Characters Windows does not allow in a file name.
+const FORBIDDEN: [char; 9] = ['<', '>', ':', '"', '/', '\\', '|', '?', '*'];
+/// Names tried before giving up: `x.pdf`, `x (1).pdf`, ... `x (999).pdf`.
+const MAX_ATTEMPTS: u32 = 1000;
+
+/// True when `name` is a Windows device name: the part before the first dot, with spaces and
+/// dots trimmed, is CON, PRN, AUX, NUL, COM1-9, LPT1-9, CONIN$, CONOUT$ or COM/LPT with a
+/// superscript digit, in any letter case.
+pub fn is_reserved_name(name: &str) -> bool {
+    let stem = name.split('.').next().unwrap_or("").trim_matches(|c: char| c == '.' || c.is_whitespace());
+    let upper = stem.to_uppercase();
+    RESERVED.contains(&upper.as_str())
+        || ["COM", "LPT"].iter().any(|port| upper.strip_prefix(port).is_some_and(|rest| rest.chars().count() == 1 && rest.chars().all(|c| SUPERSCRIPT_DIGITS.contains(&c))))
+}
 
 /// A safe `*.pdf` file name for a page title: no path or reserved characters, no reserved
 /// device names, bounded length, `pagina.pdf` when nothing usable is left.
 pub fn pdf_name(title: &str) -> String {
-    let cleaned: String = title.chars().map(|c| if c.is_control() || "<>:\"/\\|?*".contains(c) { ' ' } else { c }).collect();
+    format!("{}.pdf", pdf_stem(title))
+}
+
+fn pdf_stem(title: &str) -> String {
+    let cleaned: String = title.chars().map(|c| if c.is_control() || FORBIDDEN.contains(&c) { ' ' } else { c }).collect();
     let words = cleaned.split_whitespace().collect::<Vec<_>>().join(" ");
     let bounded: String = words.chars().take(MAX_NAME_CHARS).collect();
     let stem = bounded.trim_matches(|c: char| c == '.' || c.is_whitespace());
-    let stem = if stem.is_empty() || RESERVED.iter().any(|r| stem.eq_ignore_ascii_case(r)) { FALLBACK_NAME } else { stem };
-    format!("{stem}.pdf")
+    if stem.is_empty() || is_reserved_name(stem) { FALLBACK_NAME.to_string() } else { stem.to_string() }
 }
 
 /// Claims a free path for the PDF of `title` in `dir` by creating an empty file there, so
-/// nothing can take the name between now and the save. `None` when the folder is not writable.
+/// nothing can take the name between now and the save. Only "already exists" moves on to the
+/// next name; any other error (folder not writable, ...) or `MAX_ATTEMPTS` names in use gives `None`.
 pub fn reserve_pdf(dir: &Path, title: &str) -> Option<PathBuf> {
     if dir.as_os_str().is_empty() || !dir.is_dir() {
         return None;
     }
-    // `taken` creates the file when the name is free; creating it is what claims it.
-    let path = unique_path(dir, &pdf_name(title), |candidate| OpenOptions::new().write(true).create_new(true).open(candidate).is_err());
-    path.is_file().then_some(path)
+    let stem = pdf_stem(title);
+    for attempt in 0..MAX_ATTEMPTS {
+        let name = if attempt == 0 { format!("{stem}.pdf") } else { format!("{stem} ({attempt}).pdf") };
+        let path = dir.join(name);
+        match OpenOptions::new().write(true).create_new(true).open(&path) {
+            Ok(_) => return Some(path),
+            Err(e) if e.kind() == ErrorKind::AlreadyExists => continue,
+            Err(_) => return None,
+        }
+    }
+    None
+}
+
+/// Why a PDF save could not start.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Refusal {
+    /// The page cannot be printed: not a Chromium tab, hibernated, agent tab or reader view.
+    Engine,
+    /// No file could be created in the Downloads folder.
+    Folder,
 }
 
 /// Toast text for a saved PDF: the file name only, never the full path.
@@ -60,6 +96,39 @@ mod tests {
             assert_eq!(pdf_name(title), "pagina.pdf", "{title}");
         }
         assert_eq!(pdf_name("console"), "console.pdf");
+    }
+
+    #[test]
+    fn device_names_are_reserved_by_their_stem() {
+        for name in ["CON", "con.txt", " Nul .pdf", "aux.", "COM1", "com9.x.y", "LPT3", "CONIN$", "conout$.pdf", "COM\u{00B9}", "lpt\u{00B2}.pdf", "COM\u{00B3}"] {
+            assert!(is_reserved_name(name), "{name}");
+        }
+        for name in ["COM0", "COM10", "console", "com", "LPT", "my con", "CON x", "COM\u{00B9}\u{00B2}", "doc.con"] {
+            assert!(!is_reserved_name(name), "{name}");
+        }
+        assert_eq!(pdf_name("con.txt"), "pagina.pdf");
+        assert_eq!(pdf_name("COM\u{00B2}"), "pagina.pdf");
+    }
+
+    #[test]
+    fn an_error_other_than_exists_gives_up_instead_of_looping() {
+        let dir = std::env::temp_dir().join(format!("godri-pdf-err-{}", std::process::id()));
+        // A folder where the file would go: creating a file there fails, not with "already exists".
+        std::fs::create_dir_all(dir.join("Doc.pdf")).unwrap();
+        assert_eq!(reserve_pdf(&dir, "Doc"), None);
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn reserving_stops_after_the_attempt_cap() {
+        let dir = std::env::temp_dir().join(format!("godri-pdf-cap-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(dir.join("Doc.pdf"), b"").unwrap();
+        for n in 1..MAX_ATTEMPTS {
+            std::fs::write(dir.join(format!("Doc ({n}).pdf")), b"").unwrap();
+        }
+        assert_eq!(reserve_pdf(&dir, "Doc"), None);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]

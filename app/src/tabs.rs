@@ -743,12 +743,13 @@ impl Tabs {
     }
 
     /// Saves the active tab as a PDF in `dir`, under a name made from its title that no
-    /// existing file has. The result arrives later as `UserEvent::PdfSaved`. False when
+    /// existing file has. The result arrives later as `UserEvent::PdfSaved`. `Err` says why
     /// it could not start; nothing is left behind then.
-    pub fn save_pdf_active(&self, dir: &std::path::Path) -> bool {
-        let Some(tab) = self.tabs.get(self.active).filter(|t| t.agent.is_none() && t.reader.is_none()) else { return false };
-        let Some(engine) = tab.engine.as_ref() else { return false };
-        let Some(path) = crate::print::reserve_pdf(dir, &tab.title) else { return false };
+    pub fn save_pdf_active(&self, dir: &std::path::Path) -> Result<(), crate::print::Refusal> {
+        use crate::print::Refusal;
+        let tab = self.tabs.get(self.active).filter(|t| t.agent.is_none() && t.reader.is_none()).ok_or(Refusal::Engine)?;
+        let engine = tab.engine.as_ref().ok_or(Refusal::Engine)?;
+        let path = crate::print::reserve_pdf(dir, &tab.title).ok_or(Refusal::Folder)?;
         let (proxy, saved_path) = (self.factory.proxy.clone(), path.clone());
         let started = engine.save_pdf(&path, Box::new(move |ok| {
             if !ok {
@@ -756,10 +757,11 @@ impl Tabs {
             }
             let _ = proxy.send_event(crate::UserEvent::PdfSaved(ok.then_some(saved_path)));
         }));
-        if !started {
-            let _ = std::fs::remove_file(&path);
+        if started {
+            return Ok(());
         }
-        started
+        let _ = std::fs::remove_file(&path);
+        Err(Refusal::Engine)
     }
 
     /// Puts the article the page returned in place of tab `id`'s page and

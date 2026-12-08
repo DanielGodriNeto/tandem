@@ -242,7 +242,11 @@ impl Model {
 
     fn save_pdf(&mut self) -> Option<String> {
         let dir = crate::downloads::downloads_dir(std::path::Path::new(""));
-        (!self.tabs.save_pdf_active(&dir)).then(|| UNPRINTABLE.into())
+        match self.tabs.save_pdf_active(&dir) {
+            Ok(()) => None,
+            Err(crate::print::Refusal::Engine) => Some(UNPRINTABLE.into()),
+            Err(crate::print::Refusal::Folder) => Some("Não foi possível criar o PDF na pasta Downloads.".into()),
+        }
     }
 
     fn add_webpanel(&mut self, url: &str, title: &str) -> Option<String> {

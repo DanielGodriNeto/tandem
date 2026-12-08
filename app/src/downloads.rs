@@ -27,6 +27,9 @@ pub struct Downloads {
     next_id: u32,
 }
 
+/// Names `unique_path` tries before it gives up and returns the first one.
+const MAX_UNIQUE_TRIES: u32 = 1000;
+
 /// First free path for `name` in `dir`: `x.zip`, `x (1).zip`, `x (2).zip`, ...
 pub fn unique_path(dir: &Path, name: &str, taken: impl Fn(&Path) -> bool) -> PathBuf {
     let first = dir.join(name);
@@ -36,7 +39,7 @@ pub fn unique_path(dir: &Path, name: &str, taken: impl Fn(&Path) -> bool) -> Pat
     let as_path = Path::new(name);
     let stem = as_path.file_stem().and_then(|s| s.to_str()).unwrap_or(name);
     let extension = as_path.extension().and_then(|e| e.to_str());
-    (1u32..)
+    (1u32..=MAX_UNIQUE_TRIES)
         .map(|n| match extension {
             Some(ext) => dir.join(format!("{stem} ({n}).{ext}")),
             None => dir.join(format!("{stem} ({n})")),
