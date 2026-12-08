@@ -177,6 +177,14 @@
 
   const H = {
     ready() {},
+    find(m) {
+      const t = active();
+      if (!t || t.engine !== "chromium" || m.clear) return;
+      const hay = (t.title + " " + t.url).toLowerCase(), q = m.text.toLowerCase();
+      let n = 0, i = 0;
+      while (q && (i = hay.indexOf(q, i)) >= 0) { n++; i += q.length; }
+      setTimeout(() => window.tandem.onFind({ n, ok: n > 0 }), 30);
+    },
     layout(m) { T.content && T.content.onLayout(m); },
     navigate(m) { const t = active(); t ? openIn(t, m.text) : newTab(resolve(m.text)); },
     new_tab(m) { newTab(m.url); },

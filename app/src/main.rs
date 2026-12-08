@@ -11,6 +11,7 @@ mod cookie_transfer;
 mod downloads;
 mod engine;
 mod factory;
+mod find;
 mod grouping;
 mod hibernate;
 mod library;
@@ -59,6 +60,8 @@ pub enum UserEvent {
     /// Servo crashed or showed nothing; the reason is user-facing text.
     ServoFailed(servo::WebViewId, &'static str),
     Ui(String),
+    /// A page answered a find-in-page search (JSON text from `find::parse_result`).
+    FindResult(String),
     /// A command from an AI agent on the pipe (docs/AI-MODE.md).
     Agent(agent::AgentJob),
 }
@@ -179,6 +182,11 @@ impl Browser {
         let _ = self.ui.evaluate_script(&script);
     }
 
+    fn find_result(&self, json: &str) {
+        let script = format!("window.tandem && window.tandem.onFind && window.tandem.onFind({json})");
+        let _ = self.ui.evaluate_script(&script);
+    }
+
     fn on_ui(&mut self, body: &str) {
         let Some(cmd) = UiCommand::parse(body) else { return };
         let silent = cmd.is_silent();
@@ -265,6 +273,7 @@ impl ApplicationHandler<UserEvent> for App {
                 }
             }
             UserEvent::Ui(body) => b.on_ui(&body),
+            UserEvent::FindResult(json) => b.find_result(&json),
             UserEvent::Agent(job) => {
                 let changed = agent::execute(&mut b.model.tabs, &b.model.settings, job, unix_now());
                 if changed {

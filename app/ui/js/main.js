@@ -10,6 +10,7 @@
     T.panels.render();
     T.statusbar.render();
     T.agentbar.render();
+    T.findbar.render();
     T.content.render();
     T.layout.sync();
   }
@@ -23,6 +24,7 @@
     window.tandem = {
       onState: (s) => S.setState(s),
       onToast: (t) => T.toast.show(String(t)),
+      onFind: (r) => T.findbar.onFind(r),
     };
     T.hovercard.init();
     T.addressbar.build();

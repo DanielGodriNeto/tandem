@@ -322,6 +322,26 @@ impl Tabs {
         }
     }
 
+    /// Starts a find-in-page step on the active tab. False when its engine
+    /// cannot run scripts (Servo, hibernated or internal tabs). The page's
+    /// answer reaches the UI later as `UserEvent::FindResult`.
+    pub fn find(&self, text: &str, backwards: bool, clear: bool) -> bool {
+        let proxy = self.factory.proxy.clone();
+        let mut started = false;
+        self.with_active(|engine| {
+            let script = crate::find::script(text, backwards, clear);
+            started = engine.eval(
+                &script,
+                Box::new(move |json| {
+                    if let Some(result) = crate::find::parse_result(&json) {
+                        let _ = proxy.send_event(crate::UserEvent::FindResult(result));
+                    }
+                }),
+            );
+        });
+        started
+    }
+
     /// Sets the page zoom of the active tab, clamped to 25%–500%.
     pub fn set_zoom(&mut self, level: f64) {
         if !level.is_finite() {

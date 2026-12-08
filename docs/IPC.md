@@ -32,6 +32,7 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
 | `swap` | | active tab to the other engine |
 | `back` / `forward` / `reload` / `stop` | | active tab |
 | `zoom` | `level` (0.25–5.0) | active tab |
+| `find` | `text, backwards?, clear?` | find in page, active tab. Chromium only: other engines get a toast. `clear` drops the selection |
 | `hibernate` | `id` | unload engine now, keep tab |
 | `agent_resume` | `id` | the human hands an agent tab back ("Devolver para a IA") |
 | `agent_stop` | | "Parar IA": revoke the agent until restart, rotate the token |
@@ -51,6 +52,7 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
 
 - `window.tandem.onState(state)` — full snapshot, sent after every change.
 - `window.tandem.onToast(text)` — short user message.
+- `window.tandem.onFind({n, ok})` — answer to `find`: `n` matches in the page text, `ok` true when one was selected.
 
 ```jsonc
 {

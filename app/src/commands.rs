@@ -31,6 +31,8 @@ pub enum UiCommand {
     Reload,
     Stop,
     Zoom { level: f64 },
+    /// Find in page: `clear` drops the selection; `backwards` goes to the previous match.
+    Find { text: String, backwards: Option<bool>, clear: Option<bool> },
     Hibernate { id: u32 },
     SettingsSet { settings: Value },
     BookmarkAdd { url: String, title: String, folder: Option<String> },
@@ -72,6 +74,7 @@ impl Model {
                 self.tabs.set_layout(bounds);
             }
             C::Hibernate { id } => return self.hibernate(id),
+            C::Find { text, backwards, clear } => return self.find(&text, backwards.unwrap_or(false), clear.unwrap_or(false)),
             C::DownloadOpen { id } => self.open_download(id),
             C::AgentResume { id } => {
                 self.tabs.agent_resume(id);
@@ -98,6 +101,13 @@ impl Model {
         let gateway = self.agent.as_ref()?;
         gateway.revoke();
         Some("IA parada. Reinicie o Godri para liberar a IA de novo.".into())
+    }
+
+    fn find(&mut self, text: &str, backwards: bool, clear: bool) -> Option<String> {
+        if self.tabs.find(text, backwards, clear) || clear {
+            return None;
+        }
+        Some("Localizar na página só funciona em abas Chromium. Troque o motor da aba.".into())
     }
 
     fn hibernate(&mut self, id: u32) -> Option<String> {
@@ -207,6 +217,8 @@ mod tests {
         assert!(matches!(parse(r#"{"cmd":"group_rename","from":"a","to":"b"}"#), Some(UiCommand::GroupRename { .. })));
         assert!(matches!(parse(r#"{"cmd":"agent_resume","id":4}"#), Some(UiCommand::AgentResume { id: 4 })));
         assert!(matches!(parse(r#"{"cmd":"agent_stop"}"#), Some(UiCommand::AgentStop)));
+        assert!(matches!(parse(r#"{"cmd":"find","text":"a"}"#), Some(UiCommand::Find { backwards: None, clear: None, .. })));
+        assert!(matches!(parse(r#"{"cmd":"find","text":"","clear":true}"#), Some(UiCommand::Find { clear: Some(true), .. })));
     }
 
     #[test]
