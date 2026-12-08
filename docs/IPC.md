@@ -34,6 +34,10 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
 | `zoom` | `level` (0.25–5.0) | active tab |
 | `find` | `text, backwards?, clear?` | find in page, active tab. Chromium only: other engines get a toast. `clear` drops the selection |
 | `reader` | `on?` | reader view of the active tab; `on` omitted toggles. Chromium only with a page open: others get a toast. Asks the page for its article (validated in `reader.rs`), then pushes `onReader` |
+| `mute` | `id, muted` | mute or unmute the sound of tab `id`. Chromium tabs with an engine only: others get a toast. The state is read back from the page, so the next snapshot shows `muted` |
+| `session_save` | `name, workspace?` | saves the open tabs (or only those of `workspace`) as a named session in `sessions.json`. Same name (ignoring case) replaces. Only http, https and tandem URLs are kept; at most 300 tabs per session and 50 sessions. Agent tabs are never saved. Toast with the result |
+| `session_open` | `id` | adds the saved tabs after the open ones (hibernated, the saved active tab is shown); recreates its workspaces. Nothing is closed |
+| `session_delete` | `id` | removes a saved session; open tabs do not change |
 | `hibernate` | `id` | unload engine now, keep tab |
 | `agent_resume` | `id` | the human hands an agent tab back ("Devolver para a IA") |
 | `agent_stop` | | "Parar IA": revoke the agent until restart, rotate the token |
@@ -67,6 +71,9 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
     "groupSuggested": true,             // set by the model, not by the user
     "workspace": "Geral",
     "zoom": 1.0,
+    "reader": false,                    // showing the article, see onReader
+    "audible": false,                   // the page makes sound (true even when muted)
+    "muted": false,
     "agent": false,                     // true for tabs in workspace "Agentes"
     "agentWaiting": null | "reason"     // set while the agent waits for the human
   }],
@@ -77,6 +84,7 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
   "history": [{ "id": 1, "url": "", "title": "", "time": 1765100000 }],   // newest first, max 300
   "notes": [{ "id": 1, "text": "", "url": null, "time": 0 }],
   "reading": [{ "id": 1, "url": "", "title": "", "time": 0 }],
+  "sessions": [{ "id": 1, "name": "Pesquisa", "time": 1765100000, "tabs": 6, "workspaces": ["Geral"] }],   // named sessions, newest first
   "downloads": [{ "id": 1, "url": "", "file": "C:\\…\\x.zip", "state": "running" | "done" | "failed" }],
   "memory": { "appMB": 480, "liveTabs": 3, "hibernatedTabs": 2 },
   "agent": { "enabled": true, "active": true },   // enabled: pipe is up; active: not revoked
