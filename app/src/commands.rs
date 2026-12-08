@@ -39,6 +39,14 @@ pub enum UiCommand {
     /// Mutes or unmutes the sound of tab `id`.
     Mute { id: u32, muted: bool },
     Tile { ids: Vec<u32> },
+    /// Pins a site to the side panel (http or https only).
+    WebpanelAdd { url: String, title: Option<String> },
+    WebpanelRemove { id: u32 },
+    /// Shows web panel `id` in the side panel.
+    WebpanelOpen { id: u32 },
+    WebpanelClose,
+    /// Where the UI put the web panel body; height 0 hides the view.
+    PanelLayout { x: f64, y: f64, width: f64, height: f64 },
     Untile,
     /// Captures the active page: `area` hands the picture to the UI to crop, otherwise it is saved whole.
     Capture { area: Option<bool> },
@@ -75,7 +83,7 @@ impl UiCommand {
 
     /// Commands that change nothing the UI shows.
     pub fn is_silent(&self) -> bool {
-        matches!(self, Self::Layout { .. })
+        matches!(self, Self::Layout { .. } | Self::PanelLayout { .. })
     }
 }
 
@@ -93,6 +101,11 @@ impl Model {
             C::Mute { id, muted } => return self.mute(id, muted),
             C::Tile { ids } => return self.tabs.tile_tabs(&ids, &self.settings).err().map(String::from),
             C::Untile => self.tabs.untile(),
+            C::WebpanelAdd { url, title } => return self.add_webpanel(&url, title.as_deref().unwrap_or("")),
+            C::WebpanelRemove { id } => self.remove_webpanel(id),
+            C::WebpanelOpen { id } => return self.open_webpanel(id),
+            C::WebpanelClose => self.tabs.close_panel(),
+            C::PanelLayout { x, y, width, height } => self.tabs.set_panel_rect(Bounds { x, y, width, height }),
             C::Capture { area } => return self.capture(area.unwrap_or(false)),
             C::CaptureSave { png } => return Some(saved_capture_message(crate::capture::save_user_capture(&png))),
             C::SessionSave { name, workspace } => return self.save_named_session(&name, workspace.as_deref(), now),
@@ -171,6 +184,33 @@ impl Model {
             return None;
         }
         Some("A captura só funciona em abas Chromium abertas. Troque o motor da aba.".into())
+    }
+
+    fn add_webpanel(&mut self, url: &str, title: &str) -> Option<String> {
+        match self.webpanels.add(url, title) {
+            Ok(id) => {
+                crate::webpanels::save(&self.webpanels);
+                self.open_webpanel(id)
+            }
+            Err(message) => Some(message.into()),
+        }
+    }
+
+    fn remove_webpanel(&mut self, id: u32) {
+        if self.tabs.panel_id() == Some(id) {
+            self.tabs.close_panel();
+        }
+        if self.webpanels.remove(id) {
+            crate::webpanels::save(&self.webpanels);
+        }
+    }
+
+    fn open_webpanel(&mut self, id: u32) -> Option<String> {
+        let url = self.webpanels.get(id)?.url.clone();
+        if self.tabs.open_panel(id, &url) {
+            return None;
+        }
+        Some("Não foi possível abrir o painel web.".into())
     }
 
     fn mute(&mut self, id: u32, muted: bool) -> Option<String> {
@@ -318,6 +358,10 @@ mod tests {
         assert!(matches!(parse(r#"{"cmd":"mute","id":2,"muted":true}"#), Some(UiCommand::Mute { id: 2, muted: true })));
         assert!(matches!(parse(r#"{"cmd":"tile","ids":[3,1]}"#), Some(UiCommand::Tile { ids }) if ids == [3, 1]));
         assert!(matches!(parse(r#"{"cmd":"untile"}"#), Some(UiCommand::Untile)));
+        assert!(matches!(parse(r#"{"cmd":"webpanel_add","url":"https://a.com"}"#), Some(UiCommand::WebpanelAdd { title: None, .. })));
+        assert!(matches!(parse(r#"{"cmd":"webpanel_open","id":2}"#), Some(UiCommand::WebpanelOpen { id: 2 })));
+        assert!(matches!(parse(r#"{"cmd":"webpanel_close"}"#), Some(UiCommand::WebpanelClose)));
+        assert!(parse(r#"{"cmd":"panel_layout","x":1,"y":2,"width":3,"height":0}"#).unwrap().is_silent());
         assert!(parse(r#"{"cmd":"mute","id":2}"#).is_none());
         assert!(matches!(parse(r#"{"cmd":"session_save","name":"a"}"#), Some(UiCommand::SessionSave { workspace: None, .. })));
         assert!(matches!(parse(r#"{"cmd":"session_save","name":"a","workspace":"Geral"}"#), Some(UiCommand::SessionSave { workspace: Some(_), .. })));
