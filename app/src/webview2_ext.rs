@@ -10,7 +10,7 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST, ICoreWebView2Settings2, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG,
     COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN,
 };
-use webview2_com::{take_pwstr, DOMContentLoadedEventHandler, ExecuteScriptCompletedHandler, NavigationCompletedEventHandler, PrintToPdfCompletedHandler, ContextMenuRequestedEventHandler, CustomItemSelectedEventHandler, NavigationStartingEventHandler, WebResourceRequestedEventHandler, AcceleratorKeyPressedEventHandler, CallDevToolsProtocolMethodCompletedHandler, CapturePreviewCompletedHandler, FocusChangedEventHandler, IsDocumentPlayingAudioChangedEventHandler};
+use webview2_com::{take_pwstr, DOMContentLoadedEventHandler, ExecuteScriptCompletedHandler, NavigationCompletedEventHandler, PrintToPdfCompletedHandler, ContextMenuRequestedEventHandler, CustomItemSelectedEventHandler, NavigationStartingEventHandler, WebResourceRequestedEventHandler, AcceleratorKeyPressedEventHandler, CallDevToolsProtocolMethodCompletedHandler, CapturePreviewCompletedHandler, FocusChangedEventHandler, IsDocumentPlayingAudioChangedEventHandler, WebMessageReceivedEventHandler};
 use windows::core::{w, Interface, BOOL, HSTRING, PWSTR};
 use windows::Win32::System::Com::{IStream, STATFLAG_NONAME, STATSTG, STREAM_SEEK_SET};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_MENU, VK_SHIFT};
@@ -324,6 +324,35 @@ pub fn on_navigation_start(view: &wry::WebView, started: impl Fn(&str) + 'static
 /// Script that answers with the class names and ids the page uses, as JSON text.
 const COLLECT_SCRIPT: &str = r"JSON.stringify({c:Array.from(new Set(Array.from(document.querySelectorAll('[class]')).flatMap(function(e){return String(e.getAttribute('class')).split(/\s+/)}))).slice(0,5000),i:Array.from(new Set(Array.from(document.querySelectorAll('[id]')).map(function(e){return e.id}))).slice(0,5000)})";
 
+/// What the page-side observer posts when the page changed.
+const DIRTY_MESSAGE: &str = "godri.cosmetic.dirty";
+
+/// Watches the page for added nodes and class or id changes and posts `DIRTY_MESSAGE`, at most
+/// once every `GAP_MS` and at most `MAX_POSTS` times per document (a page that never settles
+/// is left alone). Installed once per document.
+const OBSERVE_SCRIPT: &str = r"(function(){try{var k=Symbol.for('godri.cosmetic.watch');var d=document;if(d[k]||!window.chrome||!window.chrome.webview)return;d[k]=1;var t=0,n=0,last=0;var fire=function(){t=0;if(n>=40){o.disconnect();return}n++;last=Date.now();window.chrome.webview.postMessage('godri.cosmetic.dirty')};var o=new MutationObserver(function(){if(t)return;var wait=Math.max(0,1500-(Date.now()-last));t=setTimeout(fire,wait)});o.observe(d.documentElement,{childList:true,subtree:true,attributes:true,attributeFilter:['class','id']})}catch(e){}})()";
+
+/// Lets a pass through only when `gap` has passed since the last one let through. The page
+/// throttles itself too; this stops a page that posts the message by hand.
+struct Throttle {
+    gap: std::time::Duration,
+    last: Option<std::time::Instant>,
+}
+
+impl Throttle {
+    fn new(gap: std::time::Duration) -> Self {
+        Self { gap, last: None }
+    }
+
+    fn allow(&mut self, now: std::time::Instant) -> bool {
+        if self.last.is_some_and(|t| now.duration_since(t) < self.gap) {
+            return false;
+        }
+        self.last = Some(now);
+        true
+    }
+}
+
 /// Longest class or id name taken from a page, and how many of each.
 const MAX_NAME: usize = 200;
 const MAX_NAMES: usize = 5000;
@@ -378,6 +407,9 @@ fn hide_elements(core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebV
             run_script(core, &inject_script(0, &css));
         }
     }
+    if site {
+        run_script(core, OBSERVE_SCRIPT);
+    }
     let (page, css_for) = (core.clone(), css_for.clone());
     let collected = ExecuteScriptCompletedHandler::create(Box::new(move |result, answer| {
         let same_page = current_uri(&page).is_some_and(|now| now == uri);
@@ -394,8 +426,9 @@ fn hide_elements(core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebV
 /// Hides page elements: `css_for(address, found)` gives the style sheet text for the page (see
 /// `Blocker::cosmetic_css`). Runs when the document is parsed (the site's rules and the
 /// generic rules for what is there) and again when the page has finished loading (generic
-/// rules for what scripts added since). Elements added later still show. Runs on the
-/// event-loop thread.
+/// rules for what scripts added since). An observer in the page asks for another generic pass
+/// when nodes or class and id attributes change, at most every 1.5 seconds and 40 times per
+/// document. Runs on the event-loop thread.
 pub fn on_cosmetics(view: &wry::WebView, css_for: impl Fn(&str, Option<(&[String], &[String])>) -> Option<String> + 'static) {
     let core = view.webview();
     let css_for: CssFor = std::rc::Rc::new(css_for);
@@ -409,6 +442,22 @@ pub fn on_cosmetics(view: &wry::WebView, css_for: impl Fn(&str, Option<(&[String
         // SAFETY: the handler is reference counted by WebView2 for the life of the view.
         let _ = unsafe { core2.add_DOMContentLoaded(&parsed, &mut token) };
     }
+    let (page, rules) = (core.clone(), css_for.clone());
+    let throttle = std::cell::RefCell::new(Throttle::new(std::time::Duration::from_secs(1)));
+    let changed = WebMessageReceivedEventHandler::create(Box::new(move |_, args| {
+        let Some(args) = args else { return Ok(()) };
+        let mut text = PWSTR::null();
+        // SAFETY: out-parameter read on the event args; take_pwstr frees the string. The call fails
+        // for messages that are not plain strings.
+        let message = unsafe { args.TryGetWebMessageAsString(&mut text) }.ok().map(|()| take_pwstr(text));
+        if message.as_deref() == Some(DIRTY_MESSAGE) && throttle.borrow_mut().allow(std::time::Instant::now()) {
+            hide_elements(&page, &rules, false);
+        }
+        Ok(())
+    }));
+    let mut changed_token = 0i64;
+    // SAFETY: the handler is reference counted by WebView2 for the life of the view.
+    let _ = unsafe { core.add_WebMessageReceived(&changed, &mut changed_token) };
     let (page, rules) = (core.clone(), css_for);
     let loaded = NavigationCompletedEventHandler::create(Box::new(move |_, _| {
         hide_elements(&page, &rules, false);
@@ -672,6 +721,23 @@ mod tests {
         assert!(script.contains(r#"s.replaceSync("a{display:none!important}\nb[x=\"y\"]{display:none!important}")"#), "{script}");
         assert!(script.contains("godri.cosmetic.1") && script.contains("adoptedStyleSheets"));
         assert!(!script.contains("<style"));
+    }
+
+    #[test]
+    fn throttle_lets_one_pass_per_gap() {
+        let start = std::time::Instant::now();
+        let mut t = Throttle::new(std::time::Duration::from_secs(1));
+        assert!(t.allow(start));
+        assert!(!t.allow(start + std::time::Duration::from_millis(999)));
+        assert!(t.allow(start + std::time::Duration::from_secs(1)));
+        assert!(!t.allow(start + std::time::Duration::from_millis(1500)));
+    }
+
+    #[test]
+    fn observer_posts_the_agreed_message_and_is_capped() {
+        assert!(OBSERVE_SCRIPT.contains(&format!("postMessage('{DIRTY_MESSAGE}')")));
+        assert!(OBSERVE_SCRIPT.contains("n>=40") && OBSERVE_SCRIPT.contains("1500"));
+        assert!(OBSERVE_SCRIPT.contains("Symbol.for('godri.cosmetic.watch')"), "installed once per document");
     }
 
     #[test]
