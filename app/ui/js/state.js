@@ -15,7 +15,7 @@
         { title: "Wikipédia", url: "https://pt.wikipedia.org" },
       ],
       groups: ["Início", "Compras", "Viagens"],
-      showClock: true, showWeather: true, showStats: true, city: "", background: "default",
+      showClock: true, showWeather: true, showStats: true, showBookmarks: true, showHistory: true, city: "", background: "default",
     },
   };
 

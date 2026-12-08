@@ -238,6 +238,8 @@
     { id: "inicio", title: "Página inicial", icon: "home", lead: "Atalhos, widgets e fundo da página tandem://start.", rows: [
       R({ label: "Widget de relógio", type: "toggle", path: "startPage.showClock" }),
       R({ label: "Widget de clima", desc: "Usa Open-Meteo. Só consulta se houver cidade definida.", type: "toggle", path: "startPage.showWeather" }),
+      R({ label: "Widget de favoritos", desc: "Os favoritos mais recentes, direto na página inicial.", type: "toggle", path: "startPage.showBookmarks" }),
+      R({ label: "Widget de recentes", desc: "As últimas páginas visitadas.", type: "toggle", path: "startPage.showHistory" }),
       R({ label: "Widget do Godri", desc: "Abas por motor, hibernadas e memória. Dados reais.", type: "toggle", path: "startPage.showStats" }),
       R({ label: "Cidade do clima", desc: "Ex.: Salvador. A cidade é enviada ao Open-Meteo para buscar a previsão.", type: "text", path: "startPage.city", placeholder: "Sua cidade" }),
       R({ label: "Fundo", desc: "Textura sutil atrás dos atalhos.", type: "custom", kw: "background fundo", render: bgCtl }),

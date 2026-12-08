@@ -45,7 +45,7 @@
     slots.eng.textContent = U.engineName(S.settings());
     patch("dial", JSON.stringify([sp().groups, sp().speedDial, S.ui.startGroup]), dial);
     patch("widgets", widgetsKey(), widgets);
-    patch("foot", JSON.stringify(sp().background) + sp().showClock + sp().showWeather + sp().showStats, foot);
+    patch("foot", JSON.stringify(sp().background) + sp().showClock + sp().showWeather + sp().showStats + sp().showBookmarks + sp().showHistory, foot);
   }
 
   function hello() {
@@ -144,12 +144,27 @@
   function widgetsKey() {
     const p = sp(), st = S.get();
     const tabs = st.tabs.filter((t) => t.engine !== "internal");
-    return JSON.stringify([p.showClock, p.showWeather, p.showStats, p.city, wx.status, wx.at, new Date().toTimeString().slice(0, 5),
+    return JSON.stringify([p.showClock, p.showWeather, p.showStats, p.showBookmarks, p.showHistory, listKey(st.bookmarks), listKey(st.history), p.city, wx.status, wx.at, new Date().toTimeString().slice(0, 5),
       tabs.filter((t) => t.engine === "servo").length, tabs.filter((t) => t.engine === "chromium").length, st.memory]);
+  }
+
+  const LIST_MAX = 6;
+  const listKey = (list) => list.slice(0, LIST_MAX).map((x) => x.id + x.title).join("|");
+
+  /* Start-page list widget: the latest bookmarks or visited pages; a click opens, Ctrl+click opens in a new tab. */
+  function listWidget(icon, title, items, emptyText, openPanel) {
+    const rows = items.slice(0, LIST_MAX).map((x) => h("a", { class: "wl-row", href: "#", title: x.url,
+      onClick: (e) => { e.preventDefault(); T.actions.navigate(x.url, e.ctrlKey); },
+      onAuxClick: (e) => { if (e.button === 1) { e.preventDefault(); T.actions.navigate(x.url, true); } } },
+      T.favicon.make(x.url, x.title, 16), h("span", { class: "ellipsis" }, x.title || x.url), h("span", { class: "wl-host ellipsis" }, U.host(x.url))));
+    const all = h("button", { class: "ibtn sm", title: "Abrir painel", "aria-label": "Abrir painel de " + title, onClick: () => T.actions.togglePanel(openPanel) }, T.icon("chevR", 12));
+    return h("section", { class: "wg wl" }, wgHead(icon, title, all), rows.length ? h("div", { class: "wl-list" }, rows) : h("div", { class: "sub" }, emptyText));
   }
 
   function widgets() {
     const p = sp(), out = [];
+    if (p.showBookmarks) out.push(listWidget("bookmark", "Favoritos", S.get().bookmarks.slice().reverse(), "Nenhum favorito ainda. Use Ctrl+D numa página.", "bookmarks"));
+    if (p.showHistory) out.push(listWidget("history", "Recentes", S.get().history, "O histórico aparece aqui.", "history"));
     if (p.showClock) out.push(clockWidget());
     if (p.showWeather) out.push(weatherWidget());
     if (p.showStats) out.push(statsWidget());
@@ -233,6 +248,8 @@
       h("button", { class: "btn", onClick: (e) => T.menus.showAt(e.currentTarget, [{ header: "Widgets" },
         { label: "Relógio", checked: p.showClock, onClick: () => S.updateSettings((s) => { s.startPage.showClock = !s.startPage.showClock; }) },
         { label: "Clima", checked: p.showWeather, onClick: () => S.updateSettings((s) => { s.startPage.showWeather = !s.startPage.showWeather; }) },
+        { label: "Favoritos", checked: p.showBookmarks, onClick: () => S.updateSettings((s) => { s.startPage.showBookmarks = !s.startPage.showBookmarks; }) },
+        { label: "Recentes", checked: p.showHistory, onClick: () => S.updateSettings((s) => { s.startPage.showHistory = !s.startPage.showHistory; }) },
         { label: "Estatísticas do Godri", checked: p.showStats, onClick: () => S.updateSettings((s) => { s.startPage.showStats = !s.startPage.showStats; }) }]) }, T.icon("plus", 14), "Widget"),
       h("button", { class: "btn", onClick: (e) => T.menus.showAt(e.currentTarget, [{ header: "Fundo" }].concat(BGS.map((b) => ({ label: b[1], checked: (p.background || "default") === b[0], onClick: () => S.updateSettings((s) => { s.startPage.background = b[0]; }) })))) }, T.icon("paint", 14), "Fundo"),
     ];
