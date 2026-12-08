@@ -38,6 +38,8 @@ pub enum UiCommand {
     Reader { on: Option<bool> },
     /// Mutes or unmutes the sound of tab `id`.
     Mute { id: u32, muted: bool },
+    Tile { ids: Vec<u32> },
+    Untile,
     /// Captures the active page: `area` hands the picture to the UI to crop, otherwise it is saved whole.
     Capture { area: Option<bool> },
     /// Saves the PNG (base64) the UI cropped from an area capture.
@@ -89,6 +91,8 @@ impl Model {
             }
             C::Hibernate { id } => return self.hibernate(id),
             C::Mute { id, muted } => return self.mute(id, muted),
+            C::Tile { ids } => return self.tabs.tile_tabs(&ids, &self.settings).err().map(String::from),
+            C::Untile => self.tabs.untile(),
             C::Capture { area } => return self.capture(area.unwrap_or(false)),
             C::CaptureSave { png } => return Some(saved_capture_message(crate::capture::save_user_capture(&png))),
             C::SessionSave { name, workspace } => return self.save_named_session(&name, workspace.as_deref(), now),
@@ -312,6 +316,8 @@ mod tests {
         assert!(matches!(parse(r#"{"cmd":"reader"}"#), Some(UiCommand::Reader { on: None })));
         assert!(matches!(parse(r#"{"cmd":"reader","on":false}"#), Some(UiCommand::Reader { on: Some(false) })));
         assert!(matches!(parse(r#"{"cmd":"mute","id":2,"muted":true}"#), Some(UiCommand::Mute { id: 2, muted: true })));
+        assert!(matches!(parse(r#"{"cmd":"tile","ids":[3,1]}"#), Some(UiCommand::Tile { ids }) if ids == [3, 1]));
+        assert!(matches!(parse(r#"{"cmd":"untile"}"#), Some(UiCommand::Untile)));
         assert!(parse(r#"{"cmd":"mute","id":2}"#).is_none());
         assert!(matches!(parse(r#"{"cmd":"session_save","name":"a"}"#), Some(UiCommand::SessionSave { workspace: None, .. })));
         assert!(matches!(parse(r#"{"cmd":"session_save","name":"a","workspace":"Geral"}"#), Some(UiCommand::SessionSave { workspace: Some(_), .. })));
