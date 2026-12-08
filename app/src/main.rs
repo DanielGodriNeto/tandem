@@ -3,6 +3,7 @@
 
 #![windows_subsystem = "windows"]
 
+mod agent;
 mod chromium_engine;
 mod closed;
 mod commands;
