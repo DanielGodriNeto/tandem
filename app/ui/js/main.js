@@ -26,6 +26,7 @@
       onToast: (t) => T.toast.show(String(t)),
       onFind: (r) => T.findbar.onFind(r),
       onThumb: (id, url) => T.thumbs.onThumb(id, url),
+      onReader: (id, article) => T.reader.onReader(id, article),
     };
     T.thumbs.init();
     T.hovercard.init();

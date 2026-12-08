@@ -1,0 +1,22 @@
+/* ---------- reader view ---------- */
+.reader{--rd-size:1.125rem;min-height:100%;background:var(--bg1);color:var(--text);outline:none}
+.reader[data-face=serif]{--rd-body:"Charter","Iowan Old Style","Palatino Linotype","Book Antiqua",Georgia,serif}
+.reader[data-face=sans]{--rd-body:var(--font-ui)}
+.rd-bar{position:sticky;top:0;z-index:1;display:flex;align-items:center;gap:1rem;height:2.5rem;padding:0 1rem;background:color-mix(in srgb,var(--bg1) 92%,transparent);border-bottom:1px solid var(--line)}
+.rd-src{flex:1;min-width:0;color:var(--text-3);font:500 .75rem var(--font-mono);letter-spacing:.02em}
+.rd-tools{display:flex;align-items:center;gap:.25rem}
+.rd-btn{height:1.75rem;min-width:2rem;padding:0 .5rem;border-radius:var(--r-sm);color:var(--text-2);font:600 .75rem var(--font-ui)}
+.rd-btn:hover{background:var(--bg3);color:var(--text)}
+.rd-exit{height:1.75rem;margin-left:.5rem;padding:0 .75rem;border-radius:var(--r-sm);background:var(--accent-soft);color:var(--accent-fg);font:600 .75rem var(--font-ui)}
+.rd-exit:hover{background:var(--accent-line)}
+.rd-page{max-width:40rem;margin:0 auto;padding:3rem 1.5rem 6rem;font:400 var(--rd-size)/1.72 var(--rd-body)}
+.rd-page h1{font:600 2.125rem/1.15 var(--font-display);letter-spacing:-.02em;text-wrap:balance}
+.rd-meta{margin:.75rem 0 2.25rem;color:var(--text-3);font:500 .8125rem var(--font-ui)}
+.rd-page h2{margin:2.25rem 0 .75rem;font:600 1.4em/1.25 var(--font-display);letter-spacing:-.01em}
+.rd-page h3{margin:1.75rem 0 .5rem;font:600 1.15em/1.3 var(--font-display)}
+.rd-page p{margin:0 0 1.1em;text-wrap:pretty}
+.rd-page .rd-li{position:relative;margin:0 0 .5em;padding-left:1.25rem}
+.rd-page .rd-li::before{content:"";position:absolute;left:.25rem;top:.75em;width:.3125rem;height:.3125rem;border-radius:50%;background:var(--accent)}
+.rd-page blockquote{margin:1.5em 0;padding:.25em 0 .25em 1.25rem;border-left:3px solid var(--accent-line);color:var(--text-2);font-style:italic}
+.rd-page pre{margin:1.4em 0;padding:1rem;overflow:auto;border-radius:var(--r-md);background:var(--bg2);border:1px solid var(--line);font:400 .875rem/1.55 var(--font-mono);white-space:pre}
+.rd-page img{display:block;max-width:100%;height:auto;margin:1.6em auto;border-radius:var(--r-md)}
