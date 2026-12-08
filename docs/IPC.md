@@ -34,6 +34,15 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
 | `zoom` | `level` (0.25–5.0) | active tab |
 | `find` | `text, backwards?, clear?` | find in page, active tab. Chromium only: other engines get a toast. `clear` drops the selection |
 | `reader` | `on?` | reader view of the active tab; `on` omitted toggles. Chromium only with a page open: others get a toast. Asks the page for its article (validated in `reader.rs`), then pushes `onReader` |
+| `capture` | `area?` | picture of the active page (Chromium tab with a page open only; others get a toast). Without `area` the PNG is saved in `Pictures\Godri` (`Godri <date> <time>.png`, never overwriting) and a toast names the file. With `area: true` the core sends the picture to the UI with `onCapture` and waits for `capture_save` |
+| `capture_save` | `png` | saves a cropped capture the UI made (base64 PNG, no prefix, at most 16 MB, checked as PNG). The UI never chooses the folder |
+| `tile` | `ids` | shows 2 to 4 distinct Chromium tabs side by side in the content area (2 and 3 are columns, 4 is a 2x2 grid, in the order of `ids`). The first becomes active unless the active tab is in the set. Servo, internal, reader and agent tabs get a toast. Closing a tab leaves the set; with fewer than 2 left it dissolves |
+| `untile` | | separates the tiled tabs |
+| `webpanel_add` | `url, title?` | pins a site (http or https only, 12 at most) to the side panel and opens it; the same address twice opens the existing panel |
+| `webpanel_remove` | `id` | removes a web panel (closes its view if open) |
+| `webpanel_open` | `id` | opens web panel `id`: a Chromium view in the rect from `panel_layout` |
+| `webpanel_close` | | closes the open web panel view |
+| `panel_layout` | `x, y, width, height` | where the web panel body is, in the same units as `layout`; height 0 hides the view (sent while overlays are open or no web panel is shown) |
 | `mute` | `id, muted` | mute or unmute the sound of tab `id`. Chromium tabs with an engine only: others get a toast. The state is read back from the page, so the next snapshot shows `muted` |
 | `session_save` | `name, workspace?` | saves the open tabs (or only those of `workspace`) as a named session in `sessions.json`. Same name (ignoring case) replaces. Only http, https and tandem URLs are kept; at most 300 tabs per session and 50 sessions. Agent tabs are never saved. Toast with the result |
 | `session_open` | `id` | adds the saved tabs after the open ones (hibernated, the saved active tab is shown); recreates its workspaces. Nothing is closed |
@@ -58,6 +67,8 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
 - `window.tandem.onState(state)` — full snapshot, sent after every change.
 - `window.tandem.onToast(text)` — short user message.
 - `window.tandem.onThumb(id, dataUrl)` — page picture (JPEG data URL, full size) of the active Chromium tab, sent about a second after a page finishes loading or a tab is shown (at most every 4 s per tab). The UI shrinks it, keeps at most 40 in memory and never saves them.
+- `window.tandem.onKey({key, ctrlKey, shiftKey, altKey})` — a shortcut the user pressed while a Chromium page had the keyboard. The core keeps only Godri-owned combinations (`shortcut_keys.rs`), moves focus to the UI and sends them here; the UI replays them as a `keydown` on the window.
+- `window.tandem.onCapture(dataUrl)` — PNG data URL of the page, answer to `capture` with `area: true`.
 - `window.tandem.onFind({n, ok})` — answer to `find`: `n` matches in the page text, `ok` true when one was selected.
 - `window.tandem.onReader(id, article)` — article for the reader view of tab `id`: `{title, byline, site, lang, minutes, blocks}`, blocks being `{t:"h2"|"h3"|"p"|"li"|"quote"|"pre", x}` or `{t:"img", src, alt}` (https only). Without an article the core sends a toast and no `onReader`. The UI draws it with `textContent` only.
 
@@ -74,6 +85,7 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
     "reader": false,                    // showing the article, see onReader
     "audible": false,                   // the page makes sound (true even when muted)
     "muted": false,
+    "tiled": false,                     // shown side by side with other tabs (see tile)
     "agent": false,                     // true for tabs in workspace "Agentes"
     "agentWaiting": null | "reason"     // set while the agent waits for the human
   }],
@@ -86,6 +98,8 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
   "reading": [{ "id": 1, "url": "", "title": "", "time": 0 }],
   "sessions": [{ "id": 1, "name": "Pesquisa", "time": 1765100000, "tabs": 6, "workspaces": ["Geral"] }],   // named sessions, newest first
   "downloads": [{ "id": 1, "url": "", "file": "C:\\…\\x.zip", "state": "running" | "done" | "failed" }],
+  "webPanels": [{ "id": 1, "title": "Chat", "url": "https://…" }],   // sites pinned to the side panel
+  "webPanel": 1 | null,                // web panel open now
   "memory": { "appMB": 480, "liveTabs": 3, "hibernatedTabs": 2 },
   "agent": { "enabled": true, "active": true },   // enabled: pipe is up; active: not revoked
   "settings": { /* see below */ }
