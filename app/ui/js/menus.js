@@ -59,9 +59,10 @@
     open.releases.pop()();
   }
 
-  function show(items, x, y) {
+  // onClose, when given, runs after the menu is closed by any means, a click on an entry included.
+  function show(items, x, y, onClose) {
     close();
-    open = { menus: [], releases: [], owner: [], back: h("div", { class: "backdrop", onPointerDown: close, onContextMenu: (e) => { e.preventDefault(); close(); } }) };
+    open = { menus: [], releases: [], owner: [], onClose, back: h("div", { class: "backdrop", onPointerDown: close, onContextMenu: (e) => { e.preventDefault(); close(); } }) };
     root().appendChild(open.back);
     const menu = build(items, x, y, 0);
     menu.focus();
@@ -90,6 +91,7 @@
     o.menus.forEach((m) => m.remove());
     o.releases.forEach((r) => r());
     o.back.remove();
+    if (o.onClose) o.onClose();
     return true;
   }
 

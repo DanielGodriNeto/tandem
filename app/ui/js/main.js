@@ -30,7 +30,7 @@
       onReader: (id, article) => T.reader.onReader(id, article),
       onCapture: (url, mode) => T.capture.onCapture(url, mode),
       onKey: (info) => T.shortcuts.replay(info),
-      onPageMenu: (m) => T.menus.show(m.items.map((it, i) => (it.sep ? { sep: true } : { label: it.label, disabled: !it.enabled, onClick: () => T.ipc.send("page_menu_pick", { index: i }) })), m.x, m.y),
+      onPageMenu: (m) => T.menus.show(m.items.map((it, i) => (it.sep ? { sep: true } : { label: it.label, disabled: !it.enabled, onClick: () => T.ipc.send("page_menu_pick", { index: i }) })), m.x, m.y, () => setTimeout(() => T.ipc.send("page_menu_close"), 0)),
     };
     T.thumbs.init();
     T.hovercard.init();
