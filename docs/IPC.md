@@ -36,7 +36,8 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
 | `reader` | `on?` | reader view of the active tab; `on` omitted toggles. Chromium only with a page open: others get a toast. Asks the page for its article (validated in `reader.rs`), then pushes `onReader` |
 | `capture` | `area?, full?, copy?` | picture of the active page (Chromium tab with a page open only; others get a toast). Without flags the PNG is saved in `Pictures\Godri` (`Godri <date> <time>.png`, never overwriting) and a toast names the file. `area: true` sends the picture to the UI with `onCapture(url, "crop")` and waits for `capture_save`. `copy: true` sends it with `onCapture(url, "copy")` and the UI puts it on the clipboard. `full: true` takes the whole page through the DevTools protocol (`Page.getLayoutMetrics`, then `Page.captureScreenshot` with `captureBeyondViewport`); the page is cut at 8000 x 16000 CSS px and scaled down above 32 million pixels; `full` with `area` ignores `area` |
 | `print` | | opens the print dialog of the active page (Chromium tab with a page open; others get a toast) |
-| `save_pdf` | | prints the active page to a PDF in Downloads (`<title>.pdf`, then `<title> (1).pdf`, ..., never overwriting); a toast names the file or says why it failed |
+| `page_menu_pick` | `index` | picks entry `index` of the Servo page menu last sent with `onPageMenu`; the core ignores it when that menu is gone |
+| `save_pdf` | | prints the active page to a PDF in Downloads (`<title>.pdf`, then `<title> (1).pdf`, ..., never overwriting); a toast names the file or says why it failed; layout comes from `pdfOrientation`, `pdfMargins` and `pdfBackgrounds` |
 | `capture_save` | `png` | saves a cropped capture the UI made (base64 PNG, no prefix, at most 16 MB, checked as PNG). The UI never chooses the folder |
 | `tile` | `ids` | shows 2 to 4 distinct Chromium tabs side by side in the content area (2 and 3 are columns, 4 is a 2x2 grid, in the order of `ids`). The first becomes active unless the active tab is in the set. Servo, internal, reader and agent tabs get a toast. Closing a tab leaves the set; with fewer than 2 left it dissolves |
 | `untile` | | separates the tiled tabs |
@@ -77,6 +78,7 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
 - `window.tandem.onThumb(id, dataUrl)` — page picture (JPEG data URL, full size) of the active Chromium tab, sent about a second after a page finishes loading or a tab is shown (at most every 4 s per tab). The UI shrinks it, keeps at most 40 in memory and never saves them.
 - `window.tandem.onKey({key, ctrlKey, shiftKey, altKey})` — a shortcut the user pressed while a Chromium page had the keyboard. The core keeps only Godri-owned combinations (`shortcut_keys.rs`), moves focus to the UI and sends them here; the UI replays them as a `keydown` on the window.
 - `window.tandem.onCapture(dataUrl, mode)` — PNG data URL of the page; `mode` is `"crop"` (answer to `area`) or `"copy"` (answer to `copy`).
+- `window.tandem.onPageMenu({items:[{label,enabled,sep?}], x, y})` — page menu of a Servo tab (the core builds the entries from what Servo reports). The UI draws it and answers with `page_menu_pick{index}`; closing it without a pick sends nothing.
 - `window.tandem.onFind({n, ok})` — answer to `find`: `n` matches in the page text, `ok` true when one was selected.
 - `window.tandem.onReader(id, article)` — article for the reader view of tab `id`: `{title, byline, site, lang, minutes, blocks}`, blocks being `{t:"h2"|"h3"|"p"|"li"|"quote"|"pre", x}` or `{t:"img", src, alt}` (https only). Without an article the core sends a toast and no `onReader`. The UI draws it with `textContent` only.
 
@@ -135,6 +137,9 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
   "autoGroup": true,
   "restoreSession": true,
   "adblock": "off" | "trackers" | "ads",   // blocker mode; core reads it as a string, anything else means off
+  "pdfOrientation": "portrait" | "landscape",   // Save as PDF layout; anything else means portrait
+  "pdfMargins": "normal" | "small" | "none",     // about 1 cm, 0.5 cm, edge to edge
+  "pdfBackgrounds": false,                       // print background colours and images
   "adblockAllow": ["example.com"],        // sites without blocking (host and subdomains); core keeps valid host names, at most 500
   "startPage": {
     "speedDial": [{ "title": "YouTube", "url": "https://youtube.com" }],
