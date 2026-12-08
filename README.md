@@ -10,6 +10,9 @@ Navegador híbrido em Rust: usa o **Servo** nos sites que ele renderiza bem e tr
 - [PLAN.md](PLAN.md): arquitetura, funcionalidades, fases e riscos.
 - [mockup.html](mockup.html): mockup interativo da interface.
 
+- Fase 2 concluída: se o Servo trava ou mostra página vazia, a aba vai sozinha para o Chromium e o site fica lembrado
+  (`%APPDATA%\Tandem\engine-rules.json`); a troca leva os cookies do site junto (login não cai); teclado completo nas abas Servo.
+
 ## Rodar
 ```
 cargo build --release -p tandem
@@ -20,4 +23,4 @@ Cada argumento abre uma aba. Ctrl+T nova aba, Ctrl+L barra de endereço, clique 
 `TANDEM_SNAPSHOT=arquivo.ppm` salva o framebuffer do Servo (ferramentas de captura de janela não enxergam a janela GL filha).
 
 ## Próximo passo
-Fase 2: troca automática quando o Servo falha e cookies compartilhados entre os motores.
+Fase 3: hibernação de abas e painel de memória.
