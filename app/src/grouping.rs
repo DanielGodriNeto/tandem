@@ -1,0 +1,375 @@
+//! Tab auto-grouping: a tiny multinomial naive Bayes learned from user feedback.
+
+use std::collections::{BTreeMap, BTreeSet};
+use std::path::PathBuf;
+
+use serde::{Deserialize, Serialize};
+
+/// Pseudo-observations given to each built-in keyword.
+const SEED_WEIGHT: u32 = 20;
+/// User feedback counts three times a seed keyword.
+const USER_WEIGHT: u32 = 3 * SEED_WEIGHT;
+/// Minimum posterior probability needed to suggest a group.
+const MIN_PROBABILITY: f64 = 0.6;
+
+const STOPWORDS: &[&str] = &[
+    "www", "http", "https", "html", "htm", "php", "com", "org", "net", "gov", "edu", "amp",
+    "index", "para", "uma", "uns", "das", "dos", "que", "por", "mais", "como", "sem", "sobre",
+    "nao", "seu", "sua", "ele", "ela", "the", "and", "for", "with", "you", "your", "are", "this",
+    "that", "from", "not", "all", "can", "has", "was",
+];
+
+const SEEDS: &[(&str, &[&str])] = &[
+    (
+        "Dev",
+        &[
+            "github", "gitlab", "stackoverflow", "rust", "docs", "crates", "npm", "python", "api",
+            "code", "developer", "javascript", "typescript", "localhost", "bitbucket", "docker",
+            "linux", "programming", "compiler", "repository",
+        ],
+    ),
+    (
+        "Faculdade",
+        &[
+            "moodle", "ava", "aula", "prova", "universidade", "ufpr", "usp", "scholar", "artigo",
+            "pdf", "classroom", "faculdade", "disciplina", "curso", "course", "lecture", "thesis",
+            "journal", "academic", "edu",
+        ],
+    ),
+    (
+        "Trabalho",
+        &[
+            "linkedin", "jira", "slack", "teams", "outlook", "notion", "confluence", "gupy", "vaga",
+            "meet", "calendar", "trabalho", "reuniao", "meeting", "empresa", "curriculo", "career",
+            "indeed", "catho", "office",
+        ],
+    ),
+    (
+        "Lazer",
+        &[
+            "youtube", "twitch", "netflix", "spotify", "anime", "game", "steam", "reddit",
+            "crunchyroll", "video", "musica", "music", "filme", "movie", "serie", "jogo", "gaming",
+            "instagram", "tiktok", "podcast",
+        ],
+    ),
+    (
+        "Compras",
+        &[
+            "amazon", "mercadolivre", "shopee", "aliexpress", "magalu", "walmart", "preco",
+            "carrinho", "cupom", "loja", "shop", "store", "comprar", "oferta", "desconto", "cart",
+            "checkout", "price", "frete", "produto",
+        ],
+    ),
+    (
+        "Notícias",
+        &[
+            "g1", "uol", "folha", "estadao", "news", "bbc", "cnn", "noticia", "noticias", "jornal",
+            "reuters", "globo", "politica", "economia", "headline", "breaking", "mundo", "agora",
+            "report", "reportagem",
+        ],
+    ),
+];
+
+/// Token counts of one group.
+#[derive(Clone, Default, Serialize, Deserialize)]
+struct Group {
+    counts: BTreeMap<String, u32>,
+    total: u32,
+}
+
+impl Group {
+    fn add(&mut self, token: &str, weight: u32) {
+        let count = self.counts.entry(token.to_string()).or_insert(0);
+        *count = count.saturating_add(weight);
+        self.total = self.total.saturating_add(weight);
+    }
+
+    fn sub(&mut self, token: &str, weight: u32) {
+        let Some(count) = self.counts.get_mut(token) else { return };
+        let removed = weight.min(*count);
+        *count -= removed;
+        self.total = self.total.saturating_sub(removed);
+        if *count == 0 {
+            self.counts.remove(token);
+        }
+    }
+
+    fn has(&self, token: &str) -> bool {
+        self.counts.contains_key(token)
+    }
+
+    /// Log-likelihood of the tokens with Laplace smoothing over `vocab` words.
+    fn log_likelihood(&self, tokens: &[&String], vocab: f64) -> f64 {
+        let denom = f64::from(self.total) + vocab;
+        tokens
+            .iter()
+            .map(|t| ((f64::from(self.counts.get(*t).copied().unwrap_or(0)) + 1.0) / denom).ln())
+            .sum()
+    }
+}
+
+/// Multinomial naive Bayes over URL and title tokens, one class per group.
+#[derive(Clone, Serialize, Deserialize)]
+pub struct GroupModel {
+    groups: BTreeMap<String, Group>,
+}
+
+impl GroupModel {
+    /// Model primed with built-in keywords for the default groups.
+    pub fn with_seeds() -> Self {
+        let mut model = Self { groups: BTreeMap::new() };
+        for (name, words) in SEEDS {
+            let group = model.groups.entry((*name).to_string()).or_default();
+            for word in *words {
+                group.add(word, SEED_WEIGHT);
+            }
+        }
+        model
+    }
+
+    /// Best group and its probability, or `None` when the model is not confident.
+    pub fn predict(&self, url: &str, title: &str) -> Option<(String, f64)> {
+        let all = tokens(url, title);
+        let known: Vec<&String> = all.iter().filter(|t| self.knows(t)).collect();
+        if known.is_empty() {
+            return None;
+        }
+        let vocab = self.vocab().len() as f64;
+        let scores: Vec<(&String, f64)> = self
+            .groups
+            .iter()
+            .map(|(name, g)| (name, g.log_likelihood(&known, vocab)))
+            .collect();
+        let (name, probability) = best_posterior(&scores)?;
+        let seen = self.groups.get(name)?;
+        let supported = known.iter().any(|t| seen.has(t));
+        (supported && probability >= MIN_PROBABILITY).then(|| (name.clone(), probability))
+    }
+
+    /// Records that the user put this tab in `group` (creates the group if new).
+    pub fn learn(&mut self, url: &str, title: &str, group: &str) {
+        let entry = self.groups.entry(group.to_string()).or_default();
+        for token in tokens(url, title) {
+            entry.add(&token, USER_WEIGHT);
+        }
+    }
+
+    /// Reverts feedback: the user removed this tab from `group`.
+    pub fn unlearn(&mut self, url: &str, title: &str, group: &str) {
+        let Some(entry) = self.groups.get_mut(group) else { return };
+        for token in tokens(url, title) {
+            entry.sub(&token, USER_WEIGHT);
+        }
+    }
+
+    /// Renames a group, merging counts when `to` already exists.
+    pub fn rename_group(&mut self, from: &str, to: &str) {
+        if from == to {
+            return;
+        }
+        let Some(moved) = self.groups.remove(from) else { return };
+        let target = self.groups.entry(to.to_string()).or_default();
+        for (token, count) in moved.counts {
+            target.add(&token, count);
+        }
+    }
+
+    /// Names of all known groups, sorted.
+    pub fn groups(&self) -> Vec<String> {
+        self.groups.keys().cloned().collect()
+    }
+
+    pub fn to_json(&self) -> String {
+        serde_json::to_string_pretty(self).unwrap_or_else(|_| "{}".into())
+    }
+
+    /// Parses a saved model; falls back to the seeds on bad or empty input.
+    pub fn from_json(text: &str) -> Self {
+        serde_json::from_str::<Self>(text)
+            .ok()
+            .filter(|m| !m.groups.is_empty())
+            .unwrap_or_else(Self::with_seeds)
+    }
+
+    fn knows(&self, token: &str) -> bool {
+        self.groups.values().any(|g| g.has(token))
+    }
+
+    fn vocab(&self) -> BTreeSet<&str> {
+        self.groups.values().flat_map(|g| g.counts.keys().map(String::as_str)).collect()
+    }
+}
+
+/// Softmax over log scores; returns the winner with its probability.
+fn best_posterior<'a>(scores: &[(&'a String, f64)]) -> Option<(&'a String, f64)> {
+    let (best, top) = scores.iter().copied().max_by(|a, b| a.1.total_cmp(&b.1))?;
+    let sum: f64 = scores.iter().map(|(_, s)| (s - top).exp()).sum();
+    Some((best, 1.0 / sum))
+}
+
+// ---- tokenization (pure) ----
+
+/// Lowercases and strips common Latin accents.
+fn fold(text: &str) -> String {
+    text.chars().flat_map(char::to_lowercase).map(fold_char).collect()
+}
+
+fn fold_char(c: char) -> char {
+    match c {
+        'á' | 'à' | 'â' | 'ã' | 'ä' | 'å' => 'a',
+        'é' | 'è' | 'ê' | 'ë' => 'e',
+        'í' | 'ì' | 'î' | 'ï' => 'i',
+        'ó' | 'ò' | 'ô' | 'õ' | 'ö' => 'o',
+        'ú' | 'ù' | 'û' | 'ü' => 'u',
+        'ç' => 'c',
+        'ñ' => 'n',
+        other => other,
+    }
+}
+
+fn keep(word: &str, min_len: usize) -> bool {
+    word.chars().count() >= min_len
+        && !word.chars().all(|c| c.is_ascii_digit())
+        && !STOPWORDS.contains(&word)
+}
+
+fn words(text: &str, out: &mut Vec<String>) {
+    let folded = fold(text);
+    let parts = folded.split(|c: char| !c.is_alphanumeric());
+    out.extend(parts.filter(|w| keep(w, 3)).map(str::to_string));
+}
+
+fn host_tokens(host: &str, out: &mut Vec<String>) {
+    let host = fold(host);
+    let host = host.trim_start_matches("www.");
+    out.push(format!("host:{host}"));
+    let mut labels: Vec<&str> = host.split('.').collect();
+    if labels.len() > 1 {
+        labels.pop();
+    }
+    out.extend(labels.into_iter().filter(|l| keep(l, 2)).map(str::to_string));
+}
+
+/// Features of a tab: host labels, full host, path words and title words.
+pub fn tokens(url: &str, title: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    if let Ok(parsed) = url::Url::parse(url) {
+        if let Some(host) = parsed.host_str() {
+            host_tokens(host, &mut out);
+        }
+        words(parsed.path(), &mut out);
+    }
+    words(title, &mut out);
+    let mut seen = BTreeSet::new();
+    out.retain(|t| seen.insert(t.clone()));
+    out
+}
+
+// ---- persistence (I/O edge) ----
+
+fn model_path() -> Option<PathBuf> {
+    let base = std::env::var_os("APPDATA")?;
+    Some(PathBuf::from(base).join("Tandem").join("groups.json"))
+}
+
+pub fn load() -> GroupModel {
+    model_path()
+        .and_then(|p| std::fs::read_to_string(p).ok())
+        .map(|t| GroupModel::from_json(&t))
+        .unwrap_or_else(GroupModel::with_seeds)
+}
+
+pub fn save(model: &GroupModel) {
+    let Some(path) = model_path() else { return };
+    if let Some(dir) = path.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let _ = std::fs::write(path, model.to_json());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn group_of(m: &GroupModel, url: &str, title: &str) -> Option<String> {
+        m.predict(url, title).map(|(g, _)| g)
+    }
+
+    #[test]
+    fn seeds_classify_known_sites() {
+        let m = GroupModel::with_seeds();
+        let dev = group_of(&m, "https://github.com/rust-lang/rust", "rust-lang/rust");
+        assert_eq!(dev.as_deref(), Some("Dev"));
+        let fun = group_of(&m, "https://www.youtube.com/watch?v=abc", "Cool clip");
+        assert_eq!(fun.as_deref(), Some("Lazer"));
+    }
+
+    #[test]
+    fn unknown_page_is_not_grouped() {
+        let m = GroupModel::with_seeds();
+        assert_eq!(m.predict("https://zzqx.example.xyz/blorp", "Quux wibble"), None);
+    }
+
+    #[test]
+    fn learns_from_feedback() {
+        let mut m = GroupModel::with_seeds();
+        m.learn("https://intranet.acme.com/x", "Painel", "Trabalho");
+        m.learn("https://intranet.acme.com/x", "Painel", "Trabalho");
+        let got = group_of(&m, "https://intranet.acme.com/rh", "Inicio");
+        assert_eq!(got.as_deref(), Some("Trabalho"));
+    }
+
+    #[test]
+    fn new_groups_are_allowed_and_renamable() {
+        let mut m = GroupModel::with_seeds();
+        m.learn("https://orquidea.club/", "Orquideas", "Plantas");
+        assert!(m.groups().contains(&"Plantas".to_string()));
+        m.rename_group("Plantas", "Jardim");
+        assert!(!m.groups().contains(&"Plantas".to_string()));
+        assert_eq!(group_of(&m, "https://orquidea.club/a", "x").as_deref(), Some("Jardim"));
+    }
+
+    #[test]
+    fn unlearn_reduces_confidence() {
+        let mut m = GroupModel::with_seeds();
+        let (url, title) = ("https://acme.com/rh", "Inicio");
+        m.learn(url, title, "Trabalho");
+        m.learn(url, title, "Trabalho");
+        let before = m.predict(url, title).map(|r| r.1).unwrap_or(0.0);
+        m.unlearn(url, title, "Trabalho");
+        let after = m.predict(url, title).map(|r| r.1).unwrap_or(0.0);
+        assert!(after < before, "{after} !< {before}");
+        m.unlearn(url, title, "Trabalho");
+        m.unlearn(url, title, "Trabalho");
+        assert_eq!(m.predict(url, title), None);
+    }
+
+    #[test]
+    fn round_trips_json_and_survives_garbage() {
+        let mut m = GroupModel::with_seeds();
+        m.learn("https://acme.com/", "Painel", "Trabalho");
+        let back = GroupModel::from_json(&m.to_json());
+        assert_eq!(back.groups(), m.groups());
+        assert_eq!(back.predict("https://acme.com/", "Painel"), m.predict("https://acme.com/", "Painel"));
+        assert_eq!(GroupModel::from_json("garbage").groups(), GroupModel::with_seeds().groups());
+        assert_eq!(GroupModel::from_json("{\"groups\":{}}").groups(), GroupModel::with_seeds().groups());
+    }
+
+    #[test]
+    fn strips_accents_and_case() {
+        let t = tokens("https://exemplo.com/", "Notícias de Ação Çá");
+        assert!(t.contains(&"noticias".to_string()));
+        assert!(t.contains(&"acao".to_string()));
+    }
+
+    #[test]
+    fn drops_stopwords_short_and_numeric_tokens() {
+        let t = tokens("https://www.docs.google.com/2024/ab", "The guide for 12345 and you");
+        assert!(t.contains(&"host:docs.google.com".to_string()));
+        assert!(t.contains(&"docs".to_string()) && t.contains(&"google".to_string()));
+        for bad in ["www", "com", "the", "for", "and", "you", "2024", "12345", "ab"] {
+            assert!(!t.contains(&bad.to_string()), "{bad} should be dropped");
+        }
+        assert!(t.contains(&"guide".to_string()));
+    }
+}
