@@ -1,14 +1,16 @@
-//! WebView2 features wry does not wrap: page capture and tab audio. Every
+//! WebView2 features wry does not wrap: page capture, tab audio and key events. Every
 //! function takes the wry view and goes through its raw WebView2 objects.
 
 use std::ffi::c_void;
 
 use webview2_com::Microsoft::Web::WebView2::Win32::{
     ICoreWebView2_8, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG,
+    COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN,
 };
-use webview2_com::{CapturePreviewCompletedHandler, IsDocumentPlayingAudioChangedEventHandler};
+use webview2_com::{AcceleratorKeyPressedEventHandler, CapturePreviewCompletedHandler, IsDocumentPlayingAudioChangedEventHandler};
 use windows::core::{Interface, BOOL};
 use windows::Win32::System::Com::{IStream, STATFLAG_NONAME, STATSTG, STREAM_SEEK_SET};
+use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_MENU, VK_SHIFT};
 use windows::Win32::UI::Shell::SHCreateMemStream;
 use wry::WebViewExtWindows;
 
@@ -88,4 +90,35 @@ pub fn on_audio_change(view: &wry::WebView, changed: impl Fn() + 'static) {
     let mut token = 0i64;
     // SAFETY: the handler is reference counted by WebView2 for the life of the view.
     let _ = unsafe { core.add_IsDocumentPlayingAudioChanged(&handler, &mut token) };
+}
+
+/// Calls `pressed` with the key code and modifiers for every key-down the
+/// page is about to receive; `pressed` returns true to keep the page from
+/// seeing it. Runs on the event-loop thread.
+pub fn on_key_down(view: &wry::WebView, pressed: impl Fn(u32, bool, bool, bool) -> bool + 'static) {
+    let handler = AcceleratorKeyPressedEventHandler::create(Box::new(move |_, args| {
+        let Some(args) = args else { return Ok(()) };
+        let mut kind = COREWEBVIEW2_KEY_EVENT_KIND(0);
+        let mut vk = 0u32;
+        // SAFETY: plain out-parameter reads on the event args WebView2 passed in.
+        unsafe {
+            args.KeyEventKind(&mut kind)?;
+            args.VirtualKey(&mut vk)?;
+        }
+        let down = kind == COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN || kind == COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN;
+        if down && pressed(vk, held(VK_CONTROL), held(VK_SHIFT), held(VK_MENU)) {
+            // SAFETY: the event args are valid for the duration of the callback.
+            unsafe { args.SetHandled(true)? };
+        }
+        Ok(())
+    }));
+    let mut token = 0i64;
+    // SAFETY: the handler is reference counted by WebView2 for the life of the view.
+    let _ = unsafe { view.controller().add_AcceleratorKeyPressed(&handler, &mut token) };
+}
+
+/// True while the virtual key `vk` is held down.
+fn held(vk: VIRTUAL_KEY) -> bool {
+    // SAFETY: GetKeyState has no preconditions.
+    unsafe { GetKeyState(i32::from(vk.0)) < 0 }
 }
