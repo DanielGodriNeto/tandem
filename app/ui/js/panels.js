@@ -260,7 +260,7 @@
     const rail = document.getElementById("rail");
     const shown = S.PANEL_IDS.filter((id) => S.settings().panels.includes(id));
     const btn = (id) => h("button", { class: "rail-btn" + (S.ui.panel === id ? " on" : ""), title: DEFS[id].title, "aria-label": DEFS[id].title, "aria-pressed": String(S.ui.panel === id), onClick: () => T.actions.togglePanel(id) }, T.icon(DEFS[id].icon, 18));
-    mount(rail, h("div", { class: "mark", title: "Tandem" }), shown.map(btn), h("div", { class: "rail-sep" }), btn("web"), h("div", { class: "rail-grow" }),
+    mount(rail, h("div", { class: "mark", title: "Godri" }), shown.map(btn), h("div", { class: "rail-sep" }), btn("web"), h("div", { class: "rail-grow" }),
       h("button", { class: "rail-btn", title: "Configurações", "aria-label": "Configurações", onClick: () => T.actions.openInternal("tandem://settings") }, T.icon("sliders", 18)));
   }
 

@@ -127,7 +127,7 @@
     const secure = t && /^https:/.test(t.url);
     el.sec.className = "sec" + (internal ? " int" : secure ? "" : " warn");
     el.sec.replaceChildren(T.icon(internal ? "info" : secure ? "lock" : "warn", 14));
-    el.sec.title = internal ? "Página interna do Tandem" : secure ? "Conexão segura (HTTPS)" : "Conexão não segura";
+    el.sec.title = internal ? "Página interna do Godri" : secure ? "Conexão segura (HTTPS)" : "Conexão não segura";
   }
 
   function engineBadge(t) {

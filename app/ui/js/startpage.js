@@ -170,7 +170,7 @@
     const st = S.get(), tabs = st.tabs.filter((t) => t.engine !== "internal");
     const sv = tabs.filter((t) => t.engine === "servo").length, ch = tabs.filter((t) => t.engine === "chromium").length;
     const tot = Math.max(1, sv + ch);
-    return h("section", { class: "wg" }, wgHead("bolt", "Tandem"),
+    return h("section", { class: "wg" }, wgHead("bolt", "Godri"),
       h("div", { class: "split", role: "img", "aria-label": sv + " abas em Servo, " + ch + " em Chromium" },
         h("i", { style: { width: (sv / tot) * 100 + "%", background: "var(--servo)" } }), h("i", { style: { width: (ch / tot) * 100 + "%", background: "var(--chromium)" } })),
       h("div", { class: "row" }, h("span", null, "Servo"), h("b", null, sv)),
@@ -233,7 +233,7 @@
       h("button", { class: "btn", onClick: (e) => T.menus.showAt(e.currentTarget, [{ header: "Widgets" },
         { label: "Relógio", checked: p.showClock, onClick: () => S.updateSettings((s) => { s.startPage.showClock = !s.startPage.showClock; }) },
         { label: "Clima", checked: p.showWeather, onClick: () => S.updateSettings((s) => { s.startPage.showWeather = !s.startPage.showWeather; }) },
-        { label: "Estatísticas do Tandem", checked: p.showStats, onClick: () => S.updateSettings((s) => { s.startPage.showStats = !s.startPage.showStats; }) }]) }, T.icon("plus", 14), "Widget"),
+        { label: "Estatísticas do Godri", checked: p.showStats, onClick: () => S.updateSettings((s) => { s.startPage.showStats = !s.startPage.showStats; }) }]) }, T.icon("plus", 14), "Widget"),
       h("button", { class: "btn", onClick: (e) => T.menus.showAt(e.currentTarget, [{ header: "Fundo" }].concat(BGS.map((b) => ({ label: b[1], checked: (p.background || "default") === b[0], onClick: () => S.updateSettings((s) => { s.startPage.background = b[0]; }) })))) }, T.icon("paint", 14), "Fundo"),
     ];
   }

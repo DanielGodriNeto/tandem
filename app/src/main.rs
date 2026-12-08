@@ -1,4 +1,4 @@
-//! Tandem: browser chrome in a WebView2 UI layer, page content in Servo
+//! Godri (codename Tandem): browser chrome in a WebView2 UI layer, page content in Servo
 //! or Chromium depending on the site.
 
 #![windows_subsystem = "windows"]
@@ -114,10 +114,17 @@ struct Browser {
     saved_session: String,
 }
 
+/// The Godri tile, 64x64 RGBA, drawn by `scripts/make-icon.py`.
+fn app_icon() -> Option<winit::window::Icon> {
+    const RGBA: &[u8] = include_bytes!("../assets/godri-64.rgba");
+    winit::window::Icon::from_rgba(RGBA.to_vec(), 64, 64).ok()
+}
+
 impl Browser {
     fn new(event_loop: &ActiveEventLoop, proxy: EventLoopProxy<UserEvent>) -> Self {
         let attrs = Window::default_attributes()
-            .with_title("Tandem")
+            .with_title("Godri")
+            .with_window_icon(app_icon())
             .with_inner_size(LogicalSize::new(1400.0, 880.0));
         let window = Rc::new(event_loop.create_window(attrs).expect("main window"));
         let ui_proxy = proxy.clone();

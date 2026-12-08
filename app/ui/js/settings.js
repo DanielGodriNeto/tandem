@@ -133,16 +133,16 @@
 
   function aboutCtl() {
     return h("div", { style: { display: "grid", gap: ".875rem", width: "100%" } },
-      h("div", { style: { display: "flex", gap: ".875rem", alignItems: "center" } }, h("div", { class: "about-mark" }), h("div", null, h("b", { style: { fontSize: "1.125rem", fontFamily: "var(--font-display)" } }, "Tandem"), h("div", { class: "sub", style: { color: "var(--text-3)" } }, "Navegador híbrido: Servo e Chromium lado a lado."))),
+      h("div", { style: { display: "flex", gap: ".875rem", alignItems: "center" } }, h("div", { class: "about-mark" }), h("div", null, h("b", { style: { fontSize: "1.125rem", fontFamily: "var(--font-display)" } }, "Godri"), h("div", { class: "sub", style: { color: "var(--text-3)" } }, "Navegador híbrido: Servo e Chromium lado a lado."))),
       h("div", { class: "mono-note" }, "Servo renderiza páginas leves e abertas. Chromium cuida do que precisa de compatibilidade total. A interface que você vê aqui é HTML dentro de uma camada WebView2."));
   }
 
   /* ---------- schema ---------- */
   const R = (o) => o;
   const CATS = [
-    { id: "geral", title: "Geral", icon: "sliders", lead: "Como o Tandem abre e o que mostra ao começar.", rows: [
+    { id: "geral", title: "Geral", icon: "sliders", lead: "Como o Godri abre e o que mostra ao começar.", rows: [
       R({ label: "Restaurar a sessão anterior", desc: "Reabre as abas da última vez ao iniciar.", type: "toggle", path: "restoreSession" }),
-      R({ label: "Página inicial", desc: "Endereço aberto pelo botão de casa. Use tandem://start para a página inicial do Tandem.", type: "text", path: "homePage", placeholder: "tandem://start" }),
+      R({ label: "Página inicial", desc: "Endereço aberto pelo botão de casa. Use tandem://start para a página inicial do Godri.", type: "text", path: "homePage", placeholder: "tandem://start" }),
     ] },
     { id: "aparencia", title: "Aparência", icon: "paint", lead: "Tema, cor de destaque e densidade da interface.", rows: [
       R({ label: "Tema", desc: "Sistema segue o modo do Windows.", type: "seg", path: "theme", options: [["dark", "Escuro"], ["light", "Claro"], ["system", "Sistema"]] }),
@@ -154,7 +154,7 @@
     { id: "abas", title: "Abas", icon: "tabs", lead: "Posição, hibernação e agrupamento automático.", rows: [
       R({ label: "Posição das abas", desc: "No topo ou em lista vertical à esquerda.", type: "seg", path: "tabPosition", options: [["top", "Topo"], ["left", "Esquerda"]] }),
       R({ label: "Hibernar abas inativas", desc: "Descarrega o motor depois deste tempo sem uso. 0 = nunca.", type: "slider", path: "hibernateMinutes", min: 0, max: 120, step: 5, fmt: (v) => (v === 0 ? "Nunca" : v + " min") }),
-      R({ label: "Agrupar abas automaticamente", desc: "O Tandem sugere grupos; você aceita ou recusa.", type: "toggle", path: "autoGroup" }),
+      R({ label: "Agrupar abas automaticamente", desc: "O Godri sugere grupos; você aceita ou recusa.", type: "toggle", path: "autoGroup" }),
       R({ label: "Grupos de abas", desc: "Renomeie os grupos existentes.", type: "custom", col: true, kw: "grupo rename renomear", render: groupsCtl }),
     ] },
     { id: "paineis", title: "Painéis", icon: "panel", lead: "O painel lateral e quais atalhos aparecem na barra.", rows: [
@@ -164,7 +164,7 @@
     { id: "inicio", title: "Página inicial", icon: "home", lead: "Atalhos, widgets e fundo da página tandem://start.", rows: [
       R({ label: "Widget de relógio", type: "toggle", path: "startPage.showClock" }),
       R({ label: "Widget de clima", desc: "Usa Open-Meteo. Só consulta se houver cidade definida.", type: "toggle", path: "startPage.showWeather" }),
-      R({ label: "Widget do Tandem", desc: "Abas por motor, hibernadas e memória. Dados reais.", type: "toggle", path: "startPage.showStats" }),
+      R({ label: "Widget do Godri", desc: "Abas por motor, hibernadas e memória. Dados reais.", type: "toggle", path: "startPage.showStats" }),
       R({ label: "Cidade do clima", desc: "Ex.: Salvador. A cidade é enviada ao Open-Meteo para buscar a previsão.", type: "text", path: "startPage.city", placeholder: "Sua cidade" }),
       R({ label: "Fundo", desc: "Textura sutil atrás dos atalhos.", type: "custom", kw: "background fundo", render: bgCtl }),
       R({ label: "Atalhos (speed dial)", desc: "Para organizar por grupo, use a própria página inicial.", type: "custom", col: true, kw: "speed dial atalhos sites", render: dialCtl }),
@@ -174,19 +174,19 @@
     ] },
     { id: "motores", title: "Motores", icon: "bolt", lead: "Quem desenha as páginas. Você pode trocar o motor de uma aba a qualquer momento pelo selo na barra de endereço.", rows: [
       R({ label: "Política de motor", type: "opts", col: true, path: "enginePolicy", kw: "servo chromium motor engine automático", options: [
-        ["auto", "Automático", "O Tandem escolhe por página: Servo para o que ele renderiza bem, Chromium para o resto.", ""],
+        ["auto", "Automático", "O Godri escolhe por página: Servo para o que ele renderiza bem, Chromium para o resto.", ""],
         ["servo", "Sempre Servo", "Motor em Rust, leve e independente. Algumas páginas complexas podem quebrar.", "servo"],
         ["chromium", "Sempre Chromium", "Máxima compatibilidade com a web, com mais memória.", "chromium"]] }),
     ] },
-    { id: "privacidade", title: "Privacidade", icon: "shield", lead: "O que o Tandem guarda e o que sai da sua máquina.", rows: [
+    { id: "privacidade", title: "Privacidade", icon: "shield", lead: "O que o Godri guarda e o que sai da sua máquina.", rows: [
       R({ label: "Ícones dos sites", desc: "Busca o ícone de cada site no DuckDuckGo. Desligado, mostra a inicial e nada sai da sua máquina.", type: "toggle", path: "remoteFavicons", kw: "favicon icone" }),
       R({ label: "Histórico de navegação", desc: "Apaga todas as páginas visitadas. Não dá para desfazer.", type: "custom", kw: "limpar clear history", render: privacyCtl }),
       R({ label: "Ícones dos sites", desc: "Os favicons vêm do DuckDuckGo (icons.duckduckgo.com), que recebe o domínio de cada site que você abre. O clima, se ativo, envia a cidade ao Open-Meteo.", type: "info" }),
     ] },
-    { id: "atalhos", title: "Atalhos", icon: "keyboard", lead: "Funcionam enquanto o foco está na interface do Tandem.", rows: [
+    { id: "atalhos", title: "Atalhos", icon: "keyboard", lead: "Funcionam enquanto o foco está na interface do Godri.", rows: [
       R({ label: "Atalhos de teclado", type: "custom", col: true, kw: "teclado keyboard shortcut", render: shortcutsCtl }),
     ] },
-    { id: "sobre", title: "Sobre", icon: "info", lead: "", rows: [R({ label: "Tandem", type: "custom", col: true, render: aboutCtl, kw: "versão sobre about" })] },
+    { id: "sobre", title: "Sobre", icon: "info", lead: "", rows: [R({ label: "Godri", type: "custom", col: true, render: aboutCtl, kw: "versão sobre about" })] },
   ];
 
   /* ---------- rendering ---------- */
