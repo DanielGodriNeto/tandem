@@ -9,6 +9,7 @@ use serde_json::Value;
 use crate::engine::Bounds;
 use crate::library::{self, Dirty};
 use crate::model::Model;
+use crate::saved_sessions;
 use crate::settings::{self, Settings};
 
 #[derive(Deserialize)]
@@ -37,6 +38,11 @@ pub enum UiCommand {
     Reader { on: Option<bool> },
     /// Mutes or unmutes the sound of tab `id`.
     Mute { id: u32, muted: bool },
+    /// Saves open tabs as a named session; `workspace` limits it to that workspace.
+    SessionSave { name: String, workspace: Option<String> },
+    /// Opens a saved session next to the open tabs.
+    SessionOpen { id: u64 },
+    SessionDelete { id: u64 },
     Hibernate { id: u32 },
     SettingsSet { settings: Value },
     BookmarkAdd { url: String, title: String, folder: Option<String> },
@@ -79,6 +85,13 @@ impl Model {
             }
             C::Hibernate { id } => return self.hibernate(id),
             C::Mute { id, muted } => return self.mute(id, muted),
+            C::SessionSave { name, workspace } => return self.save_named_session(&name, workspace.as_deref(), now),
+            C::SessionOpen { id } => return self.open_named_session(id),
+            C::SessionDelete { id } => {
+                if self.sessions.remove(id) {
+                    saved_sessions::save(&self.sessions);
+                }
+            }
             C::Reader { on } => return self.reader(on),
             C::Find { text, backwards, clear } => return self.find(&text, backwards.unwrap_or(false), clear.unwrap_or(false)),
             C::DownloadOpen { id } => self.open_download(id),
@@ -126,6 +139,21 @@ impl Model {
             return None;
         }
         Some("O modo leitura só funciona em abas Chromium com uma página aberta. Troque o motor da aba.".into())
+    }
+
+    fn save_named_session(&mut self, name: &str, workspace: Option<&str>, now: i64) -> Option<String> {
+        let part = saved_sessions::scoped(&self.tabs.session(), workspace);
+        if !self.sessions.save(name, &part, now) {
+            return Some("Não foi possível salvar: dê um nome e abra ao menos uma aba (limite de 50 sessões).".into());
+        }
+        saved_sessions::save(&self.sessions);
+        Some(format!("Sessão \"{}\" salva.", name.trim().chars().take(60).collect::<String>()))
+    }
+
+    fn open_named_session(&mut self, id: u64) -> Option<String> {
+        let session = self.sessions.get(id)?.clone();
+        self.tabs.append_session(&session, &self.settings);
+        None
     }
 
     fn mute(&mut self, id: u32, muted: bool) -> Option<String> {
@@ -249,6 +277,11 @@ mod tests {
         assert!(matches!(parse(r#"{"cmd":"reader","on":false}"#), Some(UiCommand::Reader { on: Some(false) })));
         assert!(matches!(parse(r#"{"cmd":"mute","id":2,"muted":true}"#), Some(UiCommand::Mute { id: 2, muted: true })));
         assert!(parse(r#"{"cmd":"mute","id":2}"#).is_none());
+        assert!(matches!(parse(r#"{"cmd":"session_save","name":"a"}"#), Some(UiCommand::SessionSave { workspace: None, .. })));
+        assert!(matches!(parse(r#"{"cmd":"session_save","name":"a","workspace":"Geral"}"#), Some(UiCommand::SessionSave { workspace: Some(_), .. })));
+        assert!(matches!(parse(r#"{"cmd":"session_open","id":3}"#), Some(UiCommand::SessionOpen { id: 3 })));
+        assert!(matches!(parse(r#"{"cmd":"session_delete","id":3}"#), Some(UiCommand::SessionDelete { id: 3 })));
+        assert!(parse(r#"{"cmd":"session_save"}"#).is_none());
         assert!(matches!(parse(r#"{"cmd":"find","text":"a"}"#), Some(UiCommand::Find { backwards: None, clear: None, .. })));
         assert!(matches!(parse(r#"{"cmd":"find","text":"","clear":true}"#), Some(UiCommand::Find { clear: Some(true), .. })));
     }
