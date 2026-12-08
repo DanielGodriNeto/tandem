@@ -57,6 +57,12 @@ pub fn claim_fails(path: &Path) -> bool {
     OpenOptions::new().write(true).create_new(true).open(path).is_err()
 }
 
+/// The name to save under: a reserved Windows device name (`CON.txt`, `nul`, `COM1`, ...)
+/// would open a device instead of a file, so it gets a `_` in front.
+pub fn safe_name(name: &str) -> String {
+    if crate::print::is_reserved_name(name) { format!("_{name}") } else { name.to_string() }
+}
+
 /// The user's Downloads folder; the engine's own suggestion is the fallback.
 pub fn downloads_dir(suggested: &Path) -> PathBuf {
     let home = std::env::var_os("USERPROFILE").map(|h| PathBuf::from(h).join("Downloads"));
@@ -79,7 +85,8 @@ impl Downloads {
     /// `None` when no free name exists: the download must be cancelled.
     pub fn start(&mut self, url: &str, dir: &Path, name: &str, exists: impl Fn(&Path) -> bool) -> Option<PathBuf> {
         let reserved = |p: &Path| self.items.iter().any(|d| Path::new(&d.file) == p) || exists(p);
-        let target = unique_path(dir, name, reserved)?;
+        let name = safe_name(name);
+        let target = unique_path(dir, &name, reserved)?;
         self.next_id += 1;
         let file = target.to_string_lossy().into_owned();
         self.items.push(Download { id: self.next_id, url: url.into(), file, state: DownloadState::Running });
@@ -128,6 +135,19 @@ mod tests {
         let dir = Path::new("D");
         let got = unique_path(dir, "README", taken(&["D\\README"]));
         assert_eq!(got, Some(dir.join("README (1)")));
+    }
+
+    #[test]
+    fn device_names_get_a_prefix() {
+        for name in ["CON", "nul.txt", "COM1.zip", "lpt\u{00B2}.pdf", "CONOUT$"] {
+            assert_eq!(safe_name(name), format!("_{name}"));
+        }
+        for name in ["console.txt", "x.zip", "COM10", "doc.con"] {
+            assert_eq!(safe_name(name), name);
+        }
+        let mut d = Downloads::default();
+        let got = d.start("https://a/con.txt", Path::new("D"), "con.txt", |_| false).unwrap();
+        assert_eq!(got, Path::new("D").join("_con.txt"));
     }
 
     #[test]
