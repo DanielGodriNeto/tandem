@@ -1,6 +1,6 @@
 //! Chromium engine: one WebView2 child view per tab.
 
-use std::cell::RefCell;
+use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use winit::dpi::{LogicalPosition, LogicalSize};
@@ -52,6 +52,8 @@ fn with_downloads(
 
 pub struct ChromiumEngine {
     view: wry::WebView,
+    /// `CapturePreview` only completes for a shown view.
+    visible: Cell<bool>,
     info: Rc<RefCell<PageInfo>>,
 }
 
@@ -96,7 +98,7 @@ impl ChromiumEngine {
             }
             view.load_url(url)?;
         }
-        Ok(Self { view, info })
+        Ok(Self { view, visible: Cell::new(true), info })
     }
 
     fn run(&self, js: &str) {
@@ -140,6 +142,7 @@ impl Engine for ChromiumEngine {
     }
 
     fn set_visible(&self, visible: bool) {
+        self.visible.set(visible);
         let _ = self.view.set_visible(visible);
     }
 
@@ -157,7 +160,10 @@ impl Engine for ChromiumEngine {
     }
 
     fn capture(&self, png: bool, done: Box<dyn FnOnce(Option<Vec<u8>>)>) -> bool {
-        crate::webview2_ext::capture(&self.view, png, done)
+        if self.visible.get() {
+            return crate::webview2_ext::capture(&self.view, png, done);
+        }
+        png && crate::webview2_ext::capture_hidden(&self.view, done)
     }
 
     fn cookies(&self, url: &str) -> Vec<String> {
