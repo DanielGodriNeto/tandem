@@ -34,7 +34,7 @@
   }
 
   function tabEl(t, vertical) {
-    const cls = ["tab", t.engine, t.active && "active", t.pinned && "pinned", t.hibernated && "hib", t.groupSuggested && t.group && "suggested", t.agent && "agent", t.agentWaiting && "waiting"].filter(Boolean).join(" ");
+    const cls = ["tab", t.engine, t.active && "active", t.pinned && "pinned", t.hibernated && "hib", t.groupSuggested && t.group && "suggested", t.agent && "agent", t.agentWaiting && "waiting", t.tiled && "tiled", T.tiling.isPicked(t.id) && "picked"].filter(Boolean).join(" ");
     const state = t.hibernated ? " (hibernada)" : "";
     const el = h("div", { class: cls, draggable: true, role: "tab", tabindex: 0, "aria-selected": String(!!t.active), "aria-label": (t.title || t.url) + state, dataset: { id: t.id } },
       favFor(t),
@@ -49,7 +49,7 @@
   }
 
   function wireTab(el, t, vertical) {
-    el.addEventListener("click", () => T.actions.selectTab(t.id));
+    el.addEventListener("click", (e) => { if (e.ctrlKey && !t.agent && t.engine !== "internal") T.tiling.toggle(t.id); else T.actions.selectTab(t.id); });
     el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); T.actions.selectTab(t.id); } });
     el.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); });
     el.addEventListener("auxclick", (e) => { if (e.button === 1) { e.preventDefault(); T.actions.closeTab(t.id); } });
@@ -228,6 +228,9 @@
     T.menus.show([
       { label: t.pinned ? "Desafixar aba" : "Fixar aba", icon: "pin", onClick: () => send("pin", { id: t.id, pinned: !t.pinned }) },
       { label: t.muted ? "Reativar o som da aba" : "Silenciar aba", icon: t.muted ? "sound" : "muted", disabled: !t.audible && !t.muted, onClick: () => send("mute", { id: t.id, muted: !t.muted }) },
+      t.tiled
+        ? { label: "Separar abas lado a lado", icon: "layout", onClick: () => T.tiling.untile() }
+        : { label: "Organizar lado a lado", icon: "layout", disabled: internal || !!t.agent, onClick: () => T.tiling.arrange(t.id) },
       { label: "Hibernar aba", icon: "moon", disabled: t.hibernated || internal || t.active, onClick: () => T.actions.hibernate(t.id) },
       { label: "Trocar para " + (t.engine === "servo" ? "Chromium" : "Servo"), icon: "swap", disabled: internal, onClick: () => T.actions.swapEngine(t.id) },
       { sep: true },
@@ -371,6 +374,7 @@
   }
 
   function render() {
+    T.tiling.prune();
     if (isVertical()) { renderSubstrip([]); renderSide(); known = new Set(S.get().tabs.map((t) => t.id)); } else renderTop();
     T.layout.sync();
   }
