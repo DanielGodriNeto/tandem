@@ -35,6 +35,8 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
 | `find` | `text, backwards?, clear?` | find in page, active tab. Chromium only: other engines get a toast. `clear` drops the selection |
 | `reader` | `on?` | reader view of the active tab; `on` omitted toggles. Chromium only with a page open: others get a toast. Asks the page for its article (validated in `reader.rs`), then pushes `onReader` |
 | `capture` | `area?, full?, copy?` | picture of the active page (Chromium tab with a page open only; others get a toast). Without flags the PNG is saved in `Pictures\Godri` (`Godri <date> <time>.png`, never overwriting) and a toast names the file. `area: true` sends the picture to the UI with `onCapture(url, "crop")` and waits for `capture_save`. `copy: true` sends it with `onCapture(url, "copy")` and the UI puts it on the clipboard. `full: true` takes the whole page through the DevTools protocol (`Page.getLayoutMetrics`, then `Page.captureScreenshot` with `captureBeyondViewport`); the page is cut at 8000 x 16000 CSS px and scaled down above 32 million pixels; `full` with `area` ignores `area` |
+| `print` | | opens the print dialog of the active page (Chromium tab with a page open; others get a toast) |
+| `save_pdf` | | prints the active page to a PDF in Downloads (`<title>.pdf`, then `<title> (1).pdf`, ..., never overwriting); a toast names the file or says why it failed |
 | `capture_save` | `png` | saves a cropped capture the UI made (base64 PNG, no prefix, at most 16 MB, checked as PNG). The UI never chooses the folder |
 | `tile` | `ids` | shows 2 to 4 distinct Chromium tabs side by side in the content area (2 and 3 are columns, 4 is a 2x2 grid, in the order of `ids`). The first becomes active unless the active tab is in the set. Servo, internal, reader and agent tabs get a toast. Closing a tab leaves the set; with fewer than 2 left it dissolves |
 | `untile` | | separates the tiled tabs |
@@ -88,6 +90,7 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
     "groupSuggested": true,             // set by the model, not by the user
     "workspace": "Geral",
     "zoom": 1.0,
+    "blocked": 0,                        // requests the blocker dropped on the current page
     "reader": false,                    // showing the article, see onReader
     "audible": false,                   // the page makes sound (true even when muted)
     "muted": false,
@@ -104,6 +107,7 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
   "reading": [{ "id": 1, "url": "", "title": "", "time": 0 }],
   "sessions": [{ "id": 1, "name": "Pesquisa", "time": 1765100000, "tabs": 6, "workspaces": ["Geral"] }],   // named sessions, newest first
   "downloads": [{ "id": 1, "url": "", "file": "C:\\…\\x.zip", "state": "running" | "done" | "failed" }],
+  "blocker": { "mode": "off" | "trackers" | "ads", "ready": true },   // ready = rules loaded; until then nothing is blocked
   "webPanels": [{ "id": 1, "title": "Chat", "url": "https://…", "zoom": 1.0, "mobile": false }],   // sites pinned to the side panel
   "webPanel": 1 | null,                // web panel open now
   "panelUnread": { "1": 3 },          // panel id to the count at the start of its page title, "(3) Chat"; absent when 0
@@ -130,6 +134,8 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
   "hibernateMinutes": 15,            // 0 = never
   "autoGroup": true,
   "restoreSession": true,
+  "adblock": "off" | "trackers" | "ads",   // blocker mode; core reads it as a string, anything else means off
+  "adblockAllow": ["example.com"],        // sites without blocking (host and subdomains); core keeps valid host names, at most 500
   "startPage": {
     "speedDial": [{ "title": "YouTube", "url": "https://youtube.com" }],
     "showClock": true, "showWeather": true, "showStats": true,

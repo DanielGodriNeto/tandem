@@ -67,14 +67,14 @@ Status: done / partial / missing. Effort: S (under a day), M (1-3 days), L (a we
 
 | Feature | Godri | Effort | Core | Notes |
 |---|---|---|---|---|
-| Ad and tracker blocker | missing | L | yes | Needs request interception in both engines. |
+| Ad and tracker blocker | partial | | yes | Off / trackers only / trackers and ads in Settings > Privacidade, per-site exceptions, shield with the blocked count in the address bar. Network rules only (EasyList, EasyPrivacy through the `adblock` crate, downloaded on first enable and weekly, small bundled fallback). Chromium (`WebResourceRequested`) and Servo (`load_web_resource`, subresources only). Cosmetic filtering (hiding empty ad slots) and scriptlets missing; agent tabs and web panels are not filtered. |
 | Reader view | done | | yes | F9 or the toolbar button. Own extraction script (not Readability), Godri typography, A-/A+ and serif/sans. Chromium only; text drawn with `textContent`, https images only. |
 | Capture (page/area screenshot) | partial | | yes | Toolbar button, Ctrl+Shift+S (page) and Ctrl+Shift+A (area), both in the palette and rebindable. Saved as PNG in `Pictures\Godri`. Chromium tabs only; Servo capture needs a PNG encoder dependency (skipped). Full-page capture (DevTools protocol, capped at 8000 x 16000 CSS px and 32M pixels) and copy to clipboard (visible or full page) in the capture menu and palette. Annotation missing. |
 | Translate page | missing | L | yes | Own model or API; privacy decision. |
 | Notes on pages | partial | S | no | Notes panel done, no page-linked highlights. |
-| Page context menu | missing | M | yes | Native menu from the engine. |
+| Page context menu | partial | | yes | Chromium tabs: open link in new tab / background / stack, copy link, save image (native entry kept), search selection, inspect, plus the native editing, back/forward/reload and print entries. Servo tabs have no page menu (no API). |
 | Find in page (Ctrl+F) | partial | S | yes | Find bar with counts, Enter/Shift+Enter, Esc. Chromium tabs only (script via `Engine::eval`); Servo missing: servo 0.8 has no find API, so Servo tabs keep the hint to switch engine. |
-| Print / save as PDF | missing | M | yes | |
+| Print / save as PDF | partial | | yes | Ctrl+P (print dialog), menu and palette entries, "Salvar como PDF" to Downloads without overwriting. Chromium tabs only. Print settings (margins, headers) use WebView2 defaults. |
 | Status bar | done | | no | Zoom, memory, clock. |
 | Context menus (tabs, groups) | done | | no | |
 | Downloads | done | | yes | |
@@ -93,10 +93,12 @@ Batch 4 (core and UI; `cargo test` 192 passed; checked in the running app over C
 
 Batch 5 (core and UI; `cargo test` 221 passed; UI checked headless against the mock): tiling polish (dividers, focus follows click, saved layouts), full-page and clipboard capture, web panel zoom, phone layout and unread badge, speed dial folders. Visual parity pass: hover has no transition, new tab 200ms, panel 128/64ms, popups 300/150ms, all already matched the numbers in the vivaldi-vs-godri table; nothing changed.
 
+Batch 6 (core and UI; `cargo test` 271 passed): ad and tracker blocker for Chromium and Servo tabs with shield and settings, Chromium page context menu, print and save as PDF. Two review fixes: selected text is always searched, never read as an address; the PDF name reservation stops on real file errors and rejects every reserved Windows device name.
+
 ## Next batch
 
 1. Find in page for Servo tabs once Servo ships a find API (M, core).
 2. Servo capture and gestures (needs a PNG encoder and script injection in Servo).
 3. Capture annotation (draw, text, blur) (M).
-4. Page context menu and print / save as PDF (M, core).
-5. Ad and tracker blocker (L, core).
+4. Cosmetic filtering for the blocker and a Servo page menu (L, core).
+5. Print settings (margins, headers) and spell-check entries in the page menu (S).

@@ -34,6 +34,16 @@ atalhos do Godri com a página em foco"]
 gestos do mouse (script injetado)"]
   Tabs --> Capture["capture.rs
 capturas em Imagens\Godri; página inteira via DevTools (webview2_ext.rs)"]
+  Model --> Blocker["blocker.rs + filter_lists.rs
+EasyList/EasyPrivacy (crate adblock), exceções por site
+listas em %APPDATA%\Tandem\filters"]
+  Chromium -- "WebResourceRequested" --> Blocker
+  Servo -- "load_web_resource" --> Blocker
+  Chromium --> PageMenu["page_menu.rs
+menu de contexto da página (ContextMenuRequested)"]
+  PageMenu -- "UserEvent::PageMenuOpen" --> Tabs
+  Tabs --> Print["print.rs
+Imprimir e salvar PDF (ShowPrintUI, PrintToPdf)"] --> Chromium
   Model -- "state JSON" --> UI
   Store["store.rs\n%APPDATA%\\Tandem\\*.json"] --- Library & Settings & Session["session.rs"]
   Protocol["protocol.rs\nhttp://tandem.localhost/ (UI embutida)"] --> UI
@@ -46,6 +56,15 @@ capturas em Imagens\Godri; página inteira via DevTools (webview2_ext.rs)"]
 - Layouts salvos: URLs e frações em `tilelayouts.json`; abrir um layout cria as abas no workspace ativo.
 - Painéis web: cada painel aberto mantém sua view (escondida quando fechada). O selo vem do número no início do `document.title`, como "(3) Chat".
 - Captura da página inteira: `Page.getLayoutMetrics` e `Page.captureScreenshot` (`captureBeyondViewport`) por `CallDevToolsProtocolMethod`; a resposta e a área têm teto de tamanho.
+
+## Bloqueador, menu da página e PDF
+
+- Bloqueador: modo `off`, `trackers` ou `ads` (padrão `off`, porque ligar baixa listas). Só regras de rede; sem filtro cosmético. As listas vêm por HTTPS (`curl.exe` do Windows, oculto, limite de 12 MB, validação por cabeçalho e contagem de regras) ao ligar e a cada 7 dias, em `%APPDATA%\Tandemilters\`. Uma lista mínima própria (`app/assets/filters/fallback.txt`) vale enquanto as listas não chegam. Sem regras carregadas, nada é bloqueado.
+- Chromium: filtro `WebResourceRequested` em todas as abas normais; pedido bloqueado recebe 403 vazio. O `NavigationStarting` marca o documento principal, que nunca é bloqueado e zera o contador. Abas de IA e painéis web não são filtrados.
+- Servo: `Delegate::load_web_resource` cancela os pedidos que não são do quadro principal.
+- Exceções por site valem para o host e seus subdomínios, comparados com a URL da página de topo.
+- Menu da página (só abas Chromium normais): `page_menu.rs` decide as entradas (abrir link em nova aba, em segundo plano ou na pilha, copiar endereço, pesquisar a seleção, inspecionar) e quais entradas nativas ficam (editar, imagem, voltar, avançar, recarregar, imprimir). Só links http(s) são aceitos; texto selecionado vira sempre uma busca, nunca um endereço. Inspecionar liga o DevTools da aba na hora.
+- PDF: `print` abre o diálogo do WebView2; `save_pdf` imprime a aba ativa em `Downloads`. O arquivo é reservado com `create_new` antes (nunca sobrescreve), só o erro "já existe" passa para o nome seguinte, no máximo 1000 tentativas, e nomes reservados do Windows são trocados por `pagina`.
 
 ## Modo IA
 ```mermaid
