@@ -665,17 +665,23 @@ impl Tabs {
     /// Recreates saved tabs; all but the active one start hibernated.
     /// False when the session had no tabs.
     pub fn restore(&mut self, session: &Session, settings: &Settings) -> bool {
+        self.append_session(session, settings)
+    }
+
+    /// Adds the tabs of `session` after the open ones and shows its active
+    /// tab; the others start hibernated. False when it had no tabs.
+    pub fn append_session(&mut self, session: &Session, settings: &Settings) -> bool {
         if session.tabs.is_empty() {
             return false;
         }
         for name in session.workspaces.iter().filter(|w| *w != scope::WORKSPACE) {
             self.ensure_workspace(name);
         }
+        let first = self.tabs.len();
         for saved in &session.tabs {
             self.push_restored(saved);
         }
-        let active = session.active.min(self.tabs.len() - 1);
-        self.activate(active, settings);
+        self.activate(first + session.active.min(session.tabs.len() - 1), settings);
         true
     }
 
