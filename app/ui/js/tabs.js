@@ -227,6 +227,7 @@
     const internal = t.engine === "internal";
     T.menus.show([
       { label: t.pinned ? "Desafixar aba" : "Fixar aba", icon: "pin", onClick: () => send("pin", { id: t.id, pinned: !t.pinned }) },
+      { label: t.muted ? "Reativar o som da aba" : "Silenciar aba", icon: t.muted ? "sound" : "muted", disabled: !t.audible && !t.muted, onClick: () => send("mute", { id: t.id, muted: !t.muted }) },
       { label: "Hibernar aba", icon: "moon", disabled: t.hibernated || internal || t.active, onClick: () => T.actions.hibernate(t.id) },
       { label: "Trocar para " + (t.engine === "servo" ? "Chromium" : "Servo"), icon: "swap", disabled: internal, onClick: () => T.actions.swapEngine(t.id) },
       { sep: true },

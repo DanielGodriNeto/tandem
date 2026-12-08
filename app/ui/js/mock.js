@@ -11,9 +11,9 @@
     tabs: [
       tab(1, "https://www.rust-lang.org/", "Rust Programming Language", "servo", { group: "Rust" }),
       tab(2, "https://doc.rust-lang.org/book/", "The Rust Programming Language - Book", "servo", { group: "Rust" }),
-      tab(3, "https://github.com/servo/servo", "servo/servo: The Servo Browser Engine", "chromium", { group: "Rust", active: true }),
+      tab(3, "https://github.com/servo/servo", "servo/servo: The Servo Browser Engine", "chromium", { group: "Rust", active: true, audible: true }),
       tab(4, "https://news.ycombinator.com/", "Hacker News", "servo", { pinned: true }),
-      tab(5, "https://mail.google.com/", "Caixa de entrada (12) - Gmail", "chromium", { pinned: true }),
+      tab(5, "https://mail.google.com/", "Caixa de entrada (12) - Gmail", "chromium", { pinned: true, audible: true, muted: true }),
       tab(6, "https://www.youtube.com/watch?v=abc", "Lo-fi Rust coding mix - YouTube", "chromium", { hibernated: true }),
       tab(7, "https://en.wikipedia.org/wiki/Web_browser", "Web browser - Wikipedia", "servo", { group: "Estudos", groupSuggested: true }),
       tab(8, "https://developer.mozilla.org/en-US/docs/Web/CSS", "CSS: Cascading Style Sheets | MDN", "servo", { group: "Estudos", groupSuggested: true }),
@@ -86,7 +86,7 @@
   ].map((r, i) => ({ id: i + 1, url: r[0], title: r[1], time: now - i * 2400 - (i > 7 ? 86400 : 0) }));
 
   function tab(id, url, title, engine, o) {
-    return Object.assign({ id, url, title, engine, active: false, pinned: false, hibernated: false, loading: false, group: null, groupSuggested: false, workspace: "Geral", zoom: 1, reader: false }, o);
+    return Object.assign({ id, url, title, engine, active: false, pinned: false, hibernated: false, loading: false, group: null, groupSuggested: false, workspace: "Geral", zoom: 1, reader: false, audible: false, muted: false }, o);
   }
   function bm(id, url, title, folder) { return { id, url, title, folder }; }
 
@@ -196,6 +196,10 @@
     set_group(m) { const t = find(m.id); if (t) { t.group = m.group; t.groupSuggested = false; } },
     set_workspace(m) { const t = find(m.id); if (t) t.workspace = m.workspace; },
     swap() { const t = active(); if (!t || t.engine === "internal") return; t.engine = t.engine === "servo" ? "chromium" : "servo"; toast("Aba movida para " + (t.engine === "servo" ? "Servo" : "Chromium")); load(t); },
+    mute(m) {
+      const t = find(m.id);
+      if (t) t.muted = !!m.muted;
+    },
     reader(m) {
       const t = active();
       const want = m.on == null ? !(t && t.reader) : m.on;
