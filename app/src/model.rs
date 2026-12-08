@@ -4,17 +4,36 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
+use std::time::Instant;
 
 use crate::agent::Gateway;
+use crate::blocker::{self, Blocker};
+use crate::filter_lists;
 use crate::downloads::Downloads;
 use crate::library::{self, Dirty, Library};
 use crate::memory;
 use crate::saved_sessions::SavedSessions;
 use crate::settings::Settings;
-use crate::state::{AgentView, Memory, State};
+use crate::state::{AgentView, BlockerView, Memory, State};
 use crate::tabs::{PageEvent, Tabs};
 use crate::tile_layouts::TileLayouts;
 use crate::webpanels::WebPanels;
+use crate::UserEvent;
+use winit::event_loop::EventLoopProxy;
+
+/// What `Model::new` needs; the blocker's rules are loaded as part of building it.
+pub struct ModelParts {
+    pub tabs: Tabs,
+    pub library: Library,
+    pub settings: Settings,
+    pub sessions: SavedSessions,
+    pub webpanels: WebPanels,
+    pub tile_layouts: TileLayouts,
+    pub downloads: Rc<RefCell<Downloads>>,
+    pub agent: Option<Arc<Gateway>>,
+    pub blocker: Arc<Blocker>,
+    pub proxy: EventLoopProxy<UserEvent>,
+}
 
 pub struct Model {
     pub tabs: Tabs,
@@ -30,6 +49,12 @@ pub struct Model {
     /// `None` when the pipe could not start (for example another Godri owns it).
     /// The pipe exists from launch but refuses everything until agent mode is on.
     pub agent: Option<Arc<Gateway>>,
+    /// Decides which page requests are dropped; shared with the engines.
+    pub blocker: Arc<Blocker>,
+    /// Wakes the UI loop when the blocker's rules finish loading.
+    pub proxy: EventLoopProxy<UserEvent>,
+    /// When the filter lists were last checked for a newer download.
+    blocker_checked: Option<Instant>,
 }
 
 impl Model {
@@ -51,9 +76,48 @@ impl Model {
         refresh.changed || grouped
     }
 
-    /// Hibernates idle tabs; true when any engine was unloaded.
+    pub fn new(parts: ModelParts) -> Self {
+        let ModelParts { tabs, library, settings, sessions, webpanels, tile_layouts, downloads, agent, blocker, proxy } = parts;
+        let mut model = Self { tabs, library, settings, sessions, webpanels, tile_layouts, downloads, agent, blocker, proxy, blocker_checked: None };
+        model.sync_blocker();
+        model
+    }
+
+    /// Hibernates idle tabs and renews old filter lists; true when any engine was unloaded.
     pub fn tick(&mut self) -> bool {
+        if self.settings.adblock_mode() != blocker::Mode::Off && filter_lists::recheck_due(self.blocker_checked, Instant::now()) {
+            self.load_blocker_rules();
+        }
         self.tabs.hibernate_idle(self.settings.hibernate_minutes())
+    }
+
+    /// Hands the blocker the user's mode and exceptions; builds the rules when the mode needs new ones.
+    pub fn sync_blocker(&mut self) {
+        let mode = self.settings.adblock_mode();
+        if self.blocker.configure(mode, self.settings.adblock_allow()) {
+            self.load_blocker_rules();
+        }
+    }
+
+    /// Compiles the rules for the current mode on a worker thread: first from the
+    /// cached lists (or the bundled fallback) so blocking starts at once, then
+    /// again after downloading any list that is missing or a week old.
+    fn load_blocker_rules(&mut self) {
+        let mode = self.settings.adblock_mode();
+        self.blocker_checked = Some(Instant::now());
+        let (blocker, proxy) = (self.blocker.clone(), self.proxy.clone());
+        std::thread::spawn(move || {
+            let install = |blocker: &Blocker| {
+                if let Some(engine) = blocker::build_engine(mode, &filter_lists::load_cached()) {
+                    blocker.install(mode, engine);
+                }
+                let _ = proxy.send_event(UserEvent::StateChanged);
+            };
+            install(&blocker);
+            if filter_lists::refresh(mode) > 0 {
+                install(&blocker);
+            }
+        });
     }
 
     /// The full state as the JSON the UI expects.
@@ -78,6 +142,7 @@ impl Model {
             panel_unread: self.tabs.panel_unread().into_iter().collect(),
             tile: self.tabs.tile_view(),
             tile_layouts: self.tile_layouts.views(),
+            blocker: BlockerView { mode: self.settings.adblock_mode().name(), ready: self.blocker.ready() },
             agent: AgentView { enabled: self.settings.agent_mode() && self.agent.is_some(), active: self.agent.as_ref().is_some_and(|a| a.active()) },
         };
         serde_json::to_string(&state).unwrap_or_else(|_| "{}".into())

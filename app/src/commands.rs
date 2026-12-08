@@ -343,6 +343,7 @@ impl Model {
         self.settings = new;
         settings::save(&self.settings);
         self.tabs.set_gestures(self.settings.gestures());
+        self.sync_blocker();
         if let Some(agent) = &self.agent {
             agent.set_enabled(self.settings.agent_mode());
         }

@@ -10,6 +10,16 @@ const SEARCH_ENGINES: &[&str] = &["duckduckgo", "google", "bing", "brave", "star
 const DEFAULT_SEARCH: &str = "duckduckgo";
 const DEFAULT_HIBERNATE_MINUTES: u64 = 15;
 const DEFAULT_AGENT_MAX_TABS: usize = 8;
+const MAX_ADBLOCK_ALLOW: usize = 500;
+
+/// A plausible DNS name: letters, digits, dots and hyphens, 253 characters at most.
+fn is_host_name(host: &str) -> bool {
+    !host.is_empty()
+        && host.len() <= 253
+        && !host.starts_with('.')
+        && !host.ends_with('.')
+        && host.chars().all(|c| c.is_ascii_alphanumeric() || c == '.' || c == '-')
+}
 
 /// Which engine opens web pages.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -103,6 +113,19 @@ impl Settings {
         }
     }
 
+    /// Ad and tracker blocking level: `off` (default), `trackers` or `ads`.
+    pub fn adblock_mode(&self) -> crate::blocker::Mode {
+        crate::blocker::Mode::parse(self.0.get("adblock").and_then(Value::as_str).unwrap_or("off"))
+    }
+
+    /// Hosts where blocking is off (each also covers its subdomains): valid
+    /// lowercase host names only, at most `MAX_ADBLOCK_ALLOW`.
+    pub fn adblock_allow(&self) -> std::collections::HashSet<String> {
+        let list = self.0.get("adblockAllow").and_then(Value::as_array);
+        let hosts = list.into_iter().flatten().filter_map(Value::as_str).map(|h| h.trim().to_ascii_lowercase());
+        hosts.filter(|h| is_host_name(h)).take(MAX_ADBLOCK_ALLOW).collect()
+    }
+
     /// Most tabs the agent may have open at once.
     pub fn agent_max_tabs(&self) -> usize {
         let value = self.0.get("agentMaxTabs").and_then(Value::as_u64).unwrap_or(DEFAULT_AGENT_MAX_TABS as u64);
@@ -125,6 +148,30 @@ mod tests {
 
     fn settings(v: Value) -> Settings {
         Settings::from_value(v).unwrap()
+    }
+
+    #[test]
+    fn adblock_defaults_to_off_and_reads_the_mode() {
+        use crate::blocker::Mode;
+        assert_eq!(Settings::default().adblock_mode(), Mode::Off);
+        assert_eq!(settings(json!({"adblock": "ads"})).adblock_mode(), Mode::Ads);
+        assert_eq!(settings(json!({"adblock": "trackers"})).adblock_mode(), Mode::Trackers);
+        assert_eq!(settings(json!({"adblock": 7})).adblock_mode(), Mode::Off);
+    }
+
+    #[test]
+    fn adblock_allow_keeps_only_host_names() {
+        let s = settings(json!({"adblockAllow": ["Example.com", " a.b-c.org ", "bad host", "x/y", "", ".a.com", 5, "http://a.com"]}));
+        let mut hosts: Vec<_> = s.adblock_allow().into_iter().collect();
+        hosts.sort();
+        assert_eq!(hosts, ["a.b-c.org", "example.com"]);
+        assert!(Settings::default().adblock_allow().is_empty());
+    }
+
+    #[test]
+    fn adblock_allow_is_capped() {
+        let many: Vec<String> = (0..MAX_ADBLOCK_ALLOW + 50).map(|i| format!("h{i}.com")).collect();
+        assert_eq!(settings(json!({ "adblockAllow": many })).adblock_allow().len(), MAX_ADBLOCK_ALLOW);
     }
 
     #[test]

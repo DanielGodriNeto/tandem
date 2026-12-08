@@ -300,6 +300,8 @@ fn build_model(
     agent: Option<Arc<agent::Gateway>>,
 ) -> Model {
     let settings = settings::load();
+    let model_proxy = proxy.clone();
+    let blocker = Arc::new(blocker::Blocker::default());
     let bounds = window_bounds(window);
     let servo = ServoHost::new(event_loop, window, bounds, proxy.clone());
     servo.window.set_visible(false);
@@ -322,7 +324,18 @@ fn build_model(
     if tabs.is_empty() {
         tabs.open(tabs::START_PAGE, &settings);
     }
-    Model { tabs, library: library::load(), settings, sessions: saved_sessions::load(), webpanels: webpanels::load(), tile_layouts: tile_layouts::load(), downloads, agent }
+    Model::new(model::ModelParts {
+        tabs,
+        library: library::load(),
+        settings,
+        sessions: saved_sessions::load(),
+        webpanels: webpanels::load(),
+        tile_layouts: tile_layouts::load(),
+        downloads,
+        agent,
+        blocker,
+        proxy: model_proxy,
+    })
 }
 
 enum App {

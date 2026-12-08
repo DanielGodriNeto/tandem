@@ -5,7 +5,7 @@
 use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::process::Command;
-use std::time::{Duration, SystemTime};
+use std::time::{Duration, Instant, SystemTime};
 
 use crate::blocker::{Lists, Mode};
 use crate::store;
@@ -14,6 +14,8 @@ use crate::store;
 pub const MAX_BYTES: u64 = 12 * 1024 * 1024;
 /// A cached list older than this is downloaded again.
 pub const MAX_AGE: Duration = Duration::from_secs(7 * 24 * 3600);
+/// How often the app checks whether the cached lists are due for a new download.
+pub const RECHECK: Duration = Duration::from_secs(24 * 3600);
 /// Fewest rules a real list has; a smaller file is an error page or a truncated download.
 const MIN_RULES: usize = 200;
 const DOWNLOAD_SECONDS: &str = "60";
@@ -58,6 +60,11 @@ pub fn is_valid(text: &str) -> bool {
 /// True when the file is missing or older than `MAX_AGE`.
 pub fn is_stale(modified: Option<SystemTime>, now: SystemTime) -> bool {
     modified.and_then(|m| now.duration_since(m).ok()).is_none_or(|age| age > MAX_AGE)
+}
+
+/// True when the last check of the lists is unknown or at least `RECHECK` ago.
+pub fn recheck_due(last: Option<Instant>, now: Instant) -> bool {
+    last.is_none_or(|t| now.duration_since(t) >= RECHECK)
 }
 
 /// `curl` arguments for a safe download: HTTPS only, at most 3 redirects, size and time capped.
@@ -156,6 +163,14 @@ mod tests {
         assert!(!is_stale(Some(now - Duration::from_secs(3600)), now));
         assert!(is_stale(Some(now - MAX_AGE - Duration::from_secs(1)), now));
         assert!(is_stale(Some(now + Duration::from_secs(60)), now), "a file from the future is suspect");
+    }
+
+    #[test]
+    fn lists_are_rechecked_daily() {
+        let now = Instant::now();
+        assert!(recheck_due(None, now));
+        assert!(!recheck_due(Some(now), now));
+        assert!(recheck_due(Some(now), now + RECHECK));
     }
 
     #[test]

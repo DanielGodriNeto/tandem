@@ -76,6 +76,15 @@ pub struct AgentView {
     pub active: bool,
 }
 
+/// The ad and tracker blocker as the UI shows it.
+#[derive(Serialize)]
+pub struct BlockerView {
+    /// `off`, `trackers` or `ads`.
+    pub mode: &'static str,
+    /// The rules for that mode are loaded (false while the lists load).
+    pub ready: bool,
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct State<'a> {
@@ -93,6 +102,7 @@ pub struct State<'a> {
     pub memory: Memory,
     pub settings: &'a Value,
     pub agent: AgentView,
+    pub blocker: BlockerView,
     pub web_panels: &'a [WebPanel],
     /// Id of the web panel open in the side panel.
     pub web_panel: Option<u32>,
@@ -107,6 +117,12 @@ pub struct State<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn blocker_view_uses_the_documented_names() {
+        let json = serde_json::to_value(BlockerView { mode: "ads", ready: false }).unwrap();
+        assert_eq!((json["mode"].as_str(), json["ready"].as_bool()), (Some("ads"), Some(false)));
+    }
 
     #[test]
     fn serializes_with_the_documented_field_names() {
