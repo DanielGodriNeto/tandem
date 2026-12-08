@@ -13,6 +13,7 @@ use crate::servo_engine::ServoHost;
 use crate::session::{Session, SessionTab};
 use crate::settings::Settings;
 use crate::state::{GroupView, TabView};
+use crate::grouping::{self, GroupModel};
 use crate::tab_meta::{group_color, initial_title, is_internal};
 
 pub const START_PAGE: &str = "tandem://start";
@@ -33,6 +34,8 @@ struct Tab {
     loading: bool,
     group: Option<String>,
     group_suggested: bool,
+    /// The user decided this tab's group (or rejected a suggestion).
+    group_locked: bool,
     workspace: String,
     zoom: f64,
     last_active: Instant,
@@ -62,6 +65,7 @@ pub struct Tabs {
     layout: Option<Bounds>,
     closed: ClosedStack,
     workspaces: Vec<String>,
+    model: GroupModel,
 }
 
 impl Tabs {
@@ -75,6 +79,7 @@ impl Tabs {
             layout: None,
             closed: ClosedStack::default(),
             workspaces: vec![DEFAULT_WORKSPACE.to_string()],
+            model: grouping::load(),
         }
     }
 
@@ -154,6 +159,7 @@ impl Tabs {
             loading: false,
             group: None,
             group_suggested: false,
+            group_locked: false,
             workspace,
             zoom: 1.0,
             last_active: Instant::now(),
@@ -376,13 +382,41 @@ impl Tabs {
         }
     }
 
-    /// User-chosen group (`None` = ungrouped); no longer a model suggestion.
+    /// User-chosen group (`None` = ungrouped); teaches the grouping model.
     pub fn set_group(&mut self, id: u32, group: Option<String>) {
         let group = group.filter(|g| !g.trim().is_empty());
-        if let Some(tab) = self.tab_mut(id) {
-            tab.group = group;
-            tab.group_suggested = false;
+        let Some(tab) = self.tabs.iter_mut().find(|t| t.id == id) else { return };
+        if tab.group_suggested {
+            if let Some(prev) = tab.group.as_deref() {
+                self.model.unlearn(&tab.url, &tab.title, prev);
+            }
         }
+        if let Some(g) = group.as_deref() {
+            if !is_internal(&tab.url) {
+                self.model.learn(&tab.url, &tab.title, g);
+            }
+        }
+        tab.group = group;
+        tab.group_suggested = false;
+        tab.group_locked = true;
+        grouping::save(&self.model);
+    }
+
+    /// Puts ungrouped, undecided web tabs into the group the model predicts.
+    /// True when any tab changed.
+    pub fn suggest_groups(&mut self) -> bool {
+        let mut changed = false;
+        for tab in self.tabs.iter_mut() {
+            if tab.group.is_some() || tab.group_locked || is_internal(&tab.url) {
+                continue;
+            }
+            if let Some((group, _)) = self.model.predict(&tab.url, &tab.title) {
+                tab.group = Some(group);
+                tab.group_suggested = true;
+                changed = true;
+            }
+        }
+        changed
     }
 
     pub fn set_workspace(&mut self, id: u32, workspace: &str) {
@@ -404,6 +438,8 @@ impl Tabs {
             tab.group = Some(to.to_string());
             tab.group_suggested = false;
         }
+        self.model.rename_group(from, to);
+        grouping::save(&self.model);
     }
 
     fn tab_mut(&mut self, id: u32) -> Option<&mut Tab> {

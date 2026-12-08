@@ -33,7 +33,8 @@ impl Model {
         if history_changed {
             library::save(&self.library, Dirty::History);
         }
-        refresh.changed
+        let grouped = self.settings.auto_group() && self.tabs.suggest_groups();
+        refresh.changed || grouped
     }
 
     /// Hibernates idle tabs; true when any engine was unloaded.

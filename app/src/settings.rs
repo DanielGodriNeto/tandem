@@ -60,6 +60,10 @@ impl Settings {
             .unwrap_or(DEFAULT_HIBERNATE_MINUTES)
     }
 
+    pub fn auto_group(&self) -> bool {
+        self.0.get("autoGroup").and_then(Value::as_bool).unwrap_or(true)
+    }
+
     pub fn restore_session(&self) -> bool {
         self.0.get("restoreSession").and_then(Value::as_bool).unwrap_or(true)
     }
