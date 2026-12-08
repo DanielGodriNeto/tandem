@@ -10,7 +10,7 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST, ICoreWebView2Settings2, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG,
     COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN,
 };
-use webview2_com::{take_pwstr, PrintToPdfCompletedHandler, ContextMenuRequestedEventHandler, CustomItemSelectedEventHandler, NavigationStartingEventHandler, WebResourceRequestedEventHandler, AcceleratorKeyPressedEventHandler, CallDevToolsProtocolMethodCompletedHandler, CapturePreviewCompletedHandler, FocusChangedEventHandler, IsDocumentPlayingAudioChangedEventHandler};
+use webview2_com::{take_pwstr, DOMContentLoadedEventHandler, ExecuteScriptCompletedHandler, NavigationCompletedEventHandler, PrintToPdfCompletedHandler, ContextMenuRequestedEventHandler, CustomItemSelectedEventHandler, NavigationStartingEventHandler, WebResourceRequestedEventHandler, AcceleratorKeyPressedEventHandler, CallDevToolsProtocolMethodCompletedHandler, CapturePreviewCompletedHandler, FocusChangedEventHandler, IsDocumentPlayingAudioChangedEventHandler};
 use windows::core::{w, Interface, BOOL, HSTRING, PWSTR};
 use windows::Win32::System::Com::{IStream, STATFLAG_NONAME, STATSTG, STREAM_SEEK_SET};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_MENU, VK_SHIFT};
@@ -321,6 +321,104 @@ pub fn on_navigation_start(view: &wry::WebView, started: impl Fn(&str) + 'static
     let _ = unsafe { view.webview().add_NavigationStarting(&handler, &mut token) };
 }
 
+/// Script that answers with the class names and ids the page uses, as JSON text.
+const COLLECT_SCRIPT: &str = r"JSON.stringify({c:Array.from(new Set(Array.from(document.querySelectorAll('[class]')).flatMap(function(e){return String(e.getAttribute('class')).split(/\s+/)}))).slice(0,5000),i:Array.from(new Set(Array.from(document.querySelectorAll('[id]')).map(function(e){return e.id}))).slice(0,5000)})";
+
+/// Longest class or id name taken from a page, and how many of each.
+const MAX_NAME: usize = 200;
+const MAX_NAMES: usize = 5000;
+
+/// Script that puts `css` into the page as a constructed style sheet (a `<style>` element
+/// could be refused by the page's content security policy). `slot` keeps the site's own
+/// rules and the generic rules apart, so each pass replaces only its earlier sheet.
+fn inject_script(slot: u8, css: &str) -> String {
+    let literal = serde_json::to_string(css).unwrap_or_else(|_| "\"\"".into());
+    format!(
+        "(function(){{try{{var k=Symbol.for('godri.cosmetic.{slot}');var d=document;var s=new CSSStyleSheet();s.replaceSync({literal});\
+         var l=Array.from(d.adoptedStyleSheets).filter(function(x){{return x!==d[k]}});l.push(s);d.adoptedStyleSheets=l;d[k]=s;}}catch(e){{}}}})()"
+    )
+}
+
+/// Reads the answer of `COLLECT_SCRIPT`: JSON text inside JSON text. Names that are empty,
+/// too long or contain whitespace are dropped, and the lists are capped.
+fn parse_collected(answer: &str) -> Option<(Vec<String>, Vec<String>)> {
+    let inner: String = serde_json::from_str(answer).ok()?;
+    let value: serde_json::Value = serde_json::from_str(&inner).ok()?;
+    let names = |key: &str| -> Vec<String> {
+        let list = value.get(key).and_then(serde_json::Value::as_array);
+        let all = list.into_iter().flatten().filter_map(serde_json::Value::as_str);
+        all.filter(|n| !n.is_empty() && n.len() <= MAX_NAME && !n.chars().any(char::is_whitespace)).take(MAX_NAMES).map(String::from).collect()
+    };
+    Some((names("c"), names("i")))
+}
+
+fn current_uri(core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2) -> Option<String> {
+    let mut uri = PWSTR::null();
+    // SAFETY: out-parameter read; take_pwstr frees the string.
+    unsafe { core.Source(&mut uri) }.ok()?;
+    Some(take_pwstr(uri))
+}
+
+type CssFor = std::rc::Rc<dyn Fn(&str, Option<(&[String], &[String])>) -> Option<String>>;
+
+/// Runs `script` in the page, ignoring its answer.
+fn run_script(core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2, script: &str) {
+    let done = ExecuteScriptCompletedHandler::create(Box::new(|_, _| Ok(())));
+    // SAFETY: the script and handler outlive the call; WebView2 keeps its own references.
+    let _ = unsafe { core.ExecuteScript(&HSTRING::from(script), &done) };
+}
+
+/// One hiding pass for the page now showing: the site's own rules (when `site` is set), then
+/// the generic rules for the classes and ids the page uses. A pass whose page has been left
+/// meanwhile is dropped.
+fn hide_elements(core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2, css_for: &CssFor, site: bool) {
+    let Some(uri) = current_uri(core) else { return };
+    if site {
+        if let Some(css) = css_for(&uri, None) {
+            run_script(core, &inject_script(0, &css));
+        }
+    }
+    let (page, css_for) = (core.clone(), css_for.clone());
+    let collected = ExecuteScriptCompletedHandler::create(Box::new(move |result, answer| {
+        let same_page = current_uri(&page).is_some_and(|now| now == uri);
+        let Some((classes, ids)) = result.ok().filter(|()| same_page).and_then(|()| parse_collected(&answer)) else { return Ok(()) };
+        if let Some(css) = css_for(&uri, Some((&classes, &ids))) {
+            run_script(&page, &inject_script(1, &css));
+        }
+        Ok(())
+    }));
+    // SAFETY: as in `run_script`.
+    let _ = unsafe { core.ExecuteScript(&HSTRING::from(COLLECT_SCRIPT), &collected) };
+}
+
+/// Hides page elements: `css_for(address, found)` gives the style sheet text for the page (see
+/// `Blocker::cosmetic_css`). Runs when the document is parsed (the site's rules and the
+/// generic rules for what is there) and again when the page has finished loading (generic
+/// rules for what scripts added since). Elements added later still show. Runs on the
+/// event-loop thread.
+pub fn on_cosmetics(view: &wry::WebView, css_for: impl Fn(&str, Option<(&[String], &[String])>) -> Option<String> + 'static) {
+    let core = view.webview();
+    let css_for: CssFor = std::rc::Rc::new(css_for);
+    if let Ok(core2) = core.cast::<ICoreWebView2_2>() {
+        let (page, rules) = (core.clone(), css_for.clone());
+        let parsed = DOMContentLoadedEventHandler::create(Box::new(move |_, _| {
+            hide_elements(&page, &rules, true);
+            Ok(())
+        }));
+        let mut token = 0i64;
+        // SAFETY: the handler is reference counted by WebView2 for the life of the view.
+        let _ = unsafe { core2.add_DOMContentLoaded(&parsed, &mut token) };
+    }
+    let (page, rules) = (core.clone(), css_for);
+    let loaded = NavigationCompletedEventHandler::create(Box::new(move |_, _| {
+        hide_elements(&page, &rules, false);
+        Ok(())
+    }));
+    let mut token = 0i64;
+    // SAFETY: as above.
+    let _ = unsafe { core.add_NavigationCompleted(&loaded, &mut token) };
+}
+
 fn read_text(read: impl FnOnce(*mut PWSTR) -> windows::core::Result<()>) -> Option<String> {
     let mut raw = PWSTR::null();
     read(&mut raw).ok()?;
@@ -547,6 +645,24 @@ mod tests {
         assert_eq!(screenshot_bytes(r#"{"data":"iVBORw0KGgoA"}"#), Some(vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0]));
         assert_eq!(screenshot_bytes(r#"{"data":"AAAA"}"#), None);
         assert_eq!(screenshot_bytes("{}"), None);
+    }
+
+    #[test]
+    fn the_style_sheet_script_carries_the_css_as_one_string_literal() {
+        let script = inject_script(1, "a{display:none!important}\nb[x=\"y\"]{display:none!important}");
+        assert!(script.contains(r#"s.replaceSync("a{display:none!important}\nb[x=\"y\"]{display:none!important}")"#), "{script}");
+        assert!(script.contains("godri.cosmetic.1") && script.contains("adoptedStyleSheets"));
+        assert!(!script.contains("<style"));
+    }
+
+    #[test]
+    fn the_collected_names_are_read_and_cleaned() {
+        let answer = serde_json::to_string(r#"{"c":["ad","","has space","x"],"i":["top"]}"#).unwrap();
+        assert_eq!(parse_collected(&answer), Some((vec!["ad".to_string(), "x".to_string()], vec!["top".to_string()])));
+        assert_eq!(parse_collected("null"), None);
+        assert_eq!(parse_collected("\"not json\""), None);
+        let long = serde_json::to_string(&format!(r#"{{"c":["{}"],"i":[]}}"#, "a".repeat(MAX_NAME + 1))).unwrap();
+        assert_eq!(parse_collected(&long), Some((vec![], vec![])));
     }
 
     const DESKTOP: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36 Edg/150.0.0.0";

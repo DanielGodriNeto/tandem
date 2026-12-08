@@ -78,7 +78,7 @@ fn with_gestures(
     })
 }
 
-/// Drops ad and tracker requests of normal tabs. Agent tabs and web panels are never filtered.
+/// Drops ad and tracker requests and hides ad elements of normal tabs. Agent tabs and web panels are never filtered.
 fn with_blocking(view: &wry::WebView, role: ViewRole, blocker: Arc<Blocker>, info: Rc<RefCell<PageInfo>>, guard: Rc<PageGuard>, proxy: EventLoopProxy<UserEvent>) {
     if role != ViewRole::Tab {
         return;
@@ -86,6 +86,8 @@ fn with_blocking(view: &wry::WebView, role: ViewRole, blocker: Arc<Blocker>, inf
     let nav_guard = guard.clone();
     crate::webview2_ext::on_navigation_start(view, move |uri| nav_guard.navigating(uri));
     let notifier = Notifier::new(proxy);
+    let cosmetic = blocker.clone();
+    crate::webview2_ext::on_cosmetics(view, move |uri, found| cosmetic.cosmetic_css(uri, found));
     crate::webview2_ext::on_requests(view, move |uri, load| {
         let page = info.borrow().url.clone();
         let dropped = guard.should_drop(&blocker, uri, page.as_deref(), load);
