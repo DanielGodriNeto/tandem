@@ -35,6 +35,8 @@ pub enum UiCommand {
     Find { text: String, backwards: Option<bool>, clear: Option<bool> },
     /// Reader view of the active tab: `on` true shows the article, false leaves; absent toggles.
     Reader { on: Option<bool> },
+    /// Mutes or unmutes the sound of tab `id`.
+    Mute { id: u32, muted: bool },
     Hibernate { id: u32 },
     SettingsSet { settings: Value },
     BookmarkAdd { url: String, title: String, folder: Option<String> },
@@ -76,6 +78,7 @@ impl Model {
                 self.tabs.set_layout(bounds);
             }
             C::Hibernate { id } => return self.hibernate(id),
+            C::Mute { id, muted } => return self.mute(id, muted),
             C::Reader { on } => return self.reader(on),
             C::Find { text, backwards, clear } => return self.find(&text, backwards.unwrap_or(false), clear.unwrap_or(false)),
             C::DownloadOpen { id } => self.open_download(id),
@@ -123,6 +126,13 @@ impl Model {
             return None;
         }
         Some("O modo leitura só funciona em abas Chromium com uma página aberta. Troque o motor da aba.".into())
+    }
+
+    fn mute(&mut self, id: u32, muted: bool) -> Option<String> {
+        if self.tabs.set_muted(id, muted) {
+            return None;
+        }
+        Some("Só abas Chromium abertas podem ser silenciadas.".into())
     }
 
     fn hibernate(&mut self, id: u32) -> Option<String> {
@@ -237,6 +247,8 @@ mod tests {
         assert!(matches!(parse(r#"{"cmd":"agent_stop"}"#), Some(UiCommand::AgentStop)));
         assert!(matches!(parse(r#"{"cmd":"reader"}"#), Some(UiCommand::Reader { on: None })));
         assert!(matches!(parse(r#"{"cmd":"reader","on":false}"#), Some(UiCommand::Reader { on: Some(false) })));
+        assert!(matches!(parse(r#"{"cmd":"mute","id":2,"muted":true}"#), Some(UiCommand::Mute { id: 2, muted: true })));
+        assert!(parse(r#"{"cmd":"mute","id":2}"#).is_none());
         assert!(matches!(parse(r#"{"cmd":"find","text":"a"}"#), Some(UiCommand::Find { backwards: None, clear: None, .. })));
         assert!(matches!(parse(r#"{"cmd":"find","text":"","clear":true}"#), Some(UiCommand::Find { clear: Some(true), .. })));
     }
