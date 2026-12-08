@@ -28,6 +28,19 @@
   const openWebPanel = () => { const s = S.get(); return s.webPanel == null ? null : s.webPanels.find((p) => p.id === s.webPanel) || null; };
   const wpLead = (p) => h("span", { class: "wp-ini" }, (p.title || "?").trim().charAt(0).toUpperCase());
 
+  /* Zoom steps and the phone layout switch for the open panel. */
+  const ZOOM_STEP = 0.1;
+  function wpTools(p) {
+    const zoom = (level) => send("webpanel_zoom", { id: p.id, level });
+    const pct = Math.round((p.zoom || 1) * 100);
+    return [
+      act("minus", "Diminuir o zoom", () => zoom((p.zoom || 1) - ZOOM_STEP)),
+      h("button", { class: "ibtn sm wp-zoom", title: "Zoom do painel: clique para voltar a 100%", onClick: (e) => { e.stopPropagation(); zoom(1); } }, pct + "%"),
+      act("plus", "Aumentar o zoom", () => zoom((p.zoom || 1) + ZOOM_STEP)),
+      h("button", { class: "ibtn sm" + (p.mobile ? " on" : ""), title: p.mobile ? "Layout de celular ligado" : "Pedir o layout de celular", "aria-pressed": String(!!p.mobile), onClick: (e) => { e.stopPropagation(); send("webpanel_mobile", { id: p.id, mobile: !p.mobile }); } }, T.icon("phone", 14)),
+    ];
+  }
+
   function showWebPanel(id) {
     S.setUi({ panel: "web" }, "panel");
     send("webpanel_open", { id });
@@ -144,9 +157,9 @@
     web: {
       get title() { const p = openWebPanel(); return p ? p.title : "Painéis web"; },
       icon: "plus", search: null,
-      sig: () => String(S.get().webPanel),
+      sig: () => { const p = openWebPanel(); return p ? [p.id, p.zoom, p.mobile].join() : "-"; },
       actions: () => (openWebPanel()
-        ? [act("back", "Voltar à lista de painéis", () => send("webpanel_close")), act("trash", "Remover este painel web", () => removeWebPanel(openWebPanel()))]
+        ? [act("back", "Voltar à lista de painéis", () => send("webpanel_close")), ...wpTools(openWebPanel()), act("trash", "Remover este painel web", () => removeWebPanel(openWebPanel()))]
         : [act("plus", "Adicionar painel web", addWebPanel)]),
       list: () => {
         if (openWebPanel()) return h("div", { class: "wp-host" });
@@ -336,7 +349,10 @@
     const btn = (id) => h("button", { class: "rail-btn" + (S.ui.panel === id ? " on" : ""), title: DEFS[id].title, "aria-label": DEFS[id].title, "aria-pressed": String(S.ui.panel === id), onClick: () => T.actions.togglePanel(id) }, T.icon(DEFS[id].icon, 18));
     const wp = (p) => {
       const on = S.ui.panel === "web" && S.get().webPanel === p.id;
-      return h("button", { class: "rail-btn" + (on ? " on" : ""), title: p.title, "aria-label": p.title, "aria-pressed": String(on), onClick: () => (on ? T.actions.togglePanel("web") : showWebPanel(p.id)) }, wpLead(p));
+      const unread = (S.get().panelUnread || {})[p.id] || 0;
+      const label = unread ? p.title + " (" + unread + " não lidas)" : p.title;
+      return h("button", { class: "rail-btn" + (on ? " on" : ""), title: label, "aria-label": label, "aria-pressed": String(on), onClick: () => (on ? T.actions.togglePanel("web") : showWebPanel(p.id)) },
+        wpLead(p), unread ? h("span", { class: "rail-badge" }, unread > 99 ? "99+" : String(unread)) : null);
     };
     mount(rail, h("div", { class: "mark", title: "Godri" }), shown.map(btn), h("div", { class: "rail-sep" }), btn("web"), S.get().webPanels.map(wp), h("div", { class: "rail-grow" }),
       h("button", { class: "rail-btn", title: "Configurações", "aria-label": "Configurações", onClick: () => T.actions.openInternal("tandem://settings") }, T.icon("sliders", 18)));

@@ -237,10 +237,12 @@
       const list = S.webPanels || (S.webPanels = []);
       if (!/^https?:\/\/[^\s/]+/.test(m.url)) return T.toast.show("Painel web: use um endereço http:// ou https://.");
       let p = list.find((x) => x.url === m.url);
-      if (!p) { p = { id: list.reduce((n, x) => Math.max(n, x.id), 0) + 1, title: m.title || T.util.host(m.url), url: m.url }; list.push(p); }
+      if (!p) { p = { id: list.reduce((n, x) => Math.max(n, x.id), 0) + 1, title: m.title || T.util.host(m.url), url: m.url, zoom: 1, mobile: false }; list.push(p); }
       S.webPanel = p.id;
     },
     webpanel_open(m) { S.webPanel = m.id; },
+    webpanel_zoom(m) { const p = (S.webPanels || []).find((x) => x.id === m.id); if (p) p.zoom = Math.round(Math.min(3, Math.max(0.25, m.level)) * 100) / 100; },
+    webpanel_mobile(m) { const p = (S.webPanels || []).find((x) => x.id === m.id); if (p) p.mobile = !!m.mobile; },
     webpanel_close() { S.webPanel = null; },
     webpanel_remove(m) { S.webPanels = (S.webPanels || []).filter((p) => p.id !== m.id); if (S.webPanel === m.id) S.webPanel = null; },
     panel_layout() {},

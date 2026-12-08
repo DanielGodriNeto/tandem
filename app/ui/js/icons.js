@@ -13,6 +13,8 @@
     menu: "M2.5 4.5h11M2.5 8h11M2.5 11.5h11",
     dots: "M3.5 8h.01M8 8h.01M12.5 8h.01",
     plus: "M8 3v10M3 8h10",
+    minus: "M3 8h10",
+    phone: "M5 2.5h6v11H5zM7.2 11.8h1.6",
     search: "M7 12a5 5 0 1 0 0-10 5 5 0 0 0 0 10zM11 11l3 3",
     bookmark: "M4.5 2.5h7v11L8 10.8 4.5 13.5z",
     download: "M8 2.5v8M4.8 7.6L8 10.8l3.2-3.2M3 13.5h10",
