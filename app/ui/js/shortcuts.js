@@ -59,5 +59,11 @@
 
   function init() { window.addEventListener("keydown", onKey, true); }
 
-  T.shortcuts = { init, combo, valid, capture, cancelCapture, isCapturing: () => !!capturing };
+  /* The core forwards shortcuts pressed while a Chromium page had the keyboard. */
+  function replay(info) {
+    const e = new KeyboardEvent("keydown", { key: String(info.key), ctrlKey: !!info.ctrlKey, shiftKey: !!info.shiftKey, altKey: !!info.altKey, bubbles: true, cancelable: true });
+    window.dispatchEvent(e);
+  }
+
+  T.shortcuts = { init, replay, combo, valid, capture, cancelCapture, isCapturing: () => !!capturing };
 })((window.T = window.T || {}));
