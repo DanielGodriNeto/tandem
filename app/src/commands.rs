@@ -33,6 +33,8 @@ pub enum UiCommand {
     Zoom { level: f64 },
     /// Find in page: `clear` drops the selection; `backwards` goes to the previous match.
     Find { text: String, backwards: Option<bool>, clear: Option<bool> },
+    /// Reader view of the active tab: `on` true shows the article, false leaves; absent toggles.
+    Reader { on: Option<bool> },
     Hibernate { id: u32 },
     SettingsSet { settings: Value },
     BookmarkAdd { url: String, title: String, folder: Option<String> },
@@ -74,6 +76,7 @@ impl Model {
                 self.tabs.set_layout(bounds);
             }
             C::Hibernate { id } => return self.hibernate(id),
+            C::Reader { on } => return self.reader(on),
             C::Find { text, backwards, clear } => return self.find(&text, backwards.unwrap_or(false), clear.unwrap_or(false)),
             C::DownloadOpen { id } => self.open_download(id),
             C::AgentResume { id } => {
@@ -108,6 +111,18 @@ impl Model {
             return None;
         }
         Some("Localizar na página só funciona em abas Chromium. Troque o motor da aba.".into())
+    }
+
+    fn reader(&mut self, on: Option<bool>) -> Option<String> {
+        let want = on.unwrap_or(!self.tabs.reader_active());
+        if !want {
+            self.tabs.close_reader();
+            return None;
+        }
+        if self.tabs.reader_active() || self.tabs.start_reader() {
+            return None;
+        }
+        Some("O modo leitura só funciona em abas Chromium com uma página aberta. Troque o motor da aba.".into())
     }
 
     fn hibernate(&mut self, id: u32) -> Option<String> {
@@ -220,6 +235,8 @@ mod tests {
         assert!(matches!(parse(r#"{"cmd":"group_rename","from":"a","to":"b"}"#), Some(UiCommand::GroupRename { .. })));
         assert!(matches!(parse(r#"{"cmd":"agent_resume","id":4}"#), Some(UiCommand::AgentResume { id: 4 })));
         assert!(matches!(parse(r#"{"cmd":"agent_stop"}"#), Some(UiCommand::AgentStop)));
+        assert!(matches!(parse(r#"{"cmd":"reader"}"#), Some(UiCommand::Reader { on: None })));
+        assert!(matches!(parse(r#"{"cmd":"reader","on":false}"#), Some(UiCommand::Reader { on: Some(false) })));
         assert!(matches!(parse(r#"{"cmd":"find","text":"a"}"#), Some(UiCommand::Find { backwards: None, clear: None, .. })));
         assert!(matches!(parse(r#"{"cmd":"find","text":"","clear":true}"#), Some(UiCommand::Find { clear: Some(true), .. })));
     }
