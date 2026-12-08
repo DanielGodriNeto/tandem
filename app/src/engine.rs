@@ -70,6 +70,10 @@ pub trait Engine {
     fn view_id(&self) -> Option<u64> {
         None
     }
+    /// Ad and tracker requests dropped on the current page (Chromium tabs only).
+    fn blocked(&self) -> u32 {
+        0
+    }
     /// True while the page makes sound (a muted page still counts).
     fn audible(&self) -> bool {
         false

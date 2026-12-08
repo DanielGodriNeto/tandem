@@ -918,6 +918,7 @@ impl Tabs {
                 tiled: tiled.contains(&t.id),
                 audible: t.engine.as_ref().is_some_and(|e| e.audible()),
                 muted: t.engine.as_ref().is_some_and(|e| e.muted()),
+                blocked: t.engine.as_ref().map_or(0, |e| e.blocked()),
                 agent_waiting: t.agent.as_ref().and_then(|a| a.waiting.as_ref()).map(|w| w.text.clone()),
                 agent_waiting_by: t.agent.as_ref().and_then(|a| a.waiting.as_ref()).map(|w| if w.by_agent { "ai" } else { "godri" }),
             })

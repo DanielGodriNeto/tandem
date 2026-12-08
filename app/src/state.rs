@@ -36,6 +36,8 @@ pub struct TabView {
     pub audible: bool,
     /// The tab is muted.
     pub muted: bool,
+    /// Ad and tracker requests the blocker dropped on the current page.
+    pub blocked: u32,
     /// Why the agent is waiting for the human, when it is.
     pub agent_waiting: Option<String>,
     /// Who wrote that reason: `ai` (the agent, unverified) or `godri` (detected by the browser).
@@ -150,6 +152,7 @@ mod tests {
             tiled: false,
             audible: true,
             muted: false,
+            blocked: 3,
             agent_waiting: None,
             agent_waiting_by: None,
         };
@@ -159,5 +162,6 @@ mod tests {
         assert_eq!(json["engine"], "internal");
         assert_eq!(json["audible"], true);
         assert_eq!(json["muted"], false);
+        assert_eq!(json["blocked"], 3);
     }
 }

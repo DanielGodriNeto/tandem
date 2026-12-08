@@ -313,6 +313,7 @@ fn build_model(
         bounds: Cell::new(bounds),
         gestures: Cell::new(settings.gestures()),
         downloads: downloads.clone(),
+        blocker: blocker.clone(),
     };
     let mut tabs = Tabs::new(factory);
     if settings.restore_session() {

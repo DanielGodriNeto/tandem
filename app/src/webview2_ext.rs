@@ -4,15 +4,19 @@
 use std::ffi::c_void;
 
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    ICoreWebView2_8, ICoreWebView2Settings2, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG,
+    ICoreWebView2_2, ICoreWebView2_8, COREWEBVIEW2_WEB_RESOURCE_CONTEXT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT,
+    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA,
+    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST, ICoreWebView2Settings2, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG,
     COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN,
 };
-use webview2_com::{take_pwstr, AcceleratorKeyPressedEventHandler, CallDevToolsProtocolMethodCompletedHandler, CapturePreviewCompletedHandler, FocusChangedEventHandler, IsDocumentPlayingAudioChangedEventHandler};
+use webview2_com::{take_pwstr, NavigationStartingEventHandler, WebResourceRequestedEventHandler, AcceleratorKeyPressedEventHandler, CallDevToolsProtocolMethodCompletedHandler, CapturePreviewCompletedHandler, FocusChangedEventHandler, IsDocumentPlayingAudioChangedEventHandler};
 use windows::core::{w, Interface, BOOL, HSTRING, PWSTR};
 use windows::Win32::System::Com::{IStream, STATFLAG_NONAME, STATSTG, STREAM_SEEK_SET};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_MENU, VK_SHIFT};
 use windows::Win32::UI::Shell::SHCreateMemStream;
 use wry::WebViewExtWindows;
+
+use crate::blocker::Load;
 
 /// Largest capture accepted, in bytes.
 const MAX_CAPTURE: u64 = 16 * 1024 * 1024;
@@ -252,6 +256,69 @@ pub fn set_mobile(view: &wry::WebView, mobile: bool) -> bool {
     unsafe { settings.SetUserAgent(&HSTRING::from(wanted)) }.is_ok()
 }
 
+/// Maps WebView2's resource context to ours.
+pub fn context_of(raw: COREWEBVIEW2_WEB_RESOURCE_CONTEXT) -> Load {
+    use crate::blocker::Kind;
+    let kind = match raw {
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT => return Load::Document,
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT => Kind::Script,
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET => Kind::Style,
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE => Kind::Image,
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA => Kind::Media,
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT => Kind::Font,
+        COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST | COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH => Kind::Xhr,
+        _ => Kind::Other,
+    };
+    Load::Resource(kind)
+}
+
+/// Asks `decide(uri, context)` about every request the page makes; when it says
+/// true the request is answered with an empty 403 and never reaches the network.
+/// Runs on the event-loop thread. False when the view cannot filter requests.
+pub fn on_requests(view: &wry::WebView, decide: impl Fn(&str, Load) -> bool + 'static) -> bool {
+    let core = view.webview();
+    let Ok(environment) = core.cast::<ICoreWebView2_2>().and_then(|c| unsafe { c.Environment() }) else { return false };
+    let handler = WebResourceRequestedEventHandler::create(Box::new(move |_, args| {
+        let Some(args) = args else { return Ok(()) };
+        let mut raw = COREWEBVIEW2_WEB_RESOURCE_CONTEXT(0);
+        let mut uri = PWSTR::null();
+        // SAFETY: out-parameter reads on the event args WebView2 passed in; take_pwstr frees the string.
+        let uri = unsafe {
+            args.ResourceContext(&mut raw)?;
+            args.Request()?.Uri(&mut uri)?;
+            take_pwstr(uri)
+        };
+        if decide(&uri, context_of(raw)) {
+            // SAFETY: the response is built from constants and handed to WebView2.
+            let response = unsafe { environment.CreateWebResourceResponse(None, 403, w!("Blocked"), w!("")) }?;
+            unsafe { args.SetResponse(&response)? };
+        }
+        Ok(())
+    }));
+    let mut token = 0i64;
+    // SAFETY: the handler is reference counted by WebView2 for the life of the view.
+    unsafe {
+        core.AddWebResourceRequestedFilter(w!("*"), COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL).is_ok() && core.add_WebResourceRequested(&handler, &mut token).is_ok()
+    }
+}
+
+/// Calls `started` with the address of every main-frame navigation (redirects included).
+pub fn on_navigation_start(view: &wry::WebView, started: impl Fn(&str) + 'static) {
+    let handler = NavigationStartingEventHandler::create(Box::new(move |_, args| {
+        let Some(args) = args else { return Ok(()) };
+        let mut uri = PWSTR::null();
+        // SAFETY: out-parameter read on the event args; take_pwstr frees the string.
+        started(&unsafe {
+            args.Uri(&mut uri)?;
+            take_pwstr(uri)
+        });
+        Ok(())
+    }));
+    let mut token = 0i64;
+    // SAFETY: the handler is reference counted by WebView2 for the life of the view.
+    let _ = unsafe { view.webview().add_NavigationStarting(&handler, &mut token) };
+}
+
 /// True while the virtual key `vk` is held down.
 fn held(vk: VIRTUAL_KEY) -> bool {
     // SAFETY: GetKeyState has no preconditions.
@@ -261,6 +328,17 @@ fn held(vk: VIRTUAL_KEY) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn contexts_map_to_rule_kinds() {
+        use crate::blocker::Kind;
+        assert_eq!(context_of(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT), Load::Document);
+        assert_eq!(context_of(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT), Load::Resource(Kind::Script));
+        assert_eq!(context_of(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH), Load::Resource(Kind::Xhr));
+        assert_eq!(context_of(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST), Load::Resource(Kind::Xhr));
+        assert_eq!(context_of(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE), Load::Resource(Kind::Image));
+        assert_eq!(context_of(COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL), Load::Resource(Kind::Other));
+    }
 
     #[test]
     fn page_size_comes_from_css_content_size_and_is_capped() {

@@ -2,11 +2,15 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::Arc;
+use std::time::Duration;
 
 use winit::dpi::{LogicalPosition, LogicalSize};
 use winit::event_loop::EventLoopProxy;
 use winit::window::Window;
 
+use crate::blocker::{Blocker, PageGuard};
 use crate::downloads::{downloads_dir, Downloads};
 use crate::engine::{Bounds, Engine, EngineKind};
 use crate::gesture::ViewRole;
@@ -72,6 +76,33 @@ fn with_gestures(
     })
 }
 
+/// Fewest time between two UI updates caused by blocked requests.
+const BLOCKED_NOTIFY_GAP: Duration = Duration::from_millis(400);
+
+/// Drops ad and tracker requests of normal tabs. Agent tabs and web panels are
+/// never filtered. Counting wakes the UI at most once per `BLOCKED_NOTIFY_GAP`.
+fn with_blocking(view: &wry::WebView, role: ViewRole, blocker: Arc<Blocker>, info: Rc<RefCell<PageInfo>>, guard: Rc<PageGuard>, proxy: EventLoopProxy<UserEvent>) {
+    if role != ViewRole::Tab {
+        return;
+    }
+    let nav_guard = guard.clone();
+    crate::webview2_ext::on_navigation_start(view, move |uri| nav_guard.navigating(uri));
+    let waiting = Arc::new(AtomicBool::new(false));
+    crate::webview2_ext::on_requests(view, move |uri, load| {
+        let page = info.borrow().url.clone();
+        let dropped = guard.should_drop(&blocker, uri, page.as_deref(), load);
+        if dropped && !waiting.swap(true, Ordering::Relaxed) {
+            let (waiting, proxy) = (waiting.clone(), proxy.clone());
+            std::thread::spawn(move || {
+                std::thread::sleep(BLOCKED_NOTIFY_GAP);
+                waiting.store(false, Ordering::Relaxed);
+                let _ = proxy.send_event(UserEvent::StateChanged);
+            });
+        }
+        dropped
+    });
+}
+
 pub struct ChromiumEngine {
     view: Rc<wry::WebView>,
     /// Sender id of this view's gesture messages.
@@ -81,6 +112,8 @@ pub struct ChromiumEngine {
     /// Where the view belongs, for putting it back after an off-screen capture.
     bounds: Rc<Cell<Bounds>>,
     info: Rc<RefCell<PageInfo>>,
+    /// Requests dropped by the blocker on this page.
+    guard: Rc<PageGuard>,
 }
 
 impl ChromiumEngine {
@@ -94,6 +127,7 @@ impl ChromiumEngine {
         proxy: EventLoopProxy<UserEvent>,
         downloads: Rc<RefCell<Downloads>>,
         role: ViewRole,
+        blocker: Arc<Blocker>,
     ) -> wry::Result<Self> {
         let for_agent = role == ViewRole::Agent;
         let first_url = if cookies.is_empty() { url } else { "about:blank" };
@@ -103,6 +137,7 @@ impl ChromiumEngine {
         let audio_proxy = proxy.clone();
         let key_proxy = proxy.clone();
         let gesture_proxy = proxy.clone();
+        let guard_proxy = proxy.clone();
         let view_id = crate::gesture::new_view_id();
         let builder = with_downloads(wry::WebViewBuilder::new(), downloads, proxy, for_agent);
         let view = with_gestures(builder, role, view_id, gesture_proxy)
@@ -131,6 +166,8 @@ impl ChromiumEngine {
             let _ = key_proxy.send_event(UserEvent::Key(press));
             true
         });
+        let guard = Rc::new(PageGuard::default());
+        with_blocking(&view, role, blocker, info.clone(), guard.clone(), guard_proxy);
         if !cookies.is_empty() {
             for raw in cookies {
                 if let Ok(cookie) = cookie::Cookie::parse(raw.as_str()) {
@@ -139,7 +176,7 @@ impl ChromiumEngine {
             }
             view.load_url(url)?;
         }
-        Ok(Self { view: Rc::new(view), view_id, visible: Cell::new(true), bounds: Rc::new(Cell::new(bounds)), info })
+        Ok(Self { view: Rc::new(view), view_id, visible: Cell::new(true), bounds: Rc::new(Cell::new(bounds)), info, guard })
     }
 
     fn run(&self, js: &str) {
@@ -241,6 +278,10 @@ impl Engine for ChromiumEngine {
 
     fn view_id(&self) -> Option<u64> {
         Some(self.view_id)
+    }
+
+    fn blocked(&self) -> u32 {
+        self.guard.blocked()
     }
 
     fn audible(&self) -> bool {

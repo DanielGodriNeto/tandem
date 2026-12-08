@@ -2,10 +2,12 @@
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
+use std::sync::Arc;
 
 use winit::event_loop::EventLoopProxy;
 use winit::window::Window;
 
+use crate::blocker::Blocker;
 use crate::chromium_engine::ChromiumEngine;
 use crate::downloads::Downloads;
 use crate::engine::{Bounds, Engine, EngineKind};
@@ -22,6 +24,8 @@ pub struct EngineFactory {
     /// The user's gesture setting. Kept in Rust only; pages cannot reach it.
     pub gestures: Cell<bool>,
     pub downloads: Rc<RefCell<Downloads>>,
+    /// Drops ad and tracker requests in normal Chromium tabs.
+    pub blocker: Arc<Blocker>,
 }
 
 impl EngineFactory {
@@ -41,6 +45,7 @@ impl EngineFactory {
                     self.proxy.clone(),
                     self.downloads.clone(),
                     role,
+                    self.blocker.clone(),
                 )?;
                 Ok(Box::new(engine))
             }

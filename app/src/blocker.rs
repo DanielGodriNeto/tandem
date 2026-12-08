@@ -2,6 +2,7 @@
 //! decision logic; the engines ask it and the filter lists feed it
 //! (`filter_lists.rs`). The rules come from Brave's `adblock` crate (MPL-2.0).
 
+use std::cell::{Cell, RefCell};
 use std::collections::HashSet;
 use std::sync::RwLock;
 
@@ -64,6 +65,14 @@ impl Kind {
             Self::Other => "other",
         }
     }
+}
+
+/// What a request is for, as far as blocking cares.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Load {
+    /// A page: the main frame or an iframe (the engine may not say which).
+    Document,
+    Resource(Kind),
 }
 
 /// Filter list texts one engine is built from.
@@ -174,6 +183,51 @@ impl Blocker {
     }
 }
 
+/// Blocking state of one page view: which navigation is the page's own
+/// (never blocked) and how many requests were dropped since it began.
+#[derive(Default)]
+pub struct PageGuard {
+    pending: RefCell<Option<String>>,
+    blocked: Cell<u32>,
+}
+
+impl PageGuard {
+    /// The view starts a main-frame navigation to `uri`.
+    pub fn navigating(&self, uri: &str) {
+        *self.pending.borrow_mut() = Some(uri.to_string());
+    }
+
+    /// Requests dropped since the page began loading.
+    pub fn blocked(&self) -> u32 {
+        self.blocked.get()
+    }
+
+    /// Decides one request made by the page at `page`; true means drop it and count it.
+    /// The page's own document starts a new count and is never dropped. Any other
+    /// document request is an iframe.
+    pub fn should_drop(&self, blocker: &Blocker, uri: &str, page: Option<&str>, load: Load) -> bool {
+        if blocker.mode() == Mode::Off {
+            return false;
+        }
+        let kind = match load {
+            Load::Resource(kind) => kind,
+            Load::Document => {
+                if self.pending.borrow_mut().take().is_some_and(|own| own == uri) {
+                    self.blocked.set(0);
+                    return false;
+                }
+                Kind::Subdocument
+            }
+        };
+        let Some(page) = page else { return false };
+        let drop = blocker.blocks(uri, page, kind);
+        if drop {
+            self.blocked.set(self.blocked.get().saturating_add(1));
+        }
+        drop
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -270,5 +324,37 @@ mod tests {
         assert!(!b.blocks("not a url", "https://site.com/", Kind::Other));
         assert_eq!(host_of("ftp://a.com/"), None);
         assert_eq!(host_of("https://A.Com/x").as_deref(), Some("a.com"));
+    }
+
+    fn ads_blocker() -> Blocker {
+        blocker(Mode::Ads, &[])
+    }
+
+    #[test]
+    fn the_pages_own_document_is_never_dropped_and_resets_the_count() {
+        let (b, guard) = (ads_blocker(), PageGuard::default());
+        let page = Some("https://site.com/");
+        assert!(guard.should_drop(&b, "https://ads.example.com/a.js", page, Load::Resource(Kind::Script)));
+        assert_eq!(guard.blocked(), 1);
+        guard.navigating("https://ads.example.com/landing");
+        assert!(!guard.should_drop(&b, "https://ads.example.com/landing", page, Load::Document));
+        assert_eq!(guard.blocked(), 0);
+    }
+
+    #[test]
+    fn other_documents_are_checked_as_iframes() {
+        let (b, guard) = (ads_blocker(), PageGuard::default());
+        guard.navigating("https://site.com/");
+        assert!(!guard.should_drop(&b, "https://site.com/", Some("https://site.com/"), Load::Document));
+        assert!(guard.should_drop(&b, "https://ads.example.com/frame.html", Some("https://site.com/"), Load::Document));
+        assert_eq!(guard.blocked(), 1);
+    }
+
+    #[test]
+    fn nothing_is_dropped_or_counted_when_off_or_without_a_page() {
+        let guard = PageGuard::default();
+        assert!(!guard.should_drop(&Blocker::default(), "https://ads.example.com/a.js", Some("https://site.com/"), Load::Resource(Kind::Script)));
+        assert!(!guard.should_drop(&ads_blocker(), "https://ads.example.com/a.js", None, Load::Resource(Kind::Script)));
+        assert_eq!(guard.blocked(), 0);
     }
 }
