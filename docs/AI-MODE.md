@@ -13,7 +13,7 @@ IA ──> godri-cli (godri.exe agent ...) ──named pipe \\.\pipe\godri-agent
                                    workspace "Agentes" (só ele é controlável)
 ```
 - Transporte: named pipe local com ACL só do usuário atual; nunca porta TCP.
-- Autenticação: token aleatório de 32 bytes em `%APPDATA%\Tandem\agent.token` (criado na 1ª execução, ACL só do usuário). Toda requisição leva o token; comparação em tempo constante.
+- Autenticação: token aleatório de 32 bytes em `%APPDATA%\Tandem\agent.token` (criado ao ligar o Modo IA, ACL só do usuário). Toda requisição leva o token; comparação em tempo constante.
 - Protocolo: JSON por linha. `{token, cmd, args}` → `{ok, data | error}`.
 
 ## Comandos (v1)
@@ -27,7 +27,16 @@ IA ──> godri-cli (godri.exe agent ...) ──named pipe \\.\pipe\godri-agent
 - [x] Handoff automático: campo de senha, cartão, captcha detectado ou página de pagamento → IA recebe `waiting_human`; humano resolve e clica "Devolver para a IA".
 - [x] `type` recusa campos `password` e de cartão (autocomplete cc-*).
 - [x] Downloads vindos de abas Agentes pedem confirmação (caixa Sim/Não, padrão Não).
-- [x] Limite de taxa (ex.: 20 comandos/s) e tamanho máximo de resposta.
+- [x] Opt-in: o Modo IA vem desligado (`agentMode`, Configurações > IA). Desligado, o pipe responde `disabled` e fecha a conexão.
+- [x] `eval` pede confirmação por site ("Permitir que a IA execute scripts em <site>?", padrão Não). A resposta Sim fica em `agentEvalHosts` e pode ser revogada em Configurações > IA.
+- [x] Antes da 1ª navegação da IA a um site onde você tem cookies (ou a qualquer site novo, se não der para checar), o Godri pergunta (Sim/Não, padrão Não); vale até reiniciar.
+- [x] `open`/`goto` recusam localhost, IPs privados, loopback, link-local, nomes sem ponto e `.local`/`.lan`/`.internal` (`blocked_host`), também após redirecionamento (a aba volta para about:blank) e se o DNS resolver para a rede local.
+- [x] `eval` roda com guarda: escritas em campos de senha e cartão (`value`, `setRangeText`, `setAttribute`, `execCommand`) lançam erro. Limite: um script pode contornar a guarda por caminhos que ela não cobre (por exemplo `fetch` direto com a sessão).
+- [x] "Devolver para a IA" libera só o motivo tratado e só naquela URL; qualquer mudança de URL (inclusive pushState/hash) rearma a detecção.
+- [x] Detecção ampliada: dicas de senha/cartão em português e espanhol, autocomplete, nome/id/aria-label, iframes de mesma origem e iframes de provedores de pagamento/captcha.
+- [x] Banner com texto fixo do Godri ("A IA pediu sua ajuda nesta aba"); o motivo da IA aparece à parte como "Mensagem da IA (não verificada)", em texto puro, até 140 caracteres. A aba da IA não é trazida à frente sozinha: aparece um aviso.
+- [x] Máximo de abas da IA (padrão 8, `agentMaxTabs`): acima disso, `too_many_tabs`.
+- [x] Limite de taxa (20 comandos/s) só depois da autenticação; 3 falhas de autenticação fecham a conexão; linha máxima de 64 KB (resposta e desconexão); conexão ociosa por 60 s é fechada; "Parar IA" cancela passos em andamento.
 
 ## Uso
 ```
@@ -44,15 +53,15 @@ Godri.exe agent close 3
 ```
 Saída: uma linha JSON; código de saída 0 quando `ok`, 1 quando não. Com o Godri fechado: `{"ok":false,"error":"godri_not_running"}`.
 
-Erros do protocolo: `unauthorized`, `revoked` (depois de "Parar IA"), `rate_limited`, `no_such_tab` (aba fora de Agentes também cai aqui), `waiting_human` (com `reason`), `not_found`, `unsupported`, `timeout`. `type` recusa campos de senha e de cartão.
+Erros do protocolo: `unauthorized`, `revoked` (depois de "Parar IA"), `rate_limited`, `no_such_tab` (aba fora de Agentes também cai aqui), `waiting_human` (com `reason`), `not_found`, `unsupported`, `timeout`, `disabled` (Modo IA desligado), `blocked_host`, `eval_denied`, `denied_by_user`, `too_many_tabs`, `tab_create_failed`, `cancelled`. `type` recusa campos de senha e de cartão.
 
 Detalhes que valem saber:
 - O exe usa `windows_subsystem="windows"`. O CLI anexa o console do chamador, mas o PowerShell não espera exes GUI: use `Godri.exe agent ... | Out-String` ou Start-Process com `-Wait` e `-RedirectStandardOutput`.
 - A detecção automática (senha, cartão, captcha, URL de pagamento) roda antes de cada comando que toca a página e no `status`. Ela não vigia a página sozinha.
 - `eval` falha em páginas com CSP que bloqueia `eval`.
 - `screenshot` responde `unsupported`: o wry 0.58 não captura a página.
-- Campos dentro de shadow DOM ou iframes de outra origem não são inspecionados.
-- Conexões ociosas no pipe não expiram (limite de 16 ao mesmo tempo).
+- Campos em shadow DOM e dentro de iframes de outra origem não são inspecionados (só os provedores de pagamento/captcha conhecidos disparam handoff).
+- Conexões ociosas por 60 s são fechadas (limite de 16 ao mesmo tempo).
 - Antivírus que executam programas novos numa sandbox (visto com Avast) rodam o CLI duas vezes: `open` e `click` se repetem. Libere a pasta de instalação do Godri no antivírus.
 
 ## Pendências de desenho

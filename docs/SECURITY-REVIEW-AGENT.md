@@ -58,3 +58,14 @@ Fix: check `self.revoked` at the top of `step()` and return `revoked`.
 
 ## Not verified
 Nothing was built or run; no live pipe ACL test (e.g. `icacls`/`pipelist` or a second-user connect); wry 0.58.2 source read for IPC and download behavior only; behaviors of WebView2 `NewWindowRequested` default (unmanaged popup in the same profile) not tested; Servo tabs not reviewed (agent tabs are forced to Chromium).
+
+## Correções
+- F1: corrigido. Modo IA opt-in (`agentMode`, padrão desligado; pipe responde `disabled`); `eval` com confirmação por site e lista revogável; confirmação antes da 1ª visita a site com cookies; bloqueio de hosts privados/loopback/IP literal (inclusive após redirect); guarda de escrita em campos de senha/cartão dentro do `eval`. Risco residual: `eval` aprovado ainda pode usar a sessão do usuário (`fetch` com cookies) e contornar a guarda.
+- F2: corrigido. O resume guarda motivo e URL; só aquele motivo é liberado e qualquer mudança de URL (pushState/hash) rearma.
+- F3: corrigido em parte. Dicas pt/es, autocomplete, nome/id/aria-label, iframes de mesma origem e provedores de pagamento/captcha em iframe. Shadow DOM e iframes de outra origem desconhecidos continuam fora.
+- F4: corrigido. Texto do banner fixo; motivo da IA separado, rotulado, truncado em 140 caracteres; a aba não é mais trazida à frente (aviso).
+- F5: corrigido. Limite de abas (`too_many_tabs`, padrão 8); criação de WebView2 devolve erro em vez de panic.
+- F6: corrigido. Autenticação antes da taxa, 3 falhas fecham a conexão, log de `denied` no máximo 1 por segundo, linha máxima de 64 KB com desconexão, timeout ocioso de 60 s.
+- F7: corrigido. "Parar IA" cancela jobs em andamento e na fila.
+- F8: não tratado (endurecimento opcional).
+
