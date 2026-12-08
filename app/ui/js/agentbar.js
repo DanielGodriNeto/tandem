@@ -11,7 +11,11 @@
     const action = here
       ? h("button", { class: "btn sm primary", onClick: () => T.ipc.send("agent_resume", { id: t.id }) }, "Devolver para a IA")
       : h("button", { class: "btn sm", onClick: () => T.ipc.send("select", { id: t.id }) }, "Ir para a aba");
-    return [h("span", { class: "ab-tag" }, "IA"), h("span", { class: "ab-msg" }, "A IA precisa de você: " + t.agentWaiting), action];
+    const label = t.agentWaitingBy === "godri" ? "Detectado pelo Godri" : "Mensagem da IA (não verificada)";
+    const reason = String(t.agentWaiting || "");
+    const shown = reason.length > 140 ? reason.slice(0, 139) + "…" : reason;
+    const note = h("span", { class: "ab-note" }, label + ": " + shown);
+    return [h("span", { class: "ab-tag" }, "IA"), h("span", { class: "ab-msg" }, "A IA pediu sua ajuda nesta aba"), note, action];
   }
 
   function idleRow(count) {

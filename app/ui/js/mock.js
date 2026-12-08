@@ -27,7 +27,7 @@
       tab(16, "https://app.slack.com/client", "Slack | #browser", "chromium", { workspace: "Trabalho", hibernated: true }),
       tab(17, "https://example.com/", "Example Domain", "servo", { workspace: "Trabalho", loading: true }),
       tab(18, "https://example.org/", "Example Domain", "chromium", { workspace: "Agentes", agent: true }),
-      tab(19, "https://accounts.example.com/login", "Entrar", "chromium", { workspace: "Agentes", agent: true, agentWaiting: "Campo de senha na página" }),
+      tab(19, "https://accounts.example.com/login", "Entrar", "chromium", { workspace: "Agentes", agent: true, agentWaiting: "Campo de senha na página", agentWaitingBy: "godri" }),
     ],
     closedCount: 0,
     workspaces: ["Geral", "Trabalho", "Agentes"],
