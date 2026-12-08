@@ -30,6 +30,7 @@ mod router;
 mod rules;
 mod saved_sessions;
 mod servo_engine;
+mod servo_menu;
 mod session;
 mod settings;
 mod shortcut_keys;
