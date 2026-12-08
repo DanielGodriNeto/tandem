@@ -63,6 +63,10 @@ pub enum UiCommand {
     /// Captures the active page: `area` hands the picture to the UI to crop, `copy` to put on
     /// the clipboard, otherwise it is saved; `full` takes the whole page, not just what shows.
     Capture { area: Option<bool>, full: Option<bool>, copy: Option<bool> },
+    /// Opens the print dialog of the active page (Chromium tabs only).
+    Print,
+    /// Saves the active page as a PDF in Downloads, never over an existing file.
+    SavePdf,
     /// Saves the PNG (base64) the UI cropped from an area capture.
     CaptureSave { png: String },
     /// Saves open tabs as a named session; `workspace` limits it to that workspace.
@@ -132,6 +136,8 @@ impl Model {
             C::WebpanelMobile { id, mobile } => self.mobile_webpanel(id, mobile),
             C::PanelLayout { x, y, width, height } => self.tabs.set_panel_rect(Bounds { x, y, width, height }),
             C::Capture { area, full, copy } => return self.capture(full.unwrap_or(false), area.unwrap_or(false), copy.unwrap_or(false)),
+            C::Print => return self.print(),
+            C::SavePdf => return self.save_pdf(),
             C::CaptureSave { png } => return Some(saved_capture_message(crate::capture::save_user_capture(&png))),
             C::SessionSave { name, workspace } => return self.save_named_session(&name, workspace.as_deref(), now),
             C::SessionOpen { id } => return self.open_named_session(id),
@@ -228,6 +234,15 @@ impl Model {
             return None;
         }
         Some("A captura só funciona em abas Chromium abertas. Troque o motor da aba.".into())
+    }
+
+    fn print(&mut self) -> Option<String> {
+        (!self.tabs.print_active()).then(|| UNPRINTABLE.into())
+    }
+
+    fn save_pdf(&mut self) -> Option<String> {
+        let dir = crate::downloads::downloads_dir(std::path::Path::new(""));
+        (!self.tabs.save_pdf_active(&dir)).then(|| UNPRINTABLE.into())
     }
 
     fn add_webpanel(&mut self, url: &str, title: &str) -> Option<String> {
@@ -363,6 +378,8 @@ impl Model {
 }
 
 /// The toast after a capture was saved (or not); shows the file name only.
+const UNPRINTABLE: &str = "Imprimir só funciona em abas Chromium abertas. Troque o motor da aba.";
+
 pub fn saved_capture_message(result: Result<std::path::PathBuf, &'static str>) -> String {
     match result {
         Ok(path) => {
@@ -410,6 +427,8 @@ mod tests {
         assert!(matches!(parse(r#"{"cmd":"capture"}"#), Some(UiCommand::Capture { area: None, full: None, copy: None })));
         assert!(matches!(parse(r#"{"cmd":"capture","area":true}"#), Some(UiCommand::Capture { area: Some(true), full: None, copy: None })));
         assert!(matches!(parse(r#"{"cmd":"capture","full":true,"copy":true}"#), Some(UiCommand::Capture { area: None, full: Some(true), copy: Some(true) })));
+        assert!(matches!(parse(r#"{"cmd":"print"}"#), Some(UiCommand::Print)));
+        assert!(matches!(parse(r#"{"cmd":"save_pdf"}"#), Some(UiCommand::SavePdf)));
         assert!(matches!(parse(r#"{"cmd":"capture_save","png":"AAAA"}"#), Some(UiCommand::CaptureSave { .. })));
         assert!(parse(r#"{"cmd":"capture_save"}"#).is_none());
         assert!(matches!(parse(r#"{"cmd":"reader"}"#), Some(UiCommand::Reader { on: None })));
