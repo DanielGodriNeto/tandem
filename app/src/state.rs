@@ -6,6 +6,7 @@ use serde_json::Value;
 
 use crate::downloads::Download;
 use crate::library::{Bookmark, HistoryEntry, Note, ReadingItem};
+use crate::saved_sessions::SessionSummary;
 
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -73,6 +74,8 @@ pub struct State<'a> {
     pub notes: &'a [Note],
     pub reading: &'a [ReadingItem],
     pub downloads: &'a [Download],
+    /// Named sessions, newest first.
+    pub sessions: Vec<SessionSummary>,
     pub memory: Memory,
     pub settings: &'a Value,
     pub agent: AgentView,

@@ -263,7 +263,7 @@ fn build_model(
     if tabs.is_empty() {
         tabs.open(tabs::START_PAGE, &settings);
     }
-    Model { tabs, library: library::load(), settings, downloads, agent }
+    Model { tabs, library: library::load(), settings, sessions: saved_sessions::load(), downloads, agent }
 }
 
 enum App {

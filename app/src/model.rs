@@ -9,6 +9,7 @@ use crate::agent::Gateway;
 use crate::downloads::Downloads;
 use crate::library::{self, Dirty, Library};
 use crate::memory;
+use crate::saved_sessions::SavedSessions;
 use crate::settings::Settings;
 use crate::state::{AgentView, Memory, State};
 use crate::tabs::{PageEvent, Tabs};
@@ -17,6 +18,8 @@ pub struct Model {
     pub tabs: Tabs,
     pub library: Library,
     pub settings: Settings,
+    /// Sessions the user saved by name.
+    pub sessions: SavedSessions,
     pub downloads: Rc<RefCell<Downloads>>,
     /// `None` when the pipe could not start (for example another Godri owns it).
     /// The pipe exists from launch but refuses everything until agent mode is on.
@@ -61,6 +64,7 @@ impl Model {
             notes: &self.library.notes,
             reading: &self.library.reading,
             downloads: downloads.items(),
+            sessions: self.sessions.summaries(),
             memory: Memory { app_mb: memory::app_megabytes(), live_tabs, hibernated_tabs },
             settings: self.settings.value(),
             agent: AgentView { enabled: self.settings.agent_mode() && self.agent.is_some(), active: self.agent.as_ref().is_some_and(|a| a.active()) },
