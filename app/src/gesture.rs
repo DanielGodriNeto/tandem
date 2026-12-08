@@ -61,7 +61,7 @@ pub fn enabled_script(on: bool) -> String {
 /// The script to inject into every document of a view.
 pub fn script(nonce: &str, enabled: bool) -> String {
     format!(
-        "{}\n{}",
+        "{};\n{}",
         enabled_script(enabled),
         r#"(function(){
 if(window.top!==window||!window.ipc)return;
@@ -119,7 +119,7 @@ mod tests {
     #[test]
     fn the_script_carries_the_nonce_and_the_switch() {
         let s = script("deadbeef", false);
-        assert!(s.starts_with("window.__tgOn=false"));
+        assert!(s.starts_with("window.__tgOn=false;\n("));
         assert!(s.contains("\"deadbeef\""));
         assert!(!s.contains("__NONCE__"));
         assert_eq!(enabled_script(true), "window.__tgOn=true");
