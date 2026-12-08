@@ -5,6 +5,7 @@
 use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::process::Command;
+use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
 
 use crate::blocker::{Lists, Mode};
@@ -119,9 +120,17 @@ pub fn load_cached() -> Lists {
     Lists { ads: cached(ADS), privacy: cached(PRIVACY), fallback: FALLBACK.to_string() }
 }
 
+/// One refresh at a time: two of them would share the same `.part` and `.tmp` files.
+static REFRESHING: Mutex<()> = Mutex::new(());
+
+fn refresh_lock() -> MutexGuard<'static, ()> {
+    REFRESHING.lock().unwrap_or_else(|poisoned| poisoned.into_inner())
+}
+
 /// Downloads the lists `mode` needs that are missing or stale. Blocks; run it off the UI thread.
 /// A failed download keeps the older copy (or the fallback). Returns how many were fetched.
 pub fn refresh(mode: Mode) -> usize {
+    let _one_at_a_time = refresh_lock();
     let now = SystemTime::now();
     needed(mode).into_iter().filter(|s| is_stale(modified(*s), now)).filter(|s| download(*s).is_ok()).count()
 }
@@ -190,6 +199,14 @@ mod tests {
         assert!(joined.contains("--max-filesize 12582912") && joined.contains("--max-redirs 3"));
         assert_eq!(args.last().map(String::as_str), Some(ADS.url));
         assert!(ADS.url.starts_with("https://") && PRIVACY.url.starts_with("https://"));
+    }
+
+    #[test]
+    fn refreshes_wait_for_each_other() {
+        let first = refresh_lock();
+        assert!(REFRESHING.try_lock().is_err(), "a second refresh must wait");
+        drop(first);
+        assert!(REFRESHING.try_lock().is_ok());
     }
 
     #[test]
