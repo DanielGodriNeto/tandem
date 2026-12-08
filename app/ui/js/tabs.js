@@ -20,6 +20,13 @@
     return T.favicon.make(t.url, t.title, 16);
   }
 
+  /* Sound indicator; a click mutes or unmutes the tab. */
+  function soundButton(t) {
+    if (!t.audible && !t.muted) return null;
+    const label = t.muted ? "Reativar o som da aba" : "Silenciar aba";
+    return h("button", { class: "snd" + (t.muted ? " off" : ""), tabindex: -1, title: label, "aria-label": label, onClick: (e) => { e.stopPropagation(); send("mute", { id: t.id, muted: !t.muted }); } }, T.icon(t.muted ? "muted" : "sound", 12));
+  }
+
   function suggestButtons(t) {
     return h("span", { class: "sug" },
       h("button", { class: "yes", title: "Aceitar grupo \"" + t.group + "\"", "aria-label": "Aceitar grupo sugerido", onClick: (e) => { e.stopPropagation(); send("set_group", { id: t.id, group: t.group }); } }, T.icon("check", 12)),
@@ -32,6 +39,7 @@
     const el = h("div", { class: cls, draggable: true, role: "tab", tabindex: 0, "aria-selected": String(!!t.active), "aria-label": (t.title || t.url) + state, dataset: { id: t.id } },
       favFor(t),
       h("span", { class: "tt" }, t.title || t.url),
+      soundButton(t),
       t.agent ? h("span", { class: "ai-badge", title: t.agentWaiting ? "IA aguardando você" : "Aba da IA" }, "IA") : null,
       t.groupSuggested && t.group ? suggestButtons(t) : null,
       h("span", { class: "eng " + t.engine }),

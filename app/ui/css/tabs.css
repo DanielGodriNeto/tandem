@@ -37,6 +37,10 @@
 .tab.pinned::after{content:"";position:absolute;right:.25rem;bottom:.3125rem;width:.3125rem;height:.3125rem;border-radius:50%;background:var(--servo)}
 .tab.pinned.chromium::after{background:var(--chromium)}
 .tab.pinned.internal::after{display:none}
+.tab .snd{width:1.25rem;height:1.25rem;border-radius:var(--r-xs);display:grid;place-items:center;color:var(--accent);flex:none}
+.tab .snd:hover{background:var(--bg4)}
+.tab .snd.off{color:var(--text-3)}
+.tab.pinned .snd{position:absolute;right:-.125rem;top:-.125rem;width:1rem;height:1rem;background:var(--bg0);border-radius:50%}
 .tab .sug{display:none;gap:.125rem;flex:none}
 .tab.suggested .sug{display:flex}
 .tab .sug button{width:1.125rem;height:1.125rem;border-radius:var(--r-xs);display:grid;place-items:center;color:var(--text-2)}
