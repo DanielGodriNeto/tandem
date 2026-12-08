@@ -108,7 +108,7 @@ impl Tabs {
     /// Rebuilds a tab on `kind`, carrying the URL and the site's cookies.
     fn move_tab(&mut self, index: usize, kind: EngineKind) {
         let tab = &mut self.tabs[index];
-        let cookies = tab.engine.cookies(&tab.url);
+        let cookies = crate::cookie_transfer::scoped_for(&tab.url, &tab.engine.cookies(&tab.url));
         tab.engine = self.factory.create(kind, &tab.url, &cookies);
         if self.rules.remember(&tab.url, kind) {
             rules::save(&self.rules);

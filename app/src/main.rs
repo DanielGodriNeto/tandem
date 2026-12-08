@@ -4,6 +4,7 @@
 #![windows_subsystem = "windows"]
 
 mod chromium_engine;
+mod cookie_transfer;
 mod engine;
 mod router;
 mod rules;
