@@ -7,7 +7,7 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     ICoreWebView2_8, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG,
     COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN,
 };
-use webview2_com::{AcceleratorKeyPressedEventHandler, CapturePreviewCompletedHandler, IsDocumentPlayingAudioChangedEventHandler};
+use webview2_com::{AcceleratorKeyPressedEventHandler, CapturePreviewCompletedHandler, FocusChangedEventHandler, IsDocumentPlayingAudioChangedEventHandler};
 use windows::core::{Interface, BOOL};
 use windows::Win32::System::Com::{IStream, STATFLAG_NONAME, STATSTG, STREAM_SEEK_SET};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_MENU, VK_SHIFT};
@@ -115,6 +115,18 @@ pub fn on_key_down(view: &wry::WebView, pressed: impl Fn(u32, bool, bool, bool) 
     let mut token = 0i64;
     // SAFETY: the handler is reference counted by WebView2 for the life of the view.
     let _ = unsafe { view.controller().add_AcceleratorKeyPressed(&handler, &mut token) };
+}
+
+/// Calls `got` whenever the view takes the keyboard focus (a click inside the
+/// page does it). Runs on the event-loop thread.
+pub fn on_got_focus(view: &wry::WebView, got: impl Fn() + 'static) {
+    let handler = FocusChangedEventHandler::create(Box::new(move |_, _| {
+        got();
+        Ok(())
+    }));
+    let mut token = 0i64;
+    // SAFETY: the handler is reference counted by WebView2 for the life of the view.
+    let _ = unsafe { view.controller().add_GotFocus(&handler, &mut token) };
 }
 
 /// True while the virtual key `vk` is held down.

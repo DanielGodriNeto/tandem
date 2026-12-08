@@ -71,6 +71,8 @@ pub trait Engine {
     }
     /// Mutes or unmutes the page. Engines that cannot mute ignore it.
     fn set_muted(&self, _muted: bool) {}
+    /// Calls `handler` each time this view takes the keyboard focus (Chromium only).
+    fn on_focus(&self, _handler: Box<dyn Fn()>) {}
     /// Servo's id for this tab's view, so Servo callbacks can find the tab.
     fn servo_id(&self) -> Option<servo::WebViewId> {
         None

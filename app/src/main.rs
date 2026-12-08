@@ -84,6 +84,8 @@ pub enum UserEvent {
     Key(shortcut_keys::KeyPress),
     /// A gesture message: the sending view's id and the gesture.
     Gesture(u64, gesture::Gesture),
+    /// The view of tab `id` took the keyboard focus (a click inside a tile).
+    TileFocus(u32),
 }
 
 fn window_bounds(window: &Window) -> Bounds {
@@ -355,6 +357,11 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::Reader(id, url, json) => b.reader_ready(id, &url, &json),
             UserEvent::Shot(area, png) => b.shot_ready(area, png),
             UserEvent::Key(press) => b.page_key(&press),
+            UserEvent::TileFocus(id) => {
+                if b.model.tabs.focus_tile(id, &b.model.settings) {
+                    b.push_state();
+                }
+            }
             UserEvent::Gesture(sender, gesture) => b.page_gesture(sender, gesture),
             UserEvent::Agent(job) => {
                 let effects = agent::execute(&mut b.model.tabs, &mut b.model.settings, job, unix_now());

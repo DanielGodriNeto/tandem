@@ -300,6 +300,10 @@ impl Tabs {
         if tab.zoom != 1.0 {
             engine.set_zoom(tab.zoom);
         }
+        let (proxy, id) = (self.factory.proxy.clone(), tab.id);
+        engine.on_focus(Box::new(move || {
+            let _ = proxy.send_event(crate::UserEvent::TileFocus(id));
+        }));
         tab.engine = Some(engine);
         tab.kind = kind;
         tab.hibernated = false;
@@ -427,6 +431,19 @@ impl Tabs {
         }
         self.sync_views();
         Ok(())
+    }
+
+    /// A click gave tab `id`'s view the keyboard: when it is in the tile set on
+    /// screen, it becomes the active tab so the address bar follows it. True when
+    /// the active tab changed.
+    pub fn focus_tile(&mut self, id: u32, settings: &Settings) -> bool {
+        let members = self.tile_members();
+        let Some(index) = self.position(id).filter(|i| members.contains(i) && members.contains(&self.active)) else { return false };
+        if index == self.active {
+            return false;
+        }
+        self.activate(index, settings);
+        true
     }
 
     /// Sets the column and row shares of the tiles on screen (the UI's dividers).

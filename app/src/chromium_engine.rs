@@ -243,6 +243,10 @@ impl Engine for ChromiumEngine {
         crate::webview2_ext::is_muted(&self.view)
     }
 
+    fn on_focus(&self, handler: Box<dyn Fn()>) {
+        crate::webview2_ext::on_got_focus(&self.view, handler);
+    }
+
     fn set_muted(&self, muted: bool) {
         crate::webview2_ext::set_muted(&self.view, muted);
     }
