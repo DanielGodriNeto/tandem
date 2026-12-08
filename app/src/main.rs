@@ -75,6 +75,8 @@ pub enum UserEvent {
     Reader(u32, String, String),
     /// A command from an AI agent on the pipe (docs/AI-MODE.md).
     Agent(agent::AgentJob),
+    /// A Godri shortcut pressed while a Chromium page had the keyboard.
+    Key(shortcut_keys::KeyPress),
 }
 
 fn window_bounds(window: &Window) -> Bounds {
@@ -210,6 +212,12 @@ impl Browser {
         let _ = self.ui.evaluate_script(&script);
     }
 
+    /// Hands the keyboard to the UI and replays the shortcut there.
+    fn page_key(&self, press: &shortcut_keys::KeyPress) {
+        let _ = self.ui.focus();
+        let _ = self.ui.evaluate_script(&shortcut_keys::replay_script(press));
+    }
+
     fn find_result(&self, json: &str) {
         let script = format!("window.tandem && window.tandem.onFind && window.tandem.onFind({json})");
         let _ = self.ui.evaluate_script(&script);
@@ -305,6 +313,7 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::CaptureDue(id) => b.model.tabs.capture_thumb(id),
             UserEvent::Thumb(id, jpeg) => b.thumb(id, &jpeg),
             UserEvent::Reader(id, url, json) => b.reader_ready(id, &url, &json),
+            UserEvent::Key(press) => b.page_key(&press),
             UserEvent::Agent(job) => {
                 let effects = agent::execute(&mut b.model.tabs, &mut b.model.settings, job, unix_now());
                 if effects.changed {

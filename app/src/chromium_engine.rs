@@ -76,6 +76,7 @@ impl ChromiumEngine {
         let (title_info, title_proxy) = (info.clone(), proxy.clone());
         let (load_info, load_proxy) = (info.clone(), proxy.clone());
         let audio_proxy = proxy.clone();
+        let key_proxy = proxy.clone();
         let builder = with_downloads(wry::WebViewBuilder::new(), downloads, proxy, for_agent);
         let view = builder
             .with_navigation_handler(move |next| !for_agent || crate::agent::rules::allows_navigation(&next))
@@ -95,6 +96,13 @@ impl ChromiumEngine {
             .build_as_child(window)?;
         crate::webview2_ext::on_audio_change(&view, move || {
             let _ = audio_proxy.send_event(UserEvent::StateChanged);
+        });
+        crate::webview2_ext::on_key_down(&view, move |vk, ctrl, shift, alt| {
+            let Some(press) = crate::shortcut_keys::translate(vk, ctrl, shift, alt).filter(crate::shortcut_keys::swallow) else {
+                return false;
+            };
+            let _ = key_proxy.send_event(UserEvent::Key(press));
+            true
         });
         if !cookies.is_empty() {
             for raw in cookies {
