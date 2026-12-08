@@ -78,6 +78,11 @@ pub fn to_url(text: &str, search_engine: &str) -> String {
     if looks_like_host {
         return format!("https://{text}");
     }
+    search_url(text, search_engine)
+}
+
+/// A search on `search_engine` for `text`, whatever the text looks like (never an address).
+pub fn search_url(text: &str, search_engine: &str) -> String {
     let (page, param) = search_page(search_engine);
     let mut search = url::Url::parse(page).expect("static url");
     search.query_pairs_mut().append_pair(param, text);
@@ -90,6 +95,16 @@ mod tests {
 
     fn pick(url: &str) -> EngineKind {
         pick_engine(url, &Rules::default(), EnginePolicy::Auto)
+    }
+
+    #[test]
+    fn search_url_never_treats_text_as_an_address() {
+        for text in ["javascript:alert(1)", "file:///C:/x", "example.com", "https://a.com"] {
+            let url = search_url(text, "duckduckgo");
+            assert!(url.starts_with("https://duckduckgo.com/?q="), "{url}");
+            assert!(!url.contains("javascript:alert"), "{url}");
+        }
+        assert!(search_url("a b", "google").starts_with("https://www.google.com/search?q=a+b"));
     }
 
     #[test]

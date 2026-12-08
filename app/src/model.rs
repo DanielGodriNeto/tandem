@@ -92,8 +92,8 @@ impl Model {
     }
 
     /// Opens a page asked for by the page menu of the Chromium view `view_id`.
-    pub fn open_from_view(&mut self, view_id: u64, text: &str, placement: crate::page_menu::Placement) -> bool {
-        self.tabs.open_from_view(view_id, text, placement, &self.settings)
+    pub fn open_from_view(&mut self, view_id: u64, goal: &crate::page_menu::Goal, placement: crate::page_menu::Placement) -> bool {
+        self.tabs.open_from_view(view_id, goal, placement, &self.settings)
     }
 
     /// Hands the blocker the user's mode and exceptions; builds the rules when the mode needs new ones.

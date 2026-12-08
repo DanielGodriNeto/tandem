@@ -17,11 +17,20 @@ pub enum Placement {
     Stack,
 }
 
+/// What a page opened from the menu is: a link address, or words to search for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Goal {
+    /// An http(s) address, already checked by `web_url`.
+    Address(String),
+    /// Words for the user's search engine, never read as an address.
+    Search(String),
+}
+
 /// What a chosen custom entry does.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Action {
-    /// Opens `text` (an address or search words) in a new tab.
-    Open(Placement, String),
+    /// Opens the goal in a new tab.
+    Open(Placement, Goal),
     /// Puts the text on the clipboard.
     Copy(String),
     /// Opens the page's DevTools.
@@ -81,16 +90,25 @@ pub fn customs(target: &Target) -> Vec<Custom> {
     let mut out = Vec::new();
     if let Some(link) = target.link.as_deref().and_then(web_url) {
         let entry = |label: &str, action| Custom { label: label.to_string(), action };
-        out.push(entry("Abrir link em nova aba", Action::Open(Placement::Foreground, link.clone())));
-        out.push(entry("Abrir link em segundo plano", Action::Open(Placement::Background, link.clone())));
-        out.push(entry("Abrir link na pilha", Action::Open(Placement::Stack, link.clone())));
+        out.push(entry("Abrir link em nova aba", Action::Open(Placement::Foreground, Goal::Address(link.clone()))));
+        out.push(entry("Abrir link em segundo plano", Action::Open(Placement::Background, Goal::Address(link.clone()))));
+        out.push(entry("Abrir link na pilha", Action::Open(Placement::Stack, Goal::Address(link.clone()))));
         out.push(entry("Copiar endereço do link", Action::Copy(link)));
     }
     if let Some(words) = target.selection.as_deref().and_then(search_words).filter(|_| !target.editable) {
-        out.push(Custom { label: format!("Pesquisar \"{}\"", shorten(&words)), action: Action::Open(Placement::Foreground, words) });
+        out.push(Custom { label: format!("Pesquisar \"{}\"", shorten(&words)), action: Action::Open(Placement::Foreground, Goal::Search(words)) });
     }
     out.push(Custom { label: "Inspecionar".to_string(), action: Action::Inspect });
     out
+}
+
+/// The address to open for `goal`: a link as is (re-checked), search words through the
+/// search engine. `None` for an address that is not http(s).
+pub fn goal_url(goal: &Goal, search_engine: &str) -> Option<String> {
+    match goal {
+        Goal::Address(address) => web_url(address),
+        Goal::Search(words) => Some(crate::router::search_url(words, search_engine)),
+    }
 }
 
 /// Name for a new stack made around the page at `url`: its host without `www.`.
@@ -177,8 +195,8 @@ mod tests {
         let c = customs(&t);
         let labels: Vec<_> = c.iter().map(|c| c.label.as_str()).collect();
         assert_eq!(labels, ["Abrir link em nova aba", "Abrir link em segundo plano", "Abrir link na pilha", "Copiar endereço do link", "Inspecionar"]);
-        assert_eq!(c[1].action, Action::Open(Placement::Background, "https://a.com".into()));
-        assert_eq!(c[2].action, Action::Open(Placement::Stack, "https://a.com".into()));
+        assert_eq!(c[1].action, Action::Open(Placement::Background, Goal::Address("https://a.com".into())));
+        assert_eq!(c[2].action, Action::Open(Placement::Stack, Goal::Address("https://a.com".into())));
         assert_eq!(c[3].action, Action::Copy("https://a.com".into()));
     }
 
@@ -193,7 +211,7 @@ mod tests {
         let t = Target { selection: Some("rust  browser".into()), ..Target::default() };
         let c = customs(&t);
         assert_eq!(c[0].label, "Pesquisar \"rust browser\"");
-        assert_eq!(c[0].action, Action::Open(Placement::Foreground, "rust browser".into()));
+        assert_eq!(c[0].action, Action::Open(Placement::Foreground, Goal::Search("rust browser".into())));
         let field = Target { selection: Some("secret".into()), editable: true, ..Target::default() };
         assert_eq!(customs(&field).len(), 1);
     }
@@ -204,7 +222,17 @@ mod tests {
         let t = Target { selection: Some(long.clone()), ..Target::default() };
         let c = customs(&t);
         assert!(c[0].label.ends_with("...\""), "{}", c[0].label);
-        assert!(matches!(&c[0].action, Action::Open(_, words) if words == long.trim()));
+        assert!(matches!(&c[0].action, Action::Open(_, Goal::Search(words)) if words == long.trim()));
+    }
+
+    #[test]
+    fn selected_text_is_always_searched_never_opened() {
+        for text in ["javascript:alert(1)", "file:///C:/x", "example.com"] {
+            let url = goal_url(&Goal::Search(text.into()), "duckduckgo").unwrap();
+            assert!(url.starts_with("https://duckduckgo.com/?q="), "{url}");
+        }
+        assert_eq!(goal_url(&Goal::Address("javascript:alert(1)".into()), "duckduckgo"), None);
+        assert_eq!(goal_url(&Goal::Address("https://a.com/x".into()), "duckduckgo").as_deref(), Some("https://a.com/x"));
     }
 
     #[test]

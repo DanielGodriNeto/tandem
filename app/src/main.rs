@@ -93,7 +93,7 @@ pub enum UserEvent {
     /// The view of tab `id` took the keyboard focus (a click inside a tile).
     TileFocus(u32),
     /// The page menu of the Chromium view `u64` asks to open a page.
-    PageMenuOpen(u64, page_menu::Placement, String),
+    PageMenuOpen(u64, page_menu::Placement, page_menu::Goal),
     /// A PDF save finished: the file, or `None` when it failed.
     PdfSaved(Option<std::path::PathBuf>),
 }
@@ -274,8 +274,8 @@ impl Browser {
         self.push_state();
     }
 
-    fn page_menu_open(&mut self, view_id: u64, placement: page_menu::Placement, text: &str) {
-        if self.model.open_from_view(view_id, text, placement) {
+    fn page_menu_open(&mut self, view_id: u64, placement: page_menu::Placement, goal: &page_menu::Goal) {
+        if self.model.open_from_view(view_id, goal, placement) {
             self.push_state();
         }
     }
@@ -398,7 +398,7 @@ impl ApplicationHandler<UserEvent> for App {
                 }
             }
             UserEvent::Gesture(sender, gesture) => b.page_gesture(sender, gesture),
-            UserEvent::PageMenuOpen(view_id, placement, text) => b.page_menu_open(view_id, placement, &text),
+            UserEvent::PageMenuOpen(view_id, placement, goal) => b.page_menu_open(view_id, placement, &goal),
             UserEvent::PdfSaved(path) => b.toast(&path.map_or_else(|| "Não foi possível salvar o PDF.".to_string(), |p| print::saved_message(&p))),
             UserEvent::Agent(job) => {
                 let effects = agent::execute(&mut b.model.tabs, &mut b.model.settings, job, unix_now());

@@ -18,7 +18,7 @@ use windows::Win32::UI::Shell::SHCreateMemStream;
 use wry::WebViewExtWindows;
 
 use crate::blocker::Load;
-use crate::page_menu::{self, Action, Placement, Slot, Target};
+use crate::page_menu::{self, Action, Goal, Placement, Slot, Target};
 
 /// Largest capture accepted, in bytes.
 const MAX_CAPTURE: u64 = 16 * 1024 * 1024;
@@ -377,7 +377,7 @@ fn inspect(core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2) 
 /// Replaces the page's right-click menu: Godri's entries first, then the native ones it keeps
 /// (`page_menu`). `open` gets the pages the user asks to open. Copy and Inspect run here.
 /// Runs on the event-loop thread. False when the view cannot customise its menu.
-pub fn on_context_menu(view: &wry::WebView, open: impl Fn(Placement, String) + 'static) -> bool {
+pub fn on_context_menu(view: &wry::WebView, open: impl Fn(Placement, Goal) + 'static) -> bool {
     let core = view.webview();
     let Ok(menu_core) = core.cast::<ICoreWebView2_11>() else { return false };
     let Ok(environment) = core.cast::<ICoreWebView2_2>().and_then(|c| unsafe { c.Environment() }).and_then(|e| e.cast::<ICoreWebView2Environment9>()) else { return false };
@@ -405,7 +405,7 @@ pub fn on_context_menu(view: &wry::WebView, open: impl Fn(Placement, String) + '
                 let (action, open, page) = (custom.action.clone(), open.clone(), page.clone());
                 let selected = CustomItemSelectedEventHandler::create(Box::new(move |_, _| {
                     match &action {
-                        Action::Open(placement, text) => open(*placement, text.clone()),
+                        Action::Open(placement, goal) => open(*placement, goal.clone()),
                         Action::Copy(text) => {
                             crate::clipboard::set_text(text);
                         }

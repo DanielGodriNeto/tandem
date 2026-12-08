@@ -9,7 +9,7 @@ use crate::engine::{Bounds, Engine, EngineKind};
 use crate::factory::EngineFactory;
 use crate::gesture::ViewRole;
 use crate::hibernate::{self, Candidate};
-use crate::page_menu::{self, Placement};
+use crate::page_menu::{self, Goal, Placement};
 use crate::reader::{self, Article};
 use crate::router::{pick_engine, to_url};
 use crate::rules::{self, Rules};
@@ -164,13 +164,13 @@ impl Tabs {
         self.activate(self.tabs.len() - 1, settings);
     }
 
-    /// Opens `text` (address or search words) from the page menu of the tab whose view has
+    /// Opens a page from the page menu of the tab whose view has
     /// `view_id`. The new tab sits next to its source; `Stack` joins the source's stack, made
     /// from the source's site when it has none. False when no tab of the user owns that view.
-    pub fn open_from_view(&mut self, view_id: u64, text: &str, placement: Placement, settings: &Settings) -> bool {
+    pub fn open_from_view(&mut self, view_id: u64, goal: &Goal, placement: Placement, settings: &Settings) -> bool {
         let owner = |t: &Tab| t.agent.is_none() && t.engine.as_ref().and_then(|e| e.view_id()) == Some(view_id);
         let Some(source) = self.tabs.iter().position(owner) else { return false };
-        let url = to_url(text, settings.search_engine());
+        let Some(url) = page_menu::goal_url(goal, settings.search_engine()) else { return false };
         let (workspace, pinned, source_id) = (self.tabs[source].workspace.clone(), self.tabs[source].pinned, self.tabs[source].id);
         let stack = (placement == Placement::Stack).then(|| self.tabs[source].group.clone().unwrap_or_else(|| page_menu::stack_name(&self.tabs[source].url)));
         let active_id = self.tabs.get(self.active).map(|t| t.id);
