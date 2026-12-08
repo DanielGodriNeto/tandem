@@ -8018,6 +8018,7 @@ dependencies = [
 name = "tandem"
 version = "0.1.0"
 dependencies = [
+ "cookie 0.18.3",
  "euclid",
  "keyboard-types",
  "rustls",

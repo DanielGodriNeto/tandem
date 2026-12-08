@@ -1,8 +1,8 @@
 //! The one interface every rendering engine implements.
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum EngineKind {
     Servo,
@@ -37,4 +37,11 @@ pub trait Engine {
     fn set_bounds(&self, bounds: Bounds);
     /// Latest URL and title the engine knows, if it tracks them itself.
     fn snapshot(&self) -> (Option<String>, Option<String>);
+    /// Cookies this engine holds for `url`, as Set-Cookie strings.
+    /// Used only to carry a login across an engine swap; never logged.
+    fn cookies(&self, url: &str) -> Vec<String>;
+    /// Servo's id for this tab's view, so Servo callbacks can find the tab.
+    fn servo_id(&self) -> Option<servo::WebViewId> {
+        None
+    }
 }

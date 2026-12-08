@@ -9,6 +9,8 @@ use winit::window::Window;
 
 use crate::chromium_engine::ChromiumEngine;
 use crate::engine::{Bounds, Engine, EngineKind};
+use crate::router::{pick_engine, to_url};
+use crate::rules::{self, Rules};
 use crate::servo_engine::{ServoEngine, ServoHost};
 use crate::UserEvent;
 
@@ -20,11 +22,11 @@ pub struct EngineFactory {
 }
 
 impl EngineFactory {
-    pub fn create(&self, kind: EngineKind, url: &str) -> Box<dyn Engine> {
+    fn create(&self, kind: EngineKind, url: &str, cookies: &[String]) -> Box<dyn Engine> {
         match kind {
-            EngineKind::Servo => Box::new(ServoEngine::new(self.servo.clone(), url)),
+            EngineKind::Servo => Box::new(ServoEngine::new(self.servo.clone(), url, cookies)),
             EngineKind::Chromium => Box::new(
-                ChromiumEngine::new(&self.window, url, self.bounds.get(), self.proxy.clone())
+                ChromiumEngine::new(&self.window, url, cookies, self.bounds.get(), self.proxy.clone())
                     .expect("webview2 tab"),
             ),
         }
@@ -49,6 +51,7 @@ pub struct TabView {
 
 pub struct Tabs {
     factory: EngineFactory,
+    rules: Rules,
     tabs: Vec<Tab>,
     active: usize,
     next_id: u32,
@@ -56,7 +59,7 @@ pub struct Tabs {
 
 impl Tabs {
     pub fn new(factory: EngineFactory) -> Self {
-        Self { factory, tabs: Vec::new(), active: 0, next_id: 1 }
+        Self { factory, rules: rules::load(), tabs: Vec::new(), active: 0, next_id: 1 }
     }
 
     pub fn servo_host(&self) -> &ServoHost {
@@ -64,8 +67,7 @@ impl Tabs {
     }
 
     pub fn open(&mut self, url: &str) {
-        let kind = crate::router::pick_engine(url);
-        let engine = self.factory.create(kind, url);
+        let engine = self.factory.create(pick_engine(url, &self.rules), url, &[]);
         self.tabs.push(Tab { id: self.next_id, url: url.into(), title: url.into(), engine });
         self.next_id += 1;
         self.activate(self.tabs.len() - 1);
@@ -87,25 +89,48 @@ impl Tabs {
         self.activate(self.active.min(self.tabs.len() - 1));
     }
 
-    /// Rebuilds the active tab on the other engine, keeping its URL.
+    /// Manual swap of the active tab; the choice is remembered for the site.
     pub fn swap_engine(&mut self) {
-        let Some(tab) = self.tabs.get_mut(self.active) else { return };
+        let Some(tab) = self.tabs.get(self.active) else { return };
         let kind = tab.engine.kind().other();
-        tab.engine = self.factory.create(kind, &tab.url);
-        self.activate(self.active);
+        self.move_tab(self.active, kind);
+    }
+
+    /// Servo could not show a page: move that tab to Chromium for good.
+    /// Returns a message for the user when a tab was moved.
+    pub fn on_servo_failed(&mut self, id: servo::WebViewId, reason: &str) -> Option<String> {
+        let index = self.tabs.iter().position(|t| t.engine.servo_id() == Some(id))?;
+        let host = rules::host_of(&self.tabs[index].url).unwrap_or_default();
+        self.move_tab(index, EngineKind::Chromium);
+        Some(format!("O Servo {reason} em {host}; a aba foi para o Chromium."))
+    }
+
+    /// Rebuilds a tab on `kind`, carrying the URL and the site's cookies.
+    fn move_tab(&mut self, index: usize, kind: EngineKind) {
+        let tab = &mut self.tabs[index];
+        let cookies = tab.engine.cookies(&tab.url);
+        tab.engine = self.factory.create(kind, &tab.url, &cookies);
+        if self.rules.remember(&tab.url, kind) {
+            rules::save(&self.rules);
+        }
+        if index == self.active {
+            self.activate(index);
+        } else {
+            tab.engine.set_visible(false);
+        }
     }
 
     pub fn navigate(&mut self, text: &str) {
-        let url = crate::router::to_url(text);
+        let url = to_url(text);
+        let wanted = pick_engine(&url, &self.rules);
         let Some(tab) = self.tabs.get_mut(self.active) else { return };
-        let wanted = crate::router::pick_engine(&url);
         tab.url = url.clone();
-        if wanted != tab.engine.kind() {
-            tab.engine = self.factory.create(wanted, &url);
-            self.activate(self.active);
+        if wanted == tab.engine.kind() {
+            tab.engine.load(&url);
             return;
         }
-        tab.engine.load(&url);
+        tab.engine = self.factory.create(wanted, &url, &[]);
+        self.activate(self.active);
     }
 
     pub fn with_active(&self, f: impl FnOnce(&dyn Engine)) {
@@ -126,7 +151,7 @@ impl Tabs {
         let mut changed = false;
         for tab in &mut self.tabs {
             let (url, title) = tab.engine.snapshot();
-            if let Some(url) = url.filter(|u| *u != tab.url) {
+            if let Some(url) = url.filter(|u| *u != tab.url && u != "about:blank") {
                 tab.url = url;
                 changed = true;
             }

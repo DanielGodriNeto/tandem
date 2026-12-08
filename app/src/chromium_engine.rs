@@ -29,17 +29,21 @@ pub struct ChromiumEngine {
 }
 
 impl ChromiumEngine {
+    /// `cookies` (Set-Cookie strings) are installed before the page loads,
+    /// so a login carried over from Servo is in place on the first request.
     pub fn new(
         window: &Window,
         url: &str,
+        cookies: &[String],
         bounds: Bounds,
         proxy: EventLoopProxy<UserEvent>,
     ) -> wry::Result<Self> {
+        let first_url = if cookies.is_empty() { url } else { "about:blank" };
         let info = Rc::new(RefCell::new(PageInfo::default()));
         let (title_info, title_proxy) = (info.clone(), proxy.clone());
         let (load_info, load_proxy) = (info.clone(), proxy);
         let view = wry::WebViewBuilder::new()
-            .with_url(url)
+            .with_url(first_url)
             .with_bounds(to_rect(bounds))
             .with_document_title_changed_handler(move |title| {
                 title_info.borrow_mut().title = Some(title);
@@ -50,6 +54,14 @@ impl ChromiumEngine {
                 let _ = load_proxy.send_event(UserEvent::PageChanged);
             })
             .build_as_child(window)?;
+        if !cookies.is_empty() {
+            for raw in cookies {
+                if let Ok(cookie) = cookie::Cookie::parse(raw.as_str()) {
+                    let _ = view.set_cookie(&cookie);
+                }
+            }
+            view.load_url(url)?;
+        }
         Ok(Self { view, info })
     }
 
@@ -90,5 +102,12 @@ impl Engine for ChromiumEngine {
     fn snapshot(&self) -> (Option<String>, Option<String>) {
         let info = self.info.borrow();
         (info.url.clone(), info.title.clone())
+    }
+
+    fn cookies(&self, url: &str) -> Vec<String> {
+        self.view
+            .cookies_for_url(url)
+            .map(|list| list.iter().map(ToString::to_string).collect())
+            .unwrap_or_default()
     }
 }

@@ -30,6 +30,9 @@ html,body{height:100%;background:var(--chrome);color:var(--text);font:13px "Sego
 .servo{background:var(--servo)}.chromium{background:var(--chromium)}
 .foot{padding:10px 14px;border-top:1px solid var(--line);color:var(--dim);font:11px "Cascadia Mono",Consolas,monospace;display:flex;gap:14px}
 .foot b{color:var(--text);font-weight:500}
+/* lives in the sidebar: page views cover everything right of it */
+.toast{position:fixed;left:8px;bottom:46px;width:224px;line-height:1.4;background:var(--panel);border:1px solid var(--line);border-left:3px solid var(--chromium);padding:9px 14px;border-radius:8px;opacity:0;transform:translateY(-6px);transition:opacity .2s ease-out,transform .2s ease-out;pointer-events:none}
+.toast.show{opacity:1;transform:none}
 </style>
 </head>
 <body>
@@ -48,6 +51,7 @@ html,body{height:100%;background:var(--chrome);color:var(--text);font:13px "Sego
     <button type="button" class="badge servo" id="badge" title="Trocar de motor nesta aba">SERVO</button>
   </form>
 </header>
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
 <script>
 const send = m => window.ipc.postMessage(JSON.stringify(m));
 const $ = id => document.getElementById(id);
@@ -69,6 +73,14 @@ window.render = tabs => {
   $("badge").textContent = active.engine.toUpperCase();
   if (!editing) $("addr").value = active.url;
   document.title = active.title;
+};
+
+window.toast = text => {
+  const t = $("toast");
+  t.textContent = text;
+  t.classList.add("show");
+  clearTimeout(t.hideTimer);
+  t.hideTimer = setTimeout(() => t.classList.remove("show"), 4000);
 };
 
 $("list").onclick = e => {

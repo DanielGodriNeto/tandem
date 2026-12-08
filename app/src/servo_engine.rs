@@ -11,7 +11,7 @@ use servo::{
     ServoBuilder, WebView, WebViewBuilder, WebViewDelegate, WheelDelta, WheelEvent, WheelMode,
     WindowRenderingContext,
 };
-use servo::{Code, DevicePoint, Location};
+use servo::{Code, CookieSource, DevicePoint, JSValue, LoadStatus, Location};
 use url::Url;
 use winit::dpi::{LogicalPosition, LogicalSize, PhysicalPosition};
 use winit::event::{ElementState, MouseScrollDelta, WindowEvent};
@@ -50,6 +50,32 @@ impl WebViewDelegate for Delegate {
     fn notify_page_title_changed(&self, _: WebView, _: Option<String>) {
         let _ = self.0.send_event(UserEvent::PageChanged);
     }
+
+    fn notify_crashed(&self, webview: WebView, _: String, _: Option<String>) {
+        let _ = self.0.send_event(UserEvent::ServoFailed(webview.id(), "travou"));
+    }
+
+    fn notify_load_status_changed(&self, webview: WebView, status: LoadStatus) {
+        if status != LoadStatus::Complete {
+            return;
+        }
+        let proxy = self.0.clone();
+        let id = webview.id();
+        webview.evaluate_javascript(BLANK_CHECK, move |result| {
+            if page_is_blank(&result) {
+                let _ = proxy.send_event(UserEvent::ServoFailed(id, "abriu em branco"));
+            }
+        });
+    }
+}
+
+/// Counts visible content once the page has fully loaded.
+const BLANK_CHECK: &str = "(document.body ? document.body.innerText.trim().length : 0) \
+    + document.images.length \
+    + document.querySelectorAll('canvas,video,iframe,svg,input').length";
+
+fn page_is_blank(result: &Result<JSValue, servo::JavaScriptEvaluationError>) -> bool {
+    matches!(result, Ok(JSValue::Number(n)) if *n == 0.0)
 }
 
 pub struct ServoHost {
@@ -214,8 +240,8 @@ impl ServoHost {
         let kb = keyboard_types::KeyboardEvent {
             state,
             key,
-            code: Code::Unidentified,
-            location: Location::Standard,
+            code: physical_code(&event.physical_key),
+            location: key_location(event.location),
             modifiers: self.modifiers.get(),
             repeat: event.repeat,
             is_composing: false,
@@ -257,30 +283,31 @@ fn modifiers(state: winit::keyboard::ModifiersState) -> Modifiers {
     m
 }
 
+/// winit and keyboard-types both follow the W3C UI Events names
+/// ("KeyA", "Enter"), so the Debug name of one parses as the other.
 fn logical_key(key: &WKey) -> Option<Key> {
-    let named = match key {
-        WKey::Character(s) => return Some(Key::Character(s.to_string())),
-        WKey::Named(n) => n,
-        _ => return None,
-    };
-    let mapped = match named {
-        WNamed::Enter => NamedKey::Enter,
-        WNamed::Backspace => NamedKey::Backspace,
-        WNamed::Tab => NamedKey::Tab,
-        WNamed::Escape => NamedKey::Escape,
-        WNamed::Delete => NamedKey::Delete,
-        WNamed::ArrowLeft => NamedKey::ArrowLeft,
-        WNamed::ArrowRight => NamedKey::ArrowRight,
-        WNamed::ArrowUp => NamedKey::ArrowUp,
-        WNamed::ArrowDown => NamedKey::ArrowDown,
-        WNamed::Home => NamedKey::Home,
-        WNamed::End => NamedKey::End,
-        WNamed::PageUp => NamedKey::PageUp,
-        WNamed::PageDown => NamedKey::PageDown,
-        WNamed::Space => return Some(Key::Character(" ".into())),
-        _ => return None,
-    };
-    Some(Key::Named(mapped))
+    match key {
+        WKey::Character(s) => Some(Key::Character(s.to_string())),
+        WKey::Named(WNamed::Space) => Some(Key::Character(" ".into())),
+        WKey::Named(n) => format!("{n:?}").parse::<NamedKey>().ok().map(Key::Named),
+        WKey::Dead(_) | WKey::Unidentified(_) => None,
+    }
+}
+
+fn physical_code(key: &winit::keyboard::PhysicalKey) -> Code {
+    match key {
+        winit::keyboard::PhysicalKey::Code(c) => format!("{c:?}").parse().unwrap_or(Code::Unidentified),
+        winit::keyboard::PhysicalKey::Unidentified(_) => Code::Unidentified,
+    }
+}
+
+fn key_location(location: winit::keyboard::KeyLocation) -> Location {
+    match location {
+        winit::keyboard::KeyLocation::Standard => Location::Standard,
+        winit::keyboard::KeyLocation::Left => Location::Left,
+        winit::keyboard::KeyLocation::Right => Location::Right,
+        winit::keyboard::KeyLocation::Numpad => Location::Numpad,
+    }
 }
 
 pub struct ServoEngine {
@@ -289,8 +316,15 @@ pub struct ServoEngine {
 }
 
 impl ServoEngine {
-    pub fn new(host: Rc<ServoHost>, url: &str) -> Self {
+    /// `cookies` (Set-Cookie strings) go into Servo's store before the first request.
+    pub fn new(host: Rc<ServoHost>, url: &str, cookies: &[String]) -> Self {
         let url = Url::parse(url).unwrap_or_else(|_| Url::parse("about:blank").expect("static"));
+        let store = host.servo.site_data_manager();
+        for raw in cookies {
+            if let Ok(cookie) = cookie::Cookie::parse(raw.clone()) {
+                store.set_cookie_for_url(url.clone(), cookie, None);
+            }
+        }
         let view = WebViewBuilder::new(&host.servo, host.context.clone())
             .url(url)
             .hidpi_scale_factor(Scale::new(host.window.scale_factor() as f32))
@@ -346,6 +380,42 @@ impl Engine for ServoEngine {
 
     fn snapshot(&self) -> (Option<String>, Option<String>) {
         (self.view.url().map(|u| u.to_string()), self.view.page_title())
+    }
+
+    fn cookies(&self, url: &str) -> Vec<String> {
+        let Ok(url) = Url::parse(url) else { return Vec::new() };
+        self.host
+            .servo
+            .site_data_manager()
+            .cookies_for_url(url, CookieSource::HTTP)
+            .iter()
+            .map(ToString::to_string)
+            .collect()
+    }
+
+    fn servo_id(&self) -> Option<servo::WebViewId> {
+        Some(self.view.id())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use winit::keyboard::{KeyCode, PhysicalKey};
+
+    #[test]
+    fn maps_named_and_character_keys() {
+        assert_eq!(logical_key(&WKey::Named(WNamed::Enter)), Some(Key::Named(NamedKey::Enter)));
+        assert_eq!(logical_key(&WKey::Named(WNamed::F5)), Some(Key::Named(NamedKey::F5)));
+        assert_eq!(logical_key(&WKey::Character("á".into())), Some(Key::Character("á".into())));
+        assert_eq!(logical_key(&WKey::Named(WNamed::Space)), Some(Key::Character(" ".into())));
+    }
+
+    #[test]
+    fn maps_physical_codes() {
+        assert_eq!(physical_code(&PhysicalKey::Code(KeyCode::KeyA)), Code::KeyA);
+        assert_eq!(physical_code(&PhysicalKey::Code(KeyCode::Digit1)), Code::Digit1);
+        assert_eq!(physical_code(&PhysicalKey::Code(KeyCode::ArrowLeft)), Code::ArrowLeft);
     }
 }
 

@@ -6,6 +6,7 @@
 mod chromium_engine;
 mod engine;
 mod router;
+mod rules;
 mod servo_engine;
 mod tabs;
 
@@ -34,6 +35,8 @@ pub enum UserEvent {
     ServoWake,
     ServoFrame,
     PageChanged,
+    /// Servo crashed or showed nothing; the reason is user-facing text.
+    ServoFailed(servo::WebViewId, &'static str),
     Ui(String),
 }
 
@@ -149,6 +152,11 @@ impl Browser {
         let _ = self.ui.evaluate_script(&format!("window.render && window.render({json})"));
     }
 
+    fn toast(&self, message: &str) {
+        let json = serde_json::to_string(message).unwrap_or_else(|_| "\"\"".into());
+        let _ = self.ui.evaluate_script(&format!("window.toast && window.toast({json})"));
+    }
+
     fn on_ui(&mut self, body: &str) {
         let Ok(cmd) = serde_json::from_str::<UiCommand>(body) else { return };
         match cmd {
@@ -190,6 +198,12 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::PageChanged => {
                 if b.tabs.refresh() {
                     b.push_state();
+                }
+            }
+            UserEvent::ServoFailed(id, reason) => {
+                if let Some(message) = b.tabs.on_servo_failed(id, reason) {
+                    b.push_state();
+                    b.toast(&message);
                 }
             }
             UserEvent::Ui(body) => b.on_ui(&body),
