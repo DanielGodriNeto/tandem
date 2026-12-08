@@ -15,7 +15,7 @@ use crate::rules::{self, Rules};
 use crate::servo_engine::ServoHost;
 use crate::session::{Session, SessionTab};
 use crate::settings::Settings;
-use crate::state::{GroupView, TabView};
+use crate::state::{GroupView, TabView, TileView};
 use crate::tile::{self, Tile};
 use crate::grouping::{self, GroupModel};
 use crate::tab_meta::{group_color, initial_title, is_internal};
@@ -332,7 +332,7 @@ impl Tabs {
         let Some(area) = self.layout else { return Vec::new() };
         let members = self.tile_members();
         if members.contains(&self.active) {
-            let rects = tile::layout(area, members.len(), self.tile.split());
+            let rects = tile::layout(area, members.len(), &self.tile.split_for(members.len()));
             return members.into_iter().zip(rects).collect();
         }
         let page = self.tabs.get(self.active).filter(|t| t.reader.is_none() && t.engine.is_some());
@@ -427,6 +427,28 @@ impl Tabs {
         }
         self.sync_views();
         Ok(())
+    }
+
+    /// Sets the column and row shares of the tiles on screen (the UI's dividers).
+    /// False when the shares do not fit the tiles.
+    pub fn tile_resize(&mut self, cols: &[f64], row: f64) -> bool {
+        if !self.tile.set_split(cols, row) {
+            return false;
+        }
+        self.sync_views();
+        true
+    }
+
+    /// The tiles on screen and how they share the area; `None` unless the
+    /// active tab is in a visible set.
+    pub fn tile_view(&self) -> Option<TileView> {
+        let members = self.tile_members();
+        if !members.contains(&self.active) {
+            return None;
+        }
+        let split = self.tile.split_for(members.len());
+        let ids = members.into_iter().map(|i| self.tabs[i].id).collect();
+        Some(TileView { ids, cols: split.cols, row: split.row })
     }
 
     pub fn untile(&mut self) {

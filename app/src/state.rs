@@ -41,6 +41,16 @@ pub struct TabView {
     pub agent_waiting_by: Option<&'static str>,
 }
 
+/// Tabs shown side by side, in screen order, and how they share the content area.
+#[derive(Serialize)]
+pub struct TileView {
+    pub ids: Vec<u32>,
+    /// One share per column; they add up to 1.
+    pub cols: Vec<f64>,
+    /// Share of the top row when there are two rows.
+    pub row: f64,
+}
+
 #[derive(Serialize)]
 pub struct GroupView {
     pub name: String,
@@ -85,6 +95,8 @@ pub struct State<'a> {
     pub web_panels: &'a [WebPanel],
     /// Id of the web panel open in the side panel.
     pub web_panel: Option<u32>,
+    /// The tiles on screen; null when the active tab is not in a tile set.
+    pub tile: Option<TileView>,
 }
 
 #[cfg(test)]

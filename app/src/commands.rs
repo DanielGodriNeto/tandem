@@ -39,6 +39,8 @@ pub enum UiCommand {
     /// Mutes or unmutes the sound of tab `id`.
     Mute { id: u32, muted: bool },
     Tile { ids: Vec<u32> },
+    /// Column shares (adding up to 1) and top-row share of the tiles on screen.
+    TileResize { cols: Vec<f64>, row: f64 },
     /// Pins a site to the side panel (http or https only).
     WebpanelAdd { url: String, title: Option<String> },
     WebpanelRemove { id: u32 },
@@ -83,7 +85,7 @@ impl UiCommand {
 
     /// Commands that change nothing the UI shows.
     pub fn is_silent(&self) -> bool {
-        matches!(self, Self::Layout { .. } | Self::PanelLayout { .. })
+        matches!(self, Self::Layout { .. } | Self::PanelLayout { .. } | Self::TileResize { .. })
     }
 }
 
@@ -100,6 +102,9 @@ impl Model {
             C::Hibernate { id } => return self.hibernate(id),
             C::Mute { id, muted } => return self.mute(id, muted),
             C::Tile { ids } => return self.tabs.tile_tabs(&ids, &self.settings).err().map(String::from),
+            C::TileResize { cols, row } => {
+                self.tabs.tile_resize(&cols, row);
+            }
             C::Untile => self.tabs.untile(),
             C::WebpanelAdd { url, title } => return self.add_webpanel(&url, title.as_deref().unwrap_or("")),
             C::WebpanelRemove { id } => self.remove_webpanel(id),
@@ -358,6 +363,9 @@ mod tests {
         assert!(matches!(parse(r#"{"cmd":"mute","id":2,"muted":true}"#), Some(UiCommand::Mute { id: 2, muted: true })));
         assert!(matches!(parse(r#"{"cmd":"tile","ids":[3,1]}"#), Some(UiCommand::Tile { ids }) if ids == [3, 1]));
         assert!(matches!(parse(r#"{"cmd":"untile"}"#), Some(UiCommand::Untile)));
+        assert!(matches!(parse(r#"{"cmd":"tile_resize","cols":[0.4,0.6],"row":0.5}"#), Some(UiCommand::TileResize { cols, .. }) if cols.len() == 2));
+        assert!(parse(r#"{"cmd":"tile_resize","cols":[0.4,0.6],"row":0.5}"#).unwrap().is_silent());
+        assert!(parse(r#"{"cmd":"tile_resize","cols":[0.4,0.6]}"#).is_none());
         assert!(matches!(parse(r#"{"cmd":"webpanel_add","url":"https://a.com"}"#), Some(UiCommand::WebpanelAdd { title: None, .. })));
         assert!(matches!(parse(r#"{"cmd":"webpanel_open","id":2}"#), Some(UiCommand::WebpanelOpen { id: 2 })));
         assert!(matches!(parse(r#"{"cmd":"webpanel_close"}"#), Some(UiCommand::WebpanelClose)));

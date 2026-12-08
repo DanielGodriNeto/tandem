@@ -136,6 +136,16 @@ impl Tile {
         &self.split
     }
 
+    /// The shares to draw `count` visible tiles with: the stored ones while they
+    /// fit that many tiles, even shares otherwise.
+    pub fn split_for(&self, count: usize) -> Split {
+        if self.split.cols.len() == grid(count).0 {
+            self.split.clone()
+        } else {
+            Split::even(count)
+        }
+    }
+
     /// Replaces the shares when they are valid for this set. False (and no change) otherwise.
     pub fn set_split(&mut self, cols: &[f64], row: f64) -> bool {
         match Split::checked(self.ids.len(), cols, row) {
@@ -242,6 +252,16 @@ mod tests {
         assert!(Split::checked(2, &[f64::NAN, 0.5], 0.5).is_none());
         assert!(Split::checked(4, &[0.5, 0.5], 0.95).is_none());
         assert!(Split::checked(4, &[0.5, 0.5], f64::INFINITY).is_none());
+    }
+
+    #[test]
+    fn visible_count_decides_whether_the_shares_still_fit() {
+        let mut t = Tile::default();
+        t.set(&[1, 2, 3, 4]);
+        t.set_split(&[0.3, 0.7], 0.4);
+        assert_eq!(t.split_for(4).row, 0.4);
+        assert_eq!(t.split_for(2).cols, vec![0.3, 0.7]);
+        assert_eq!(t.split_for(3), Split::even(3));
     }
 
     #[test]

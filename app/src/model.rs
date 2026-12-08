@@ -72,6 +72,7 @@ impl Model {
             settings: self.settings.value(),
             web_panels: self.webpanels.items(),
             web_panel: self.tabs.panel_id(),
+            tile: self.tabs.tile_view(),
             agent: AgentView { enabled: self.settings.agent_mode() && self.agent.is_some(), active: self.agent.as_ref().is_some_and(|a| a.active()) },
         };
         serde_json::to_string(&state).unwrap_or_else(|_| "{}".into())
