@@ -2,6 +2,7 @@
 
 Navegador híbrido em Rust: usa o **Servo** nos sites que ele renderiza bem e troca sozinho para o **Chromium** nos que precisam dele. Interface própria, inspirada em Vivaldi, Firefox e Brave, com hibernação de abas nativa.
 
+Guia de uso em português: [docs/GUIA.md](docs/GUIA.md)
 ## Estado
 - Fase 0 concluída: Servo e Chromium (WebView2) juntos numa janela Rust ([spike/](spike/), [docs/fase0.png](docs/fase0.png)).
 - Fase 1 concluída: abas, barra de endereço, trait `Engine`, roteador por site e troca manual de motor ([app/](app/)).
@@ -39,6 +40,13 @@ Uma IA (Claude Code, script) controla abas do espaço "Agentes" pelo CLI do pró
 Godri.exe agent open https://example.com
 Godri.exe agent read 3
 ```
+
+## Listas de filtros e créditos
+O bloqueador baixa as listas por HTTPS ao ligar o modo (e as renova toda semana). Nenhuma lista fica no repositório nem dentro do programa.
+- [EasyList e EasyPrivacy](https://easylist.to/): GPL-3 ou CC BY-SA 3.0.
+- [uBlock filters e uBlock filters – Quick fixes](https://github.com/uBlockOrigin/uAssets), de Raymond Hill e colaboradores (uBlock Origin): GPL-3.0. Usadas só no modo com anúncios.
+
+Só as listas do uBlock podem pedir scriptlets. Os scriptlets que rodam nas páginas são código próprio do Godri (`app/src/scriptlets.rs`), não código do uBlock Origin.
 
 ## Próximo passo
 Fase 4: atalhos que funcionem com o foco dentro da página, painéis web, bloqueio de anúncios e testes de login real com troca de motor.
