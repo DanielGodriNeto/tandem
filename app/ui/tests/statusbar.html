@@ -7,7 +7,9 @@
 <script src="../js/dom.js"></script>
 <script src="../js/icons.js"></script>
 <script src="../js/util.js"></script>
+<script src="../js/ipc.js"></script>
 <script src="../js/state.js"></script>
+<script src="../js/actions.js"></script>
 <script src="../js/statusbar.js"></script>
 <script>
 T_TEST(async () => {
@@ -26,6 +28,32 @@ T_TEST(async () => {
   T.statusbar.render();
   assert(!document.querySelector(".st-progress").classList.contains("on"), "progress hidden when not loading");
   assert(!document.querySelector(".st-hover").classList.contains("on"), "URL hidden without hoverUrl");
+
+  // Vivaldi order: left settings + panel toggle; right capture, tiling, page actions, Reset, slider, %, clock.
+  T.store.setState({ tabs: [{ id: 1, active: true, engine: "servo", url: "https://example.com/", title: "Example", zoom: 1.25 }], site: { host: "example.com", images: true, scripts: true, scriptsSupported: true } });
+  T.statusbar.render();
+  const bar = document.getElementById("statusbar");
+  const left = Array.from(bar.querySelectorAll(":scope > button")).map((b) => b.title);
+  assert(left.length === 2 && left[0].indexOf("Configurações") === 0 && left[1].indexOf("barra lateral") > 0, "left: settings, panel toggle: " + left.join("|"));
+  const right = document.querySelector(".st-right");
+  const kids = Array.from(right.children).filter((n) => n.offsetParent !== null || n.classList.contains("st-zoom"));
+  const names = kids.map((n) => n.title || n.className);
+  assert(names[0].indexOf("Captura") === 0, "capture first: " + names.join("|"));
+  assert(names[1].indexOf("Lado a lado") === 0, "tiling second: " + names.join("|"));
+  assert(names[2].indexOf("Ações da página") === 0, "page actions third: " + names.join("|"));
+  assert(kids[3].classList.contains("st-zoom"), "zoom group fourth");
+  const z = Array.from(kids[3].children).map((n) => n.tagName + (n.classList.contains("pct") ? ".pct" : ""));
+  assert(z.join() === "BUTTON,INPUT,SPAN.pct", "Reset, slider, percent: " + z.join());
+  assert(kids[3].querySelector(".pct").textContent === "125%", "percent shows the zoom");
+  assert(kids[4].classList.contains("clock"), "clock last");
+  assert(Array.from(right.querySelectorAll("button")).every((b) => b.title && b.title.length > 3), "every button has a tooltip");
+  assert(bar.textContent.indexOf("abas em") < 0, "no 'N abas em Geral' text");
+  assert(!document.querySelector(".mem-pill").offsetParent, "memory hidden without technical details");
+  assert(document.querySelector(".st-info .dot") === null, "engine hidden without technical details");
+  T.store.setState({ tabs: [{ id: 1, active: true, engine: "servo", url: "https://example.com/", title: "Example", zoom: 1 }], settings: { showTechDetails: true } });
+  T.statusbar.render();
+  assert(document.querySelector(".mem-pill").offsetParent, "memory shows with technical details");
+  assert(document.querySelector(".st-info .dot"), "engine shows with technical details");
 });
 </script>
 </body></html>

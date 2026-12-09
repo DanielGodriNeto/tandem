@@ -119,6 +119,13 @@
   }
   const keyLabel = (a) => keysOf(a)[0] || "";
 
+  /* "Name (Shortcut)": the tooltip every icon button carries. */
+  function tip(name, id) {
+    const a = A.find((x) => x.id === id);
+    const key = a ? keyLabel(a) : "";
+    return key ? name + " (" + key + ")" : name;
+  }
+
   function bindings() {
     const map = new Map();
     A.forEach((a) => keysOf(a).forEach((k) => { if (!map.has(k)) map.set(k, a.id); }));
@@ -201,7 +208,7 @@
   if (T.ipc.isMock) A.push({ id: "mock-flood", label: "[mock] Criar 40 abas", icon: "tabs", run: () => T.mock.flood(40) });
 
   T.actions = {
-    list: () => A, bindings, keysOf, keyLabel, setShortcut,
+    list: () => A, bindings, keysOf, keyLabel, tip, setShortcut,
     run: (id) => { const a = A.find((x) => x.id === id); if (a) a.run(); },
     newTab, selectTab, closeTab, openInternal, navigate, cycle, gotoIndex, toggleBookmark, togglePanel,
     swapEngine, hibernate, setZoom, zoomBy, newWorkspace, switchWorkspace, newGroupFor, renameGroup, ungroup, closeOthers, toggleStatus, duplicateTab, closeRightOf, closeDuplicates, duplicates,

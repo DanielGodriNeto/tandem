@@ -9,20 +9,13 @@
   const hiddenWeb = () => settings().hiddenWebPanels || [];
   const shownWeb = () => S.get().webPanels.filter((p) => !hiddenWeb().includes(p.id));
 
-  /* "Name (Shortcut)": every icon says what it is and how to reach it from the keyboard. */
-  function tip(name, actionId) {
-    const a = T.actions.list().find((x) => x.id === actionId);
-    const key = a ? T.actions.keyLabel(a) : "";
-    return key ? name + " (" + key + ")" : name;
-  }
-
   function railBtn(o) {
     return h("button", { class: "rail-btn" + (o.on ? " on" : ""), title: o.tip, "aria-label": o.tip, "aria-pressed": o.on == null ? null : String(o.on), onClick: o.click }, o.icon, o.badge || null);
   }
 
   function panelBtn(id) {
     const info = T.panels.info(id);
-    return railBtn({ tip: tip(info.title, "panel-" + id), on: S.ui.panel === id, icon: T.icon(info.icon, 16), click: () => T.actions.togglePanel(id) });
+    return railBtn({ tip: T.actions.tip(info.title, "panel-" + id), on: S.ui.panel === id, icon: T.icon(info.icon, 16), click: () => T.actions.togglePanel(id) });
   }
 
   function webBtn(p) {
@@ -93,5 +86,5 @@
     T.dialog.open("Personalizar a barra lateral", body);
   }
 
-  T.rail = { render, tip };
+  T.rail = { render };
 })((window.T = window.T || {}));
