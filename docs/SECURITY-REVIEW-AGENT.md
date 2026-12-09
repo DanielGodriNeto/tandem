@@ -67,5 +67,4 @@ Nothing was built or run; no live pipe ACL test (e.g. `icacls`/`pipelist` or a s
 - F5: corrigido. Limite de abas (`too_many_tabs`, padrão 8); criação de WebView2 devolve erro em vez de panic.
 - F6: corrigido. Autenticação antes da taxa, 3 falhas fecham a conexão, log de `denied` no máximo 1 por segundo, linha máxima de 64 KB com desconexão, timeout ocioso de 60 s.
 - F7: corrigido. "Parar IA" cancela jobs em andamento e na fila.
-- F8: não tratado (endurecimento opcional).
-
+- F8: tratado em parte. O diálogo de download da IA tira caracteres de controle e de direção (U+202E) do nome; o motor carrega a URL que `Url::parse` aceitou (`Cmd::with_parsed_url`). Abertos: verificar o processo dono do pipe no CLI (`GetNamedPipeServerProcessId`), recriar o arquivo do token se a DACL não for só do usuário, e as permissões do WebView2 já concedidas.

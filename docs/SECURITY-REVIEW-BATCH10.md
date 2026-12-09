@@ -24,3 +24,8 @@ find.rs:32-72 uses splitText, createElement('mark') and appendChild. There is no
 - UNVERIFIED (about 50% sure): Servo ignores ViewRole (factory.rs:41-42), and run_scriptlets (servo_engine.rs:93-97) runs for every Servo view. ensure_engine (tabs.rs:335-341) uses pick_engine without the agent check that navigate has (tabs.rs:676). If an agent tab can start or be restored on Servo, it would get scriptlets and cosmetic CSS. Check tabs/agent.rs:87 and the restore path; fix is to force Chromium for agent tabs in ensure_engine.
 - Not checked: ScriptSlot race in webview2_ext.rs:431-452, MessageBox reentrancy and dialog flooding in confirm(), Servo downloads.
 - Tests were not run (turn limit).
+
+## Correções (batch 11)
+- L1: corrigido. `godriSafePattern` recusa padrões com mais de 200 caracteres, referência de volta e grupo com quantificador repetido; o texto testado tem no máximo 20000 caracteres. Teste num Chrome headless com `/(a+)+$/`.
+- L2: corrigido. A lista de extensões perigosas ganhou imagens de disco, documentos com macro, scripts e outros (chm, appinstaller, iso, img, vhd, vhdx, docm, xlsm, pptm, py, jnlp e mais).
+- L3: corrigido. O nome é cortado no primeiro `:` antes da checagem, então `a.exe::$DATA` conta como `a.exe`.
