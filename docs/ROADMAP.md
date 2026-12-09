@@ -75,7 +75,7 @@ Uma frente só, porque tudo mexe em `main.rs`.
 
 **Frente 4B (haiku-worker, depois da 4A)**: `menus.js`, `addressbar.js`
 - [ ] #9 Botão de menu no canto + seletor de espaços ao lado das pilhas
-- [ ] #13 Ordem dos botões; Home vira opção; voltar/avançar desabilitados sem histórico (núcleo manda `can_go_back`)
+- [x] #13 Ordem dos botões; Home vira opção; voltar/avançar desabilitados sem histórico (núcleo manda `can_go_back`)
 
 ## Parte 5: lateral, página inicial e status
 
