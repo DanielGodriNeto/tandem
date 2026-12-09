@@ -251,6 +251,51 @@ const REPLACE_NODE_TEXT: &str = r#"function godriReplaceNodeText(nodeName, patte
   });
 }"#;
 
+/// Turns a rule argument into a test on a request (`{ url, method, body }`): words separated
+/// by spaces, each `url:text`, `method:text`, `body:text` or a bare word (the address); every
+/// word must match (text, or `/pattern/`). Without a word there is no test (null), so a rule
+/// with no argument never touches a request.
+const REQUEST_TEST: &str = r#"function godriRequestTest(needle) {
+  if (typeof needle !== 'string' || needle.length > 600) return null;
+  var words = needle.split(/\s+/), tests = [];
+  for (var i = 0; i < words.length; i++) {
+    var key = /^(url|method|body):(.*)$/.exec(words[i]);
+    var test = godriMatcher(key ? key[2] : words[i]);
+    if (test) tests.push([key ? key[1] : 'url', test]);
+  }
+  if (tests.length === 0) return null;
+  return function (info) {
+    for (var j = 0; j < tests.length; j++) if (!tests[j][1](info[tests[j][0]])) return false;
+    return true;
+  };
+}
+function godriRequestInfo(resource, init, bodyOf) {
+  var info = { url: '', method: 'GET', body: '' };
+  try {
+    var isRequest = typeof Request === 'function' && resource instanceof Request;
+    info.url = new URL(isRequest ? resource.url : String(resource), location.href).href;
+    info.method = String((init && init.method) || (isRequest ? resource.method : 'GET')).toUpperCase();
+    var body = bodyOf(init);
+    info.body = typeof body === 'string' ? body : (typeof URLSearchParams === 'function' && body instanceof URLSearchParams ? body.toString() : '');
+  } catch (e) {}
+  return info;
+}"#;
+
+/// `fetch` calls that match `needle` (see `godriRequestTest`) never leave the page: the caller
+/// gets an empty answer with status 200 (`emptyObj` or `emptyArr` as the second argument give `{}`
+/// or `[]` as its body).
+const NO_FETCH: &str = r#"function godriNoFetch(needle, answer) {
+  var test = godriRequestTest(needle), real = window.fetch;
+  if (!test || typeof real !== 'function' || typeof Response !== 'function') return;
+  var text = answer === 'emptyObj' ? '{}' : answer === 'emptyArr' ? '[]' : '';
+  window.fetch = function (resource, init) {
+    var hit = false;
+    try { hit = test(godriRequestInfo(resource, init, function (i) { return i && i.body; })); } catch (e) {}
+    if (hit) return Promise.resolve(new Response(text, { status: 200, statusText: 'OK' }));
+    return real.apply(this, arguments);
+  };
+}"#;
+
 /// Standard base64, as `Resource` wants its content.
 fn base64(bytes: &[u8]) -> String {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -299,6 +344,8 @@ pub fn resources() -> Vec<Resource> {
         resource("addEventListener-defuser.js", &["aeld.js", "prevent-addEventListener.js"], Script, DEFUSE_LISTENER, &["godri-match.fn"]),
         resource("godri-node-text.fn", &[], Helper, NODE_TEXT, &[]),
         resource("remove-node-text.js", &["rmnt.js"], Script, REMOVE_NODE_TEXT, &["godri-node-text.fn", "godri-match.fn"]),
+        resource("godri-request.fn", &[], Helper, REQUEST_TEST, &["godri-match.fn"]),
+        resource("no-fetch-if.js", &["prevent-fetch.js"], Script, NO_FETCH, &["godri-request.fn"]),
         resource("replace-node-text.js", &["rpnt.js"], Script, REPLACE_NODE_TEXT, &["godri-node-text.fn", "godri-match.fn"]),
     ]
 }

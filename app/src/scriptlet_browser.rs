@@ -187,4 +187,42 @@ setTimeout(function () { document.getElementById('out').textContent = a.textCont
         let Some(dom) = run_page("rpnt-loop", rules, "https://news.example/", body) else { return };
         assert_eq!(result(&dom), "done");
     }
+
+    const FETCH_PAGE: &str = r#"<pre id="out"></pre><script>
+var out = [];
+var ask = function (label, url, init) {
+  return fetch(url, init).then(function (r) { return r.text().then(function (t) { out.push(label + '=' + r.status + ':' + t); }); },
+    function () { out.push(label + '=failed'); });
+};
+Promise.all([
+  ask('ad', 'https://ads.example/pixel?x=1'),
+  ask('api', 'http://127.0.0.1:1/api'),
+  ask('post', 'http://127.0.0.1:1/api', { method: 'POST', body: 'track=1' }),
+  ask('req', new Request('https://ads.example/r'))
+]).then(function () { document.getElementById('out').textContent = out.sort().join(' '); });
+</script>"#;
+
+    #[test]
+    fn no_fetch_if_answers_a_matching_address_without_a_request() {
+        let rules = "news.example##+js(no-fetch-if, ads.example)
+";
+        let Some(dom) = run_page("fetch", rules, "https://news.example/", FETCH_PAGE) else { return };
+        assert_eq!(result(&dom), "ad=200: api=failed post=failed req=200:");
+    }
+
+    #[test]
+    fn no_fetch_if_can_match_the_method_and_body_and_choose_the_answer() {
+        let rules = "news.example##+js(no-fetch-if, method:POST body:track, emptyObj)
+";
+        let Some(dom) = run_page("fetch-post", rules, "https://news.example/", FETCH_PAGE) else { return };
+        assert_eq!(result(&dom), "ad=failed api=failed post=200:{} req=failed");
+    }
+
+    #[test]
+    fn no_fetch_if_without_an_argument_blocks_nothing() {
+        let rules = "news.example##+js(no-fetch-if)
+";
+        let Some(dom) = run_page("fetch-none", rules, "https://news.example/", FETCH_PAGE) else { return };
+        assert_eq!(result(&dom), "ad=failed api=failed post=failed req=failed");
+    }
 }
