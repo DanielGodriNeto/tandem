@@ -15,7 +15,11 @@ T_TEST(async () => {
   assert(Math.round(rail.getBoundingClientRect().width) === 40, 'rail is 40px wide: ' + rail.getBoundingClientRect().width);
   assert(!rail.querySelector('.mark'), 'no logo on top');
   const btn = rail.querySelector('.rail-btn').getBoundingClientRect();
-  assert(Math.round(btn.height) === 37, 'spacing 37px: ' + btn.height);
+  const btns = rail.querySelectorAll('.rail-btn');
+  assert(Math.round(btn.height) === 34 && Math.round(btn.width) === 34, 'Vivaldi buttons are 34x34: ' + btn.width + 'x' + btn.height);
+  assert(Math.round(btns[1].getBoundingClientRect().top - btn.top) === 37, 'pitch 37px');
+  assert(parseFloat(w.getComputedStyle(btns[0]).borderTopLeftRadius) === 8, 'button radius 8');
+  assert(Math.abs(btn.left + btn.width / 2 - rail.getBoundingClientRect().width / 2) <= 1, 'buttons centred in the rail');
   assert(Math.round(rail.querySelector('.rail-btn .ico').getBoundingClientRect().width) === 16, '16px icons');
   const t = titles();
   const order = ['Favoritos', 'Downloads', 'Histórico', 'Notas', 'Lista de leitura', 'Janelas e abas'];
