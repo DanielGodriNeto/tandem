@@ -5,7 +5,7 @@
 .rail-btn.on{background:var(--bg3);color:var(--accent-fg)}
 .rail-btn.on::before{content:"";position:absolute;left:-.4375rem;top:.5rem;bottom:.5rem;width:2px;border-radius:2px;background:var(--accent)}
 #app[data-panelside=right] .rail-btn.on::before{left:auto;right:-.4375rem}
-.rail-sep{width:1.25rem;height:1px;background:var(--line);margin:.25rem 0}
+.rail-sep{width:1.25rem;height:1px;background:var(--sep);margin:.25rem 0}
 .rail-grow{flex:1}
 .mark{width:1.25rem;height:1.25rem;border-radius:.375rem;background:linear-gradient(135deg,var(--servo) 50%,var(--chromium) 50%);margin:.125rem 0 .5rem}
 #panel{position:relative;flex:none;display:none;flex-direction:column;background:var(--bg2);border-right:1px solid var(--line);min-width:0;min-height:0}

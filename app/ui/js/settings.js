@@ -290,6 +290,7 @@
     ] },
     { id: "aparencia", title: "Aparência", icon: "paint", lead: "Tema, cor de destaque e densidade da interface.", rows: [
       R({ label: "Tema", desc: "Sistema segue o modo do Windows.", type: "seg", path: "theme", options: [["dark", "Escuro"], ["light", "Claro"], ["system", "Sistema"]] }),
+      R({ label: "Estilo do tema escuro", desc: "Vivaldi: cinzas lisos, sem bordas. Quente: marrons e laranja.", type: "seg", path: "themeStyle", options: [["vivaldi", "Vivaldi"], ["warm", "Quente"]] }),
       R({ label: "Agendar tema", desc: "Troca entre claro e escuro nos horários abaixo e ignora a escolha de tema acima.", type: "toggle", path: "themeSchedule.enabled" }),
       R({ label: "Horários do tema", desc: "Claro a partir da primeira hora, escuro a partir da segunda.", type: "custom", kw: "agendar horário claro escuro schedule", render: scheduleCtl }),
       R({ label: "Seguir o sol", desc: "Em vez dos horários fixos, troca ao nascer e ao pôr do sol da cidade. O nome da cidade vai ao Open-Meteo, que devolve a posição; só o nome e a posição ficam guardados.", type: "custom", col: true, kw: "sol nascer por do sol sunrise sunset agendar tema", render: sunCtl }),

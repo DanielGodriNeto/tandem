@@ -57,6 +57,7 @@ html{font-size:calc(16px * var(--ui-zoom))}
   --bg4:#362e24;
   --line:#322a21;
   --line-strong:#4a4034;
+  --sep:var(--line-strong);
   --text:#ece4d8;
   --text-2:#b8ad9d;
   --text-3:#a39886;
@@ -68,6 +69,27 @@ html{font-size:calc(16px * var(--ui-zoom))}
   --page-ink:#2a241c;
   --page-soft:#e2d8c8;
 }
+/* Vivaldi Dark (default dark style): flat tones, no borders; the warm theme above stays selectable (data-style=warm). */
+[data-theme=dark][data-style=vivaldi]{
+  --bg0:#202020;
+  --bg1:#1c1c1c;
+  --bg2:#101010;
+  --bg3:#2b2b2b;
+  --bg4:#363636;
+  --line:transparent;
+  --line-strong:#3a3a3a;
+  --sep:#3a3a3a;
+  --text:#e6e6e6;
+  --text-2:#bdbdbd;
+  --text-3:#9a9a9a;
+  --accent:#4d7cfe;
+  --accent-ink:#ffffff;
+  --scrim:rgba(0,0,0,.6);
+  --shadow-pop:0 .5rem 1.25rem rgba(0,0,0,.5);
+  --page-bg:#f4f4f4;
+  --page-soft:#dcdcdc;
+  --page-ink:#222;
+}
 [data-theme=light]{
   color-scheme:light;
   --bg0:#e6dfd3;
@@ -77,6 +99,7 @@ html{font-size:calc(16px * var(--ui-zoom))}
   --bg4:#ded5c5;
   --line:#dbd1c0;
   --line-strong:#bfb29b;
+  --sep:var(--line-strong);
   --text:#2a241c;
   --text-2:#554b3f;
   --text-3:#625849;
