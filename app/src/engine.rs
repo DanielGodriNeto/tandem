@@ -56,6 +56,11 @@ pub trait Engine {
     fn eval(&self, _js: &str, _done: Box<dyn Fn(String) + Send>) -> bool {
         false
     }
+    /// Runs one find-in-page step and passes the JSON text of `FindResult` to `done`.
+    /// Engines that can run scripts do it by default; false when this one cannot.
+    fn find(&self, text: &str, backwards: bool, clear: bool, done: Box<dyn Fn(String) + Send>) -> bool {
+        self.eval(&crate::find::script(text, backwards, clear), done)
+    }
     /// Takes a picture of the visible page (PNG or JPEG) and passes the bytes
     /// to `done` later, on the event-loop thread; `None` when it failed.
     /// False when this engine cannot capture (only Chromium can).

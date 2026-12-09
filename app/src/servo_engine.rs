@@ -591,6 +591,15 @@ impl Engine for ServoEngine {
         }
     }
 
+    fn find(&self, text: &str, backwards: bool, clear: bool, done: Box<dyn Fn(String) + Send>) -> bool {
+        self.view.evaluate_javascript(crate::find::servo_script(text, backwards, clear), move |result| {
+            if let Ok(JSValue::String(json)) = result {
+                done(json);
+            }
+        });
+        true
+    }
+
     fn can_go_back(&self) -> bool {
         self.view.can_go_back()
     }

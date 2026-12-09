@@ -211,7 +211,7 @@ impl Model {
         if self.tabs.find(text, backwards, clear) || clear {
             return None;
         }
-        Some("Localizar na página só funciona em abas Chromium. Troque o motor da aba.".into())
+        Some("Localizar na página precisa de uma aba com página aberta (não vale para páginas internas nem abas hibernadas).".into())
     }
 
     fn reader(&mut self, on: Option<bool>) -> Option<String> {

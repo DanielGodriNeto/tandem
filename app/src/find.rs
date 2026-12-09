@@ -1,6 +1,6 @@
-//! Find in page. Only Chromium can run scripts in a page, so the search is a
-//! small script built here and run through `Engine::eval`; its answer comes
-//! back as a count for the UI.
+//! Find in page. The search is a small script built here and run in the page; its answer
+//! comes back as a count for the UI. Chromium uses `window.find`; Servo has none, so its
+//! script walks the text nodes and wraps matches in `<mark>` itself.
 
 use serde::{Deserialize, Serialize};
 
@@ -29,6 +29,50 @@ pub fn script(text: &str, backwards: bool, clear: bool) -> String {
     )
 }
 
+/// Script for one search step in Servo (no `window.find` there). It marks every match of the
+/// text inside single text nodes (a match split across elements is missed), colours the
+/// current one, scrolls to it, and answers with the JSON text `{"n":..,"ok":..}`. The same
+/// text again steps to the next match; new text or `clear` removes the old marks first.
+pub fn servo_script(text: &str, backwards: bool, clear: bool) -> String {
+    let text: String = text.chars().take(MAX_CHARS).collect();
+    let quoted = serde_json::to_string(&text).unwrap_or_else(|_| "\"\"".into());
+    format!("{SERVO_FIND}({quoted},{backwards},{clear})")
+}
+
+const SERVO_FIND: &str = r#"(function(q,back,clear){try{
+var st=window.__godriFind||(window.__godriFind={q:'',marks:[],i:-1});
+var plain='background:#ffd54a;color:#000',cur='background:#ff9632;color:#000';
+var undo=function(){st.marks.forEach(function(m){var p=m.parentNode;if(!p)return;p.replaceChild(document.createTextNode(m.textContent),m);p.normalize();});st.marks=[];st.i=-1;};
+var answer=function(n){return JSON.stringify({n:n,ok:n>0});};
+if(clear||!q){undo();st.q='';return JSON.stringify({n:0,ok:false});}
+var lq=q.toLowerCase();
+var live=st.marks.length>0&&st.marks.every(function(m){return m.isConnected;});
+if(st.q!==lq||!live){
+undo();st.q=lq;
+var skip=/^(SCRIPT|STYLE|NOSCRIPT|TEXTAREA|MARK)$/,nodes=[];
+var w=document.createTreeWalker(document.body||document.documentElement,NodeFilter.SHOW_TEXT,null);
+for(var n=w.nextNode();n;n=w.nextNode()){if(!skip.test(n.parentNode.nodeName))nodes.push(n);}
+for(var k=0;k<nodes.length&&st.marks.length<2000;k++){
+var node=nodes[k],low=node.nodeValue.toLowerCase();
+if(low.length!==node.nodeValue.length)continue;
+var at=[],i=0;
+while((i=low.indexOf(lq,i))>=0){at.push(i);i+=lq.length;}
+var group=[];
+for(var j=at.length-1;j>=0;j--){
+var tail=node.splitText(at[j]);tail.splitText(lq.length);
+var m=document.createElement('mark');m.style.cssText=plain;
+tail.parentNode.insertBefore(m,tail);m.appendChild(tail);group.unshift(m);}
+st.marks=st.marks.concat(group);}
+st.i=-1;}
+var total=st.marks.length;
+if(!total)return answer(0);
+if(st.i>=0)st.marks[st.i].style.cssText=plain;
+st.i=st.i<0?(back?total-1:0):(st.i+(back?-1:1)+total)%total;
+var now=st.marks[st.i];now.style.cssText=cur;
+try{now.scrollIntoView({block:'center'});}catch(e){}
+return answer(total);
+}catch(e){return JSON.stringify({n:0,ok:false});}})"#;
+
 /// Reads the page's answer. Page scripts can lie, so only the two known
 /// fields survive, and the UI gets a freshly serialised copy.
 pub fn parse_result(json: &str) -> Option<String> {
@@ -44,6 +88,14 @@ mod tests {
     fn quotes_the_search_text_as_a_js_string() {
         let s = script("a\"b\\c\n", false, false);
         assert!(s.contains(r#"("a\"b\\c\n",false,false)"#), "{s}");
+    }
+
+    #[test]
+    fn the_servo_script_gets_the_same_arguments() {
+        assert!(servo_script("a\"b", true, false).ends_with("(\"a\\\"b\",true,false)"));
+        assert!(servo_script("x", false, true).ends_with("(\"x\",false,true)"));
+        assert_eq!(servo_script(&"a".repeat(1000), false, false).matches("(\"aaaa").count(), 1);
+        assert!(servo_script(&"a".repeat(1000), false, false).len() < SERVO_FIND.len() + 300);
     }
 
     #[test]
