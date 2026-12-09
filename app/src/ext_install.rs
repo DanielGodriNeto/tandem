@@ -92,23 +92,76 @@ fn staging_dir(root: &Path) -> PathBuf {
     root.join(".staging").join(format!("{}-{nanos}", std::process::id()))
 }
 
+/// How often the watchdog measures the staging folder while `tar.exe` runs.
+const POLL: std::time::Duration = std::time::Duration::from_millis(50);
+
 /// Unpacks with the `tar.exe` that ships with Windows (it reads zip). The archive was vetted
-/// first, and the result is checked again afterwards.
+/// first, a watchdog stops the unpacking when the real size passes the cap, and the result is
+/// checked again afterwards.
 fn unpack(zip: &[u8], dir: &Path) -> Result<(), InstallError> {
     let archive = dir.with_extension("zip");
     std::fs::create_dir_all(dir).map_err(|_| InstallError::Disk)?;
     std::fs::write(&archive, zip).map_err(|_| InstallError::Disk)?;
     let tar = Path::new(&std::env::var_os("SystemRoot").unwrap_or_default()).join("System32").join("tar.exe");
-    let status = std::process::Command::new(tar).arg("-xf").arg(&archive).arg("-C").arg(dir).creation_flags(CREATE_NO_WINDOW).status();
+    let mut command = std::process::Command::new(tar);
+    command.arg("-xf").arg(&archive).arg("-C").arg(dir).creation_flags(CREATE_NO_WINDOW);
+    let outcome = run_capped(command, dir, crate::zip_check::MAX_UNPACKED);
     let _ = std::fs::remove_file(&archive);
-    if !status.is_ok_and(|s| s.success()) {
+    if outcome != Run::Done || !tree_is_plain(dir, crate::zip_check::MAX_UNPACKED) {
+        let _ = std::fs::remove_dir_all(dir);
         return Err(InstallError::BadArchive);
     }
-    tree_is_plain(dir).then_some(()).ok_or(InstallError::BadArchive)
+    Ok(())
+}
+
+#[derive(Debug, PartialEq, Eq)]
+enum Run {
+    Done,
+    Failed,
+    TooBig,
+}
+
+/// Runs `command` and kills it as soon as the files under `dir` add up to more than `cap`
+/// bytes. The central directory of a zip can lie about sizes; this measures what lands on disk.
+fn run_capped(mut command: std::process::Command, dir: &Path, cap: u64) -> Run {
+    let Ok(mut child) = command.spawn() else { return Run::Failed };
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return if status.success() { Run::Done } else { Run::Failed },
+            Ok(None) if folder_bytes(dir) > cap => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Run::TooBig;
+            }
+            Ok(None) => std::thread::sleep(POLL),
+            Err(_) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Run::Failed;
+            }
+        }
+    }
+}
+
+/// Bytes of regular files under `dir`; links and unreadable folders count as zero.
+fn folder_bytes(dir: &Path) -> u64 {
+    let (mut pending, mut total) = (vec![dir.to_path_buf()], 0u64);
+    while let Some(folder) = pending.pop() {
+        let Ok(entries) = std::fs::read_dir(&folder) else { continue };
+        for entry in entries.flatten() {
+            let Ok(meta) = entry.path().symlink_metadata() else { continue };
+            if meta.is_dir() {
+                pending.push(entry.path());
+            } else if meta.is_file() {
+                total += meta.len();
+            }
+        }
+    }
+    total
 }
 
 /// True when the folder holds only regular files and folders (no links) within the size cap.
-fn tree_is_plain(dir: &Path) -> bool {
+fn tree_is_plain(dir: &Path, cap: u64) -> bool {
     let (mut pending, mut total) = (vec![dir.to_path_buf()], 0u64);
     while let Some(folder) = pending.pop() {
         let Ok(entries) = std::fs::read_dir(&folder) else { return false };
@@ -122,7 +175,7 @@ fn tree_is_plain(dir: &Path) -> bool {
                 return false;
             }
         }
-        if total > crate::zip_check::MAX_UNPACKED {
+        if total > cap {
             return false;
         }
     }
@@ -204,7 +257,8 @@ pub fn delete_files(id: &str) {
 /// The text of the confirmation box.
 pub fn question(prepared: &Prepared, agent_mode: bool) -> String {
     let access = if prepared.lines.is_empty() { "Nenhuma permissão especial.".to_string() } else { prepared.lines.iter().map(|l| format!("  - {l}")).collect::<Vec<_>>().join("\n") };
-    format!("Instalar a extensão \"{}\" (versão {})?\n\nEla poderá:\n{access}\n\nExtensões são código de terceiros que roda no navegador.", prepared.name, prepared.version)
+    let agent = if agent_mode { "\n\nO modo agente está ligado: a extensão também roda nas abas que o agente controla." } else { "" };
+    format!("Instalar a extensão \"{}\" (versão {})?\n\nEla poderá:\n{access}\n\nExtensões são código de terceiros que roda no navegador.{agent}", prepared.name, prepared.version)
 }
 
 #[cfg(test)]
@@ -263,8 +317,58 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("tandem-tree-test-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("sub")).unwrap();
         std::fs::write(dir.join("sub").join("a.js"), "1").unwrap();
-        assert!(tree_is_plain(&dir));
+        assert!(tree_is_plain(&dir, 10));
+        assert!(!tree_is_plain(&dir, 0));
         let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("tandem-{name}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir
+    }
+
+    #[test]
+    fn the_watchdog_kills_a_process_that_writes_past_the_cap() {
+        let dir = scratch("cap-kill");
+        let mut command = std::process::Command::new("powershell");
+        let script = format!("[IO.File]::WriteAllBytes('{}', (New-Object byte[] 2000000)); Start-Sleep 60", dir.join("big.bin").display());
+        command.args(["-NoProfile", "-Command", &script]).creation_flags(CREATE_NO_WINDOW);
+        let started = std::time::Instant::now();
+        assert_eq!(run_capped(command, &dir, 1_000_000), Run::TooBig);
+        assert!(started.elapsed() < std::time::Duration::from_secs(30), "the process was not killed");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_process_under_the_cap_finishes_normally_and_a_failing_one_is_reported() {
+        let dir = scratch("cap-ok");
+        let quick = |code: &str| {
+            let mut command = std::process::Command::new("cmd");
+            command.args(["/c", code]).creation_flags(CREATE_NO_WINDOW);
+            command
+        };
+        assert_eq!(run_capped(quick("exit 0"), &dir, 1_000_000), Run::Done);
+        assert_eq!(run_capped(quick("exit 3"), &dir, 1_000_000), Run::Failed);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn a_zip_that_inflates_past_the_cap_is_refused() {
+        let work = scratch("bomb");
+        std::fs::write(work.join("zeros.bin"), vec![0u8; 3_000_000]).unwrap();
+        let tar = Path::new(&std::env::var_os("SystemRoot").unwrap_or_default()).join("System32").join("tar.exe");
+        let made = std::process::Command::new(&tar).args(["-a", "-cf", "bomb.zip", "zeros.bin"]).current_dir(&work).creation_flags(CREATE_NO_WINDOW).status();
+        assert!(made.is_ok_and(|s| s.success()));
+        assert!(std::fs::metadata(work.join("bomb.zip")).unwrap().len() < 100_000, "the test zip should be tiny");
+        let dir = work.join("out");
+        std::fs::create_dir_all(&dir).unwrap();
+        let mut command = std::process::Command::new(&tar);
+        command.arg("-xf").arg(work.join("bomb.zip")).arg("-C").arg(&dir).creation_flags(CREATE_NO_WINDOW);
+        let outcome = run_capped(command, &dir, 1_000_000);
+        assert!(outcome == Run::TooBig || !tree_is_plain(&dir, 1_000_000), "{outcome:?}");
+        let _ = std::fs::remove_dir_all(&work);
     }
 
     /// Needs the network: `cargo test -- --ignored store_package`. Real download, id, signature,
