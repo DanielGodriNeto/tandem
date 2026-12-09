@@ -1,0 +1,17 @@
+/* Theme editor modal. Colours come from tokens.css variables only. */
+.te-overlay{position:fixed;inset:0;z-index:1000;display:grid;place-items:center;background:var(--scrim)}
+.te-panel{display:flex;flex-direction:column;gap:.75rem;width:min(28rem,calc(100vw - 2rem));max-height:calc(100vh - 2rem);overflow:auto;padding:1rem 1.125rem;background:var(--bg2);color:var(--text);border:1px solid var(--line-strong);border-radius:var(--r-lg);box-shadow:var(--shadow-pop);font:inherit}
+.te-panel h2{margin:0;font:600 1rem var(--font-display)}
+.te-row{display:flex;align-items:center;gap:.625rem;color:var(--text-2);font-size:.8125rem}
+.te-row>span:first-child{flex:1}
+.te-row input[type=text],.te-row select{flex:1.4;min-width:0;height:var(--row-h);padding:0 .5rem;background:var(--bg1);color:var(--text);border:1px solid var(--line);border-radius:var(--r-sm);font:inherit}
+.te-row input[type=color]{width:3rem;height:var(--row-h);padding:0;background:none;border:1px solid var(--line);border-radius:var(--r-sm);cursor:pointer}
+.te-row input[type=range]{flex:1.4;accent-color:var(--accent)}
+.te-row output{width:2.25rem;text-align:right;font-family:var(--font-mono);color:var(--text)}
+.te-status{min-height:1.25em;margin:0;font-size:.8125rem;color:var(--text-3)}
+.te-status[data-state=error]{color:var(--danger)}
+.te-status[data-state=ok]{color:var(--ok)}
+.te-actions{display:flex;flex-wrap:wrap;gap:.5rem;justify-content:flex-end}
+.te-actions button{height:var(--btn-size);padding:0 .75rem;background:var(--bg3);color:var(--text);border:1px solid var(--line);border-radius:var(--r-md);font:inherit;font-size:.8125rem;cursor:pointer;transition:background var(--dur) var(--ease)}
+.te-actions button:hover{background:var(--bg4)}
+.te-actions button:focus-visible,.te-row input:focus-visible,.te-row select:focus-visible{outline:2px solid var(--accent-line);outline-offset:1px}
