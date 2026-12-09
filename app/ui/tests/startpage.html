@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><script src="harness.js"></script>
+<style>iframe{width:1200px;height:760px;border:0}</style></head>
+<body>
+<iframe id="f" src="../index.html"></iframe>
+<script>
+// Start page in the Vivaldi layout: wide search, card-less 48px shortcuts, gear sheet, centered "+ Atalho" / "+ Widget".
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+T_TEST(async () => {
+  const f = document.getElementById('f');
+  await wait(1500);
+  const w = f.contentWindow, d = f.contentDocument, T = w.T;
+  const q = (s) => d.querySelector(s);
+  const refresh = async () => { T.startpage.update(); await wait(60); };
+  T.actions.openInternal('tandem://start');
+  await wait(200);
+  T.content.render();
+  await wait(100);
+  const root = q('.start');
+  assert(root, 'start page rendered');
+  await refresh();
+  assert(!q('.st-hello'), 'no greeting block');
+  const search = q('.st-search input');
+  const sr = search.getBoundingClientRect(), cs = w.getComputedStyle(search);
+  assert(sr.width >= 480, 'search is wide: ' + sr.width);
+  assert(parseFloat(cs.borderTopLeftRadius) >= 12, 'search is rounded: ' + cs.borderTopLeftRadius);
+  const tile = q('.dial .tile');
+  assert(tile, 'shortcut tile');
+  const tcs = w.getComputedStyle(tile);
+  assert(tcs.backgroundColor === 'rgba(0, 0, 0, 0)' && parseFloat(tcs.borderTopWidth) === 0, 'tile has no card: ' + tcs.backgroundColor + ' ' + tcs.borderTopWidth);
+  assert(Math.round(tile.querySelector('.fav').getBoundingClientRect().width) === 48, 'icon is 48px');
+  assert(tile.querySelector('.tl').textContent.length > 0, 'name under the icon');
+  assert(!q('.tile.add'), 'no add card in the grid');
+  const gear = q('.st-gear');
+  assert(gear && gear.title.length > 3, 'gear with tooltip');
+  const rr = root.getBoundingClientRect(), gr = gear.getBoundingClientRect();
+  assert(gr.right > rr.right - 80 && gr.top < rr.top + 80, 'gear is at the top right');
+  assert(!q('.qs'), 'sheet closed at first');
+  gear.click();
+  await refresh();
+  const sheet = q('.qs');
+  assert(sheet, 'gear opens the quick settings sheet');
+  assert(sheet.getBoundingClientRect().right >= rr.right - 2, 'sheet sits on the right edge');
+  const toggles = Array.from(sheet.querySelectorAll('.toggle'));
+  const searchToggle = toggles.find((b) => b.getAttribute('aria-label') === 'Mostrar a busca');
+  assert(searchToggle, 'toggle to show the search box');
+  assert(sheet.querySelector('.bg-sw'), 'background choices');
+  const cols = sheet.querySelector('input[type=range]');
+  assert(cols, 'columns slider');
+  cols.value = '4';
+  cols.dispatchEvent(new w.Event('change', { bubbles: true }));
+  await refresh();
+  assert(q('.start').style.getPropertyValue('--cols') === '4', 'columns applied: ' + q('.start').style.getPropertyValue('--cols'));
+  q('.qs .toggle[aria-label="Mostrar a busca"]').click();
+  await refresh();
+  assert(q('.st-search').hidden || q('.st-search').getBoundingClientRect().height === 0, 'search hidden by the toggle');
+  q('.qs .qs-close').click();
+  await refresh();
+  assert(!q('.qs'), 'sheet closes');
+  const foot = Array.from(q('.st-foot').querySelectorAll('button')).map((b) => b.textContent.trim());
+  assert(foot.join() === 'Atalho,Widget', 'footer buttons: ' + foot.join());
+  const fr = q('.st-foot').getBoundingClientRect();
+  assert(Math.abs((fr.left + fr.right) / 2 - (rr.left + rr.right) / 2) < 16, 'footer centered');
+});
+</script>
+</body></html>

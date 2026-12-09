@@ -20,7 +20,7 @@
   }
   const act = (icon, title, fn) => h("button", { class: "ibtn sm", title, "aria-label": title, onClick: (e) => { e.stopPropagation(); fn(e); } }, T.icon(icon, 14));
   const group = (t) => h("div", { class: "p-group" }, t);
-  const empty = (icon, title, text) => h("div", { class: "empty" }, T.icon(icon, 24), h("b", null, title), text ? h("p", null, text) : null);
+  const empty = (icon, title, text) => h("div", { class: "empty" }, h("div", { class: "empty-art" }, T.icon(icon, 40)), h("b", null, title), text ? h("p", null, text) : null);
   const pass = (q, ...fields) => !q || fields.some((f) => U.fuzzy(q, f || "") >= 0);
   const open = (url, e) => T.actions.navigate(url, !!(e && (e.ctrlKey || e.button === 1)));
 
@@ -47,13 +47,22 @@
     render();
   }
 
+  /* "exemplo.com" becomes "https://exemplo.com"; the core still refuses anything that is not http(s). */
+  const withScheme = (url) => (/^[a-z][a-z0-9+.-]*:\/\//i.test(url) ? url : "https://" + url);
+
+  function addWebPanelUrl(url, title) {
+    const clean = url.trim();
+    if (!clean) return false;
+    send("webpanel_add", { url: withScheme(clean), title: title || null });
+    return true;
+  }
+
   async function addWebPanel() {
     const r = await T.dialog.ask({ title: "Novo painel web", fields: [
       { key: "url", label: "Endereço", placeholder: "https://exemplo.com" },
       { key: "title", label: "Nome (opcional)", placeholder: "Ex.: Chat" }], ok: "Adicionar" });
-    if (!r || !r.url) return;
+    if (!r || !addWebPanelUrl(r.url, r.title)) return;
     S.setUi({ panel: "web" }, "panel");
-    send("webpanel_add", { url: r.url.trim(), title: r.title || null });
     render();
   }
 
@@ -69,7 +78,7 @@
       actions: () => [act("plus", "Favoritar página atual", () => T.actions.toggleBookmark())],
       list(q) {
         const items = S.get().bookmarks.filter((b) => pass(q, b.title, b.url));
-        if (!items.length) return empty("bookmark", q ? "Nada encontrado" : "Sem favoritos", q ? "Tente outro termo." : "Use Ctrl+D para favoritar a página atual.");
+        if (!items.length) return empty("bookmark", q ? "Nada encontrado" : "Nenhum favorito ainda", q ? "Tente outro termo." : "Aperte Ctrl+D em uma página para guardá-la aqui.");
         const folders = {};
         items.forEach((b) => (folders[b.folder || "Favoritos"] = folders[b.folder || "Favoritos"] || []).push(b));
         return Object.keys(folders).map((f) => [group(f), folders[f].map((b) => li({
@@ -83,7 +92,7 @@
       title: "Downloads", icon: "download", search: "Buscar downloads",
       list(q) {
         const items = S.get().downloads.filter((d) => pass(q, U.baseName(d.file), d.url));
-        if (!items.length) return empty("download", q ? "Nada encontrado" : "Nenhum download", "Os arquivos baixados aparecem aqui.");
+        if (!items.length) return empty("download", q ? "Nada encontrado" : "Sua lista de downloads está vazia", q ? "Tente outro termo." : "Assim que você baixar algo, aparece aqui.");
         const tag = { done: ["ok", "OK"], running: ["run", "BAIXANDO"], failed: ["fail", "FALHOU"] };
         return items.map((d) => li({
           lead: T.icon("file", 16), title: U.baseName(d.file), sub: U.host(d.url) || d.url, tip: d.file,
@@ -98,7 +107,7 @@
       actions: () => [act("trash", "Limpar histórico", () => clearHistory())],
       list(q) {
         const items = S.get().history.filter((x) => pass(q, x.title, x.url));
-        if (!items.length) return empty("history", q ? "Nada encontrado" : "Histórico vazio", q ? "Tente outro termo." : "As páginas que você visitar aparecem aqui.");
+        if (!items.length) return empty("history", q ? "Nada encontrado" : "Seu histórico está vazio", q ? "Tente outro termo." : "As páginas que você visitar aparecem aqui.");
         const out = []; let day = "";
         items.forEach((x) => {
           const d = U.dayLabel(x.time);
@@ -117,7 +126,7 @@
       tools: noteComposer,
       list(q) {
         const items = S.get().notes.filter((n) => pass(q, n.text, n.url));
-        if (!items.length) return empty("note", q ? "Nada encontrado" : "Sem notas", q ? "Tente outro termo." : "Escreva acima para guardar uma ideia.");
+        if (!items.length) return empty("note", q ? "Nada encontrado" : "Nenhuma nota ainda", q ? "Tente outro termo." : "Escreva na caixa acima para guardar uma ideia.");
         return items.map(noteCard);
       },
     },
@@ -126,7 +135,7 @@
       actions: () => [act("plus", "Salvar página atual", () => { const t = S.activeTab(); if (t && !U.isInternal(t.url)) send("reading_add", { url: t.url, title: t.title }); else T.toast.show("Abra uma página para salvar"); })],
       list(q) {
         const items = S.get().reading.filter((r) => pass(q, r.title, r.url));
-        if (!items.length) return empty("reading", q ? "Nada encontrado" : "Nada para ler depois", q ? "Tente outro termo." : "Salve páginas pelo menu para ler mais tarde.");
+        if (!items.length) return empty("reading", q ? "Nada encontrado" : "Sua lista de leitura está vazia", q ? "Tente outro termo." : "Aperte o + acima para salvar a página que você está vendo.");
         return items.map((r) => li({
           lead: T.favicon.make(r.url, r.title, 16), title: r.title, sub: U.host(r.url), tip: r.url,
           onClick: (e) => open(r.url, e), onAux: (e) => open(r.url, e),
@@ -135,7 +144,7 @@
       },
     },
     window: {
-      title: "Janela", icon: "window", search: "Buscar abas",
+      title: "Janelas e abas", icon: "window", search: "Buscar abas",
       actions: () => [act("layout", "Salvar layout lado a lado", () => T.tiling.saveLayout()), act("plus", "Salvar todas as abas como sessão", () => saveSession(null))],
       list(q) {
         const out = [];
@@ -342,22 +351,6 @@
     grip.addEventListener("pointerup", up);
   }
 
-  /* ---------- rail ---------- */
-  function renderRail() {
-    const rail = document.getElementById("rail");
-    const shown = S.PANEL_IDS.filter((id) => S.settings().panels.includes(id));
-    const btn = (id) => h("button", { class: "rail-btn" + (S.ui.panel === id ? " on" : ""), title: DEFS[id].title, "aria-label": DEFS[id].title, "aria-pressed": String(S.ui.panel === id), onClick: () => T.actions.togglePanel(id) }, T.icon(DEFS[id].icon, 18));
-    const wp = (p) => {
-      const on = S.ui.panel === "web" && S.get().webPanel === p.id;
-      const unread = (S.get().panelUnread || {})[p.id] || 0;
-      const label = unread ? p.title + " (" + unread + " não lidas)" : p.title;
-      return h("button", { class: "rail-btn" + (on ? " on" : ""), title: label, "aria-label": label, "aria-pressed": String(on), onClick: () => (on ? T.actions.togglePanel("web") : showWebPanel(p.id)) },
-        wpLead(p), unread ? h("span", { class: "rail-badge" }, unread > 99 ? "99+" : String(unread)) : null);
-    };
-    mount(rail, h("div", { class: "mark", title: "Godri" }), shown.map(btn), h("div", { class: "rail-sep" }), btn("web"), S.get().webPanels.map(wp), h("div", { class: "rail-grow" }),
-      h("button", { class: "rail-btn", title: "Configurações", "aria-label": "Configurações", onClick: () => T.actions.openInternal("tandem://settings") }, T.icon("sliders", 18)));
-  }
-
   /* Panel slide: width only. Timing and easing come from tokens.css (--dur-med open, --dur-fast close, --ease-out), read when the animation starts. */
   let slide = null;
   const tokenNum = (name) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0;
@@ -386,7 +379,7 @@
   }
 
   function render() {
-    renderRail();
+    T.rail.render();
     const box = document.getElementById("panel");
     const want = S.ui.panel && DEFS[S.ui.panel] && (S.ui.panel === "web" || S.settings().panels.includes(S.ui.panel)) ? S.ui.panel : null;
     const was = box.classList.contains("on") && !(slide && !cur);
@@ -405,5 +398,6 @@
     T.layout.sync();
   }
 
-  T.panels = { render, clearHistory, renderRail };
+  const info = (id) => ({ title: DEFS[id].title, icon: DEFS[id].icon });
+  T.panels = { render, clearHistory, info, showWebPanel, addWebPanel, addWebPanelUrl, removeWebPanel, webInitial: wpLead };
 })((window.T = window.T || {}));

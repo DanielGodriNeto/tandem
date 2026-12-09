@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark"><head><meta charset="utf-8"><script src="harness.js"></script>
+<link rel="stylesheet" href="../css/tokens.css">
+</head>
+<body>
+<div id="app"></div>
+<script src="../js/dom.js"></script>
+<script src="../js/util.js"></script>
+<script src="../js/state.js"></script>
+<script src="../js/theme.js"></script>
+<script>
+const tok = (n) => getComputedStyle(document.documentElement).getPropertyValue(n).trim().toLowerCase();
+const inline = (n) => document.documentElement.style.getPropertyValue(n);
+T_TEST(async () => {
+  const T = window.T, S = T.store;
+  assert(S.DEFAULT_SETTINGS.themeStyle === "vivaldi", "Vivaldi Dark is the default style");
+  T.theme.apply(Object.assign({}, S.DEFAULT_SETTINGS));
+  assert(document.documentElement.dataset.style === "vivaldi", "apply sets data-style=vivaldi");
+  assert(tok("--text") === "#e6e6e6", "text token: " + tok("--text"));
+  assert(tok("--bg0") === "#202020", "bars #202020: " + tok("--bg0"));
+  assert(tok("--bg3") === "#2b2b2b", "active #2b2b2b: " + tok("--bg3"));
+  assert(tok("--text-3") === "#9a9a9a", "secondary #9a9a9a: " + tok("--text-3"));
+  assert(inline("--accent") === "#4d7cfe", "accent #4d7cfe: " + inline("--accent"));
+  assert(tok("--line") === "transparent", "no borders: " + tok("--line"));
+  T.theme.apply(Object.assign({}, S.DEFAULT_SETTINGS, { themeStyle: "warm", accent: "#e8743b" }));
+  assert(document.documentElement.dataset.style === "warm", "warm style stays selectable");
+  assert(tok("--bg0") === "#120f0c", "warm bars: " + tok("--bg0"));
+  assert(inline("--accent") === "#e8743b", "warm keeps its accent");
+  T.theme.apply(Object.assign({}, S.DEFAULT_SETTINGS, { accent: "#e8743b" }));
+  assert(inline("--accent") === "#4d7cfe", "old default orange follows the Vivaldi style");
+});
+</script>
+</body></html>

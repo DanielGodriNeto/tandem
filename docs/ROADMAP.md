@@ -68,7 +68,7 @@ Uma frente só, porque tudo mexe em `main.rs`.
 ## Parte 4: visual
 
 **Frente 4A (implementer)**: `tokens.css`, `tabs.css`, `tabs.js`, `grouping.rs` (só o aviso)
-- [ ] #19 Tema Vivaldi Dark como padrão; o atual vira opção
+- [x] #19 Tema Vivaldi Dark como padrão; o atual vira opção
 - [ ] #10 Abas limpas: largura fixa, × no hover, sem etiquetas e tracejados
 - [ ] #10 Sugestão de grupo vira aviso discreto
 - [ ] #11 Pilha = uma aba com traço; dois andares opcional
@@ -81,12 +81,12 @@ Uma frente só, porque tudo mexe em `main.rs`.
 
 Três frentes paralelas, em arquivos separados:
 - **5A (haiku-worker)** `panels.js`, `panels.css`, `webpanels.rs`
-  - [ ] #15 Barra lateral compacta, sem logo
-  - [ ] #15 "+" cria painel web
+  - [x] #15 Barra lateral compacta, sem logo
+  - [x] #15 "+" cria painel web
 - **5B (implementer)** `startpage.js`, `pages.css`
-  - [ ] #16 Página inicial no layout do Vivaldi
+  - [x] #16 Página inicial no layout do Vivaldi
 - **5C (haiku-worker)** `statusbar.js`, `statusbar.css`
-  - [ ] #18 Barra de status na ordem do Vivaldi
+  - [x] #18 Barra de status na ordem do Vivaldi
 
 ## Parte 6: extras
 

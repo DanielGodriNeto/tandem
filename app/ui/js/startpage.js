@@ -3,7 +3,7 @@
   const { h, mount } = T.dom, S = T.store, U = T.util;
   const BGS = [["default", "Liso"], ["brasa", "Brasa"], ["mar", "Mar"], ["duo", "Duo"], ["grade", "Grade"]];
   const slots = {};
-  let root = null;
+  let root = null, sheetOpen = false;
   const wx = { city: "", status: "idle", data: null, place: "", at: 0 };
 
   const sp = () => S.settings().startPage;
@@ -13,21 +13,20 @@
   function build() {
     const search = h("input", { type: "text", placeholder: "Pesquisar na web ou digitar um endereço", "aria-label": "Pesquisar", spellcheck: false });
     search.addEventListener("keydown", (e) => { if (e.key === "Enter" && search.value.trim()) { T.actions.navigate(search.value.trim(), e.altKey); search.value = ""; } });
-    slots.hello = h("div", { class: "st-hello" });
-    slots.eng = h("span", { class: "chip" });
-    slots.dial = h("div");
+    slots.search = h("div", { class: "st-search" }, T.icon("search", 18), search);
+    slots.tabs = h("div");
+    slots.dial = h("div", { class: "dial" });
     slots.widgets = h("div", { class: "widgets" });
     slots.foot = h("div", { class: "st-foot" });
-    root = h("div", { class: "start" },
-      h("div", { class: "st-top" }, slots.hello, quickButtons()),
-      h("div", { class: "st-search" }, T.icon("search", 18), search, h("div", { class: "eng" }, slots.eng)),
-      slots.dial, slots.widgets, slots.foot);
+    slots.sheet = h("div", { class: "qs-slot" });
+    const gear = h("button", { class: "ibtn st-gear", title: "Ajustes rápidos da página inicial", "aria-label": "Ajustes rápidos da página inicial", onClick: toggleSheet }, T.icon("sliders", 16));
+    root = h("div", { class: "start" }, gear, slots.tabs, slots.search, slots.dial, slots.widgets, slots.foot, slots.sheet);
     return root;
   }
 
   function quickButtons() {
-    const q = (icon, label, id) => h("button", { class: "btn", onClick: () => T.actions.togglePanel(id) }, T.icon(icon, 14), label);
-    return h("div", { class: "st-quick" }, q("bookmark", "Favoritos", "bookmarks"), q("history", "Histórico", "history"), q("download", "Downloads", "downloads"));
+    const q = (icon, label, id) => h("button", { class: "ibtn", title: label, "aria-label": label, onClick: () => T.actions.togglePanel(id) }, T.icon(icon, 16));
+    return h("div", { class: "st-quick" }, q("bookmark", "Favoritos", "bookmarks"), q("history", "Histórico", "history"), q("note", "Notas", "notes"));
   }
 
   /* ---------- patching ---------- */
@@ -42,17 +41,14 @@
     if (!root) return;
     root.dataset.bg = sp().background || "default";
     applyBg();
-    patch("hello", new Date().getHours() + "|" + new Date().toDateString(), hello);
-    slots.eng.textContent = U.engineName(S.settings());
-    patch("dial", JSON.stringify([sp().groups, sp().speedDial, S.ui.startGroup]), dial);
+    root.style.setProperty("--cols", String(sp().columns));
+    slots.search.hidden = sp().showSearch === false;
+    patch("sheet", sheetOpen ? T.startSheet.stateKey() : "", () => (sheetOpen ? T.startSheet.build(toggleSheet) : null));
+    const dialKey = JSON.stringify([sp().groups, sp().speedDial, S.ui.startGroup]);
+    patch("tabs", dialKey, groupTabs);
+    patch("dial", dialKey, dial);
     patch("widgets", widgetsKey(), widgets);
-    patch("foot", JSON.stringify(sp().background) + sp().showClock + sp().showWeather + sp().showStats + sp().showBookmarks + sp().showHistory, foot);
-  }
-
-  function hello() {
-    const hr = new Date().getHours();
-    const g = hr < 5 ? "Boa madrugada" : hr < 12 ? "Bom dia" : hr < 18 ? "Boa tarde" : "Boa noite";
-    return [h("h1", null, g), h("p", null, new Date().toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" }))];
+    patch("foot", [sp().showClock, sp().showWeather, sp().showStats, sp().showBookmarks, sp().showHistory].join(), foot);
   }
 
   /* ---------- speed dial ---------- */
@@ -61,16 +57,17 @@
     return g.includes(S.ui.startGroup) ? S.ui.startGroup : g[0];
   }
 
-  function dial() {
+  function groupTabs() {
     const cg = currentGroup();
     const tabs = sp().groups.map((g) => h("button", { class: "dial-tab", role: "tab", "aria-selected": String(g === cg), onClick: () => { S.ui.startGroup = g; update(); }, onContextMenu: (e) => { e.preventDefault(); groupMenu(g, e); } }, g));
-    const items = sp().speedDial.map((it, i) => ({ it, i })).filter((x) => groupOf(x.it) === cg);
-    return [
-      h("div", { class: "dial-head", role: "tablist" }, tabs,
-        h("button", { class: "btn ghost sm", onClick: addGroup }, T.icon("plus", 12), "Grupo")),
-      h("div", { class: "dial", style: { marginTop: ".875rem" } }, items.map((x) => tile(x.it, x.i)),
-        h("button", { class: "tile add", onClick: () => editTile(null) }, T.icon("plus", 20), h("span", { class: "tl" }, "Atalho"))),
-    ];
+    return h("div", { class: "dial-head", role: "tablist" }, tabs,
+      h("button", { class: "ibtn", title: "Novo grupo de atalhos", "aria-label": "Novo grupo de atalhos", onClick: addGroup }, T.icon("plus", 16)),
+      h("span", { class: "dial-gap" }), quickButtons());
+  }
+
+  function dial() {
+    const cg = currentGroup();
+    return sp().speedDial.map((it, i) => ({ it, i })).filter((x) => groupOf(x.it) === cg).map((x) => tile(x.it, x.i));
   }
 
   /* ---------- folders: drop a tile on another to make a folder, drop on a folder to add ---------- */
@@ -141,7 +138,7 @@
   function tile(it, i) {
     if (it.folder) return folderTile(it, i);
     const a = h("a", Object.assign(dropProps(i), { class: "tile", href: "#", title: it.url, onClick: (e) => { e.preventDefault(); T.actions.navigate(it.url, e.ctrlKey); }, onAuxClick: (e) => { if (e.button === 1) { e.preventDefault(); T.actions.navigate(it.url, true); } } }),
-      T.favicon.make(it.url, it.title, 28), h("span", { class: "tl ellipsis" }, it.title),
+      T.favicon.make(it.url, it.title, 48), h("span", { class: "tl ellipsis" }, it.title),
       h("span", { class: "tools" },
         mini("edit", "Editar", () => editTile(i)),
         mini("close", "Remover", () => removeTile(i))));
@@ -375,27 +372,26 @@
     setBg("default");
   }
 
-  function bgMenu(e) {
-    const cur = sp().background || "default";
-    const presets = BGS.map((b) => ({ label: b[1], checked: cur === b[0], onClick: () => setBg(b[0]) }));
-    const own = [{ label: "Imagem própria…", checked: cur === "custom", onClick: chooseBg }];
-    if (localStorage.getItem(BG_KEY)) own.push({ label: "Remover imagem", icon: "trash", danger: true, onClick: removeBg });
-    T.menus.showAt(e.currentTarget, [{ header: "Fundo" }].concat(presets, own));
-  }
-
   /* ---------- footer buttons ---------- */
   function foot() {
     const p = sp();
+    const toggle = (key) => () => S.updateSettings((s) => { s.startPage[key] = !s.startPage[key]; });
+    const widgetMenu = (e) => T.menus.showAt(e.currentTarget, [{ header: "Widgets" },
+      { label: "Relógio", checked: p.showClock, onClick: toggle("showClock") },
+      { label: "Clima", checked: p.showWeather, onClick: toggle("showWeather") },
+      { label: "Favoritos", checked: p.showBookmarks, onClick: toggle("showBookmarks") },
+      { label: "Recentes", checked: p.showHistory, onClick: toggle("showHistory") },
+      { label: "Estatísticas do Godri", checked: p.showStats, onClick: toggle("showStats") }]);
     return [
-      h("button", { class: "btn", onClick: (e) => T.menus.showAt(e.currentTarget, [{ header: "Widgets" },
-        { label: "Relógio", checked: p.showClock, onClick: () => S.updateSettings((s) => { s.startPage.showClock = !s.startPage.showClock; }) },
-        { label: "Clima", checked: p.showWeather, onClick: () => S.updateSettings((s) => { s.startPage.showWeather = !s.startPage.showWeather; }) },
-        { label: "Favoritos", checked: p.showBookmarks, onClick: () => S.updateSettings((s) => { s.startPage.showBookmarks = !s.startPage.showBookmarks; }) },
-        { label: "Recentes", checked: p.showHistory, onClick: () => S.updateSettings((s) => { s.startPage.showHistory = !s.startPage.showHistory; }) },
-        { label: "Estatísticas do Godri", checked: p.showStats, onClick: () => S.updateSettings((s) => { s.startPage.showStats = !s.startPage.showStats; }) }]) }, T.icon("plus", 14), "Widget"),
-      h("button", { class: "btn", onClick: bgMenu }, T.icon("paint", 14), "Fundo"),
+      h("button", { class: "btn", onClick: () => editTile(null) }, T.icon("plus", 14), "Atalho"),
+      h("button", { class: "btn", onClick: widgetMenu }, T.icon("plus", 14), "Widget"),
     ];
   }
 
-  T.startpage = { build, update, BGS, pickBg, bgDataUrl, removeBg, BG_KEY };
+  function toggleSheet() {
+    sheetOpen = !sheetOpen;
+    update();
+  }
+
+  T.startpage = { build, update, BGS, pickBg, bgDataUrl, removeBg, chooseBg, BG_KEY };
 })((window.T = window.T || {}));

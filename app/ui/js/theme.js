@@ -58,13 +58,22 @@
     return s.theme === "system" ? !mq || mq.matches : s.theme !== "light";
   }
 
+  const WARM_ACCENT = "#e8743b", VIVALDI_ACCENT = "#4d7cfe";
+
+  /* The old default orange follows the Vivaldi style; any other chosen accent is kept. */
+  function accentFor(s) {
+    return s.themeStyle !== "warm" && s.accent === WARM_ACCENT ? VIVALDI_ACCENT : s.accent;
+  }
+
   function apply(s) {
     const root = document.documentElement;
     const dark = isDark(s, new Date());
+    const accent = accentFor(s);
     root.dataset.theme = dark ? "dark" : "light";
+    root.dataset.style = s.themeStyle === "warm" ? "warm" : "vivaldi";
     root.dataset.density = s.density === "compact" ? "compact" : "comfortable";
-    root.style.setProperty("--accent", s.accent);
-    root.style.setProperty("--accent-ink", inkFor(s.accent));
+    root.style.setProperty("--accent", accent);
+    root.style.setProperty("--accent-ink", inkFor(accent));
     root.style.setProperty("--ui-zoom", String(s.uiZoom || 1));
     const app = document.getElementById("app");
     app.dataset.tabpos = ["top", "bottom", "left", "right"].includes(s.tabPosition) ? s.tabPosition : "top";

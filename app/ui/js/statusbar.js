@@ -4,21 +4,47 @@
   const el = {};
   let dragging = false, pending = 0;
 
+  const tipOf = (name, id) => T.actions.tip(name, id);
+  const iconBtn = (title, icon, onClick) => h("button", { class: "ibtn", title, "aria-label": title, onClick }, T.icon(icon, 16));
+
+  function captureMenu(e) {
+    T.menus.showAt(e.currentTarget, [
+      { label: "Capturar a página visível", icon: "camera", onClick: () => T.capture.page() },
+      { label: "Capturar uma área", icon: "camera", onClick: () => T.capture.area() },
+      { label: "Capturar a página inteira", icon: "camera", onClick: () => T.capture.full() },
+    ], "right");
+  }
+
+  function tilingMenu(e) {
+    T.menus.showAt(e.currentTarget, [
+      { label: "Organizar abas lado a lado", icon: "layout", onClick: () => T.tiling.arrange() },
+      { label: "Separar abas lado a lado", icon: "layout", onClick: () => T.tiling.untile() },
+      { label: "Salvar este layout…", icon: "layout", onClick: () => T.tiling.saveLayout() },
+    ], "right");
+  }
+
+  function buildZoom() {
+    el.zoom = h("input", { type: "range", min: 25, max: 300, step: 5, value: 100, "aria-label": "Zoom da página" });
+    el.pct = h("span", { class: "pct num" }, "100%");
+    el.reset = h("button", { class: "btn ghost", title: tipOf("Voltar o zoom a 100%", "zoom-reset"), onClick: () => T.actions.setZoom(1) }, "Redefinir");
+    el.zoomBox = h("div", { class: "st-zoom" }, el.reset, el.zoom, el.pct);
+  }
+
   function build() {
     const bar = document.getElementById("statusbar");
     el.toast = h("div", { class: "toast", id: "toast", role: "status", "aria-live": "polite" });
     el.info = h("div", { class: "st-info" });
     el.progress = h("div", { class: "st-progress", "aria-hidden": "true" });
-    el.zoom = h("input", { type: "range", min: 25, max: 300, step: 5, value: 100, "aria-label": "Zoom da página" });
-    el.pct = h("span", { class: "pct num" }, "100%");
-    el.reset = h("button", { class: "btn ghost", title: "Zoom padrão (Ctrl+0)", onClick: () => T.actions.setZoom(1) }, "Redefinir");
-    el.zoomBox = h("div", { class: "st-zoom" }, h("span", { title: "Zoom" }, T.icon("zoom", 14)), el.zoom, el.pct, el.reset);
+    buildZoom();
     el.mem = h("button", { class: "mem-pill num", title: "Abrir painel de memória", onClick: () => T.actions.togglePanel("memory") });
+    el.page = iconBtn("Ações da página", "sliders", (e) => T.siteActions.menu(e.currentTarget));
     el.clock = h("span", { class: "clock num", title: "Hora local" });
     mount(bar, el.toast, el.progress,
-      h("button", { class: "ibtn", title: "Configurações", "aria-label": "Configurações", onClick: () => T.actions.openInternal("tandem://settings") }, T.icon("sliders", 14)),
-      h("button", { class: "ibtn", title: "Mostrar/ocultar painel lateral", "aria-label": "Alternar painel lateral", onClick: () => T.actions.run("toggle-panel") }, T.icon("panel", 14)),
-      el.info, h("div", { class: "st-right" }, el.zoomBox, el.mem, el.clock));
+      iconBtn(tipOf("Configurações", "settings"), "sliders", () => T.actions.run("settings")),
+      iconBtn("Mostrar ou esconder a barra lateral", "panel", () => T.actions.run("toggle-panel")),
+      el.info,
+      h("div", { class: "st-right" }, el.mem, iconBtn(tipOf("Captura de tela", "capture-page"), "camera", captureMenu),
+        iconBtn("Lado a lado", "layout", tilingMenu), el.page, el.zoomBox, el.clock));
     wire();
     tick();
     setInterval(tick, 15000);
@@ -58,8 +84,8 @@
     if (!dragging) paintZoom(internal ? 1 : t.zoom || 1);
     el.progress.classList.toggle("on", !!(t && t.loading));
     const tech = !!S.settings().showTechDetails;
-    mount(el.info, hoverSpan(t), tech ? engineLabel(t, internal) : null, tech ? h("span", { class: "sep" }) : null,
-      h("span", { class: "ellipsis num" }, S.wsTabs().length + " abas em " + (S.ui.workspace || "Geral")));
+    mount(el.info, hoverSpan(t), tech ? engineLabel(t, internal) : null);
+    el.page.style.display = internal || !st.site ? "none" : "";
     el.mem.style.display = tech ? "" : "none";
     el.mem.textContent = m.appMB + " MB" + (m.hibernatedTabs ? " · " + m.hibernatedTabs + (m.hibernatedTabs === 1 ? " hibernada" : " hibernadas") : "");
   }

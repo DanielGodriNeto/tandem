@@ -119,6 +119,13 @@
   }
   const keyLabel = (a) => keysOf(a)[0] || "";
 
+  /* "Name (Shortcut)": the tooltip every icon button carries. */
+  function tip(name, id) {
+    const a = A.find((x) => x.id === id);
+    const key = a ? keyLabel(a) : "";
+    return key ? name + " (" + key + ")" : name;
+  }
+
   function bindings() {
     const map = new Map();
     A.forEach((a) => keysOf(a).forEach((k) => { if (!map.has(k)) map.set(k, a.id); }));
@@ -181,9 +188,9 @@
     { id: "panel-bookmarks", label: "Painel de favoritos", icon: "bookmark", kbd: "Ctrl+B", run: () => togglePanel("bookmarks") },
     { id: "panel-history", label: "Painel de histórico", icon: "history", kbd: "Ctrl+H", run: () => togglePanel("history") },
     { id: "panel-downloads", label: "Painel de downloads", icon: "download", kbd: "Ctrl+J", run: () => togglePanel("downloads") },
-    { id: "panel-notes", label: "Painel de notas", icon: "note", run: () => togglePanel("notes") },
-    { id: "panel-reading", label: "Lista de leitura", icon: "reading", run: () => togglePanel("reading") },
-    { id: "panel-window", label: "Painel de janela (árvore de abas)", icon: "window", run: () => togglePanel("window") },
+    { id: "panel-notes", label: "Painel de notas", icon: "note", kbd: "Ctrl+Shift+O", run: () => togglePanel("notes") },
+    { id: "panel-reading", label: "Lista de leitura", icon: "reading", kbd: "Ctrl+Shift+L", run: () => togglePanel("reading") },
+    { id: "panel-window", label: "Janelas e abas", icon: "window", kbd: "Ctrl+Shift+Y", run: () => togglePanel("window") },
     { id: "panel-memory", label: "Painel de memória", icon: "memory", run: () => togglePanel("memory") },
     { id: "toggle-panel", label: "Mostrar/ocultar painel lateral", icon: "panel", run: () => togglePanel(S.ui.panel ? S.ui.panel : S.settings().panels[0] || "bookmarks") },
     { id: "swap", label: "Trocar motor da aba (Servo/Chromium)", icon: "swap", run: () => swapEngine() },
@@ -201,7 +208,7 @@
   if (T.ipc.isMock) A.push({ id: "mock-flood", label: "[mock] Criar 40 abas", icon: "tabs", run: () => T.mock.flood(40) });
 
   T.actions = {
-    list: () => A, bindings, keysOf, keyLabel, setShortcut,
+    list: () => A, bindings, keysOf, keyLabel, tip, setShortcut,
     run: (id) => { const a = A.find((x) => x.id === id); if (a) a.run(); },
     newTab, selectTab, closeTab, openInternal, navigate, cycle, gotoIndex, toggleBookmark, togglePanel,
     swapEngine, hibernate, setZoom, zoomBy, newWorkspace, switchWorkspace, newGroupFor, renameGroup, ungroup, closeOthers, toggleStatus, duplicateTab, closeRightOf, closeDuplicates, duplicates,
