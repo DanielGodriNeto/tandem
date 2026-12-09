@@ -27,8 +27,7 @@
     el.dd = h("div", { class: "sugg", role: "listbox", onMouseDown: (e) => e.preventDefault() });
     el.omni = h("div", { class: "omni" }, el.sec, el.view, el.input, h("div", { class: "omni-end" }, el.zoom, el.badge, el.shield, el.site, el.shot, el.reader, el.star), el.dd);
     el.progress = h("div", { class: "progress" }, h("i"));
-    el.menu = ibtn("menu", "Menu", () => mainMenu(), "");
-    mount(tb, h("div", { class: "tb-group" }, el.panel, el.back, el.fwd, el.reload, el.home), el.omni, h("div", { class: "tb-group" }, el.menu), el.progress);
+    mount(tb, h("div", { class: "tb-group" }, el.panel, el.back, el.fwd, el.reload, el.home), el.omni, el.progress);
     T.suggest.setOnChange(repaintSuggestions);
     wire();
   }
@@ -317,10 +316,10 @@
   }
 
   /* ---------- main menu ---------- */
-  function mainMenu() {
+  function mainMenu(anchor) {
     const t = S.activeTab(), internal = !t || U.isInternal(t.url);
     const A = T.actions;
-    T.menus.showAt(el.menu, [
+    T.menus.showAt(anchor, [
       { label: "Nova aba", icon: "plus", kbd: "Ctrl+T", onClick: () => A.newTab() },
       { label: "Reabrir aba fechada", icon: "undo", kbd: "Ctrl+Shift+T", disabled: !S.get().closedCount, onClick: () => A.run("reopen") },
       { sep: true },
@@ -342,5 +341,5 @@
     ], "right");
   }
 
-  T.addressbar = { build, render, focus, onAnswer, isFocused: () => document.activeElement === el.input, closeSuggestions: closeDD, isOpen: () => el.dd.classList.contains("on") };
+  T.addressbar = { build, render, focus, mainMenu, onAnswer, isFocused: () => document.activeElement === el.input, closeSuggestions: closeDD, isOpen: () => el.dd.classList.contains("on") };
 })((window.T = window.T || {}));

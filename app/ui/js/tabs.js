@@ -320,10 +320,9 @@
       T.icon("layers", 16), T.icon("chevD", 10));
   }
 
-  /* Tandem logo at the far left; opens the main menu that lives on the toolbar. */
+  /* Tandem logo at the far left; the only way into the main menu. */
   function logoButton() {
-    const open = () => { const menu = document.querySelector("#toolbar button[aria-label=Menu]"); if (menu) menu.click(); };
-    return h("button", { class: "logo-btn", title: "Menu do Tandem", "aria-label": "Menu do Tandem", "aria-haspopup": "menu", onClick: open }, T.icon("tandem", 18));
+    return h("button", { class: "logo-btn", title: "Menu do Tandem", "aria-label": "Menu do Tandem", "aria-haspopup": "menu", onClick: (e) => T.addressbar.mainMenu(e.currentTarget) }, T.icon("tandem", 18));
   }
 
   /* ---------- tab width animation (new tab grows, closing tab shrinks) ---------- */
