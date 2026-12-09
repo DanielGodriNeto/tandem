@@ -53,6 +53,7 @@ Uma frente só, porque tudo mexe em `main.rs`.
 **Frente 2C (haiku-worker)**: `overlays.css`, `toolbar.css`
 - [x] #6 Visual da lista (linha azul, selo "Favorito", URL azul)
 - [x] #12 Fonte normal na barra, host realçado
+- [x] #12 Campo da barra de endereço mais escuro que a barra, verificado no app real (2026-12-09)
 
 ## Parte 3: senhas e extensões (paralela à Parte 2, **R4**)
 

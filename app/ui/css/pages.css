@@ -72,6 +72,7 @@
 .set-nav .search{margin-bottom:.75rem}
 .set-nav .search .field{height:1.8125rem;border-radius:.5rem;background:var(--bg2);border-color:transparent}
 .set-cat{display:flex;align-items:center;gap:.625rem;height:1.75rem;padding:0 .625rem;border-radius:.5rem;color:var(--text-2);text-align:left;font-size:.875rem;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.set-cat-t{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .set-cat:hover{background:var(--bg3);color:var(--text)}
 .set-cat[aria-current=true]{background:var(--bg3);color:var(--text)}
 .set-main{padding:1.5rem 2.3125rem 3rem;max-width:58rem}
