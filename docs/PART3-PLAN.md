@@ -27,6 +27,7 @@ Rota R4. Sem crates novos. Commits atômicos, um por entrega.
 | Senha no log | Nenhum log novo; o Tandem nunca lê nem guarda senha, quem guarda é o Chromium (DPAPI) |
 | Comando da UI com caminho | A pasta vem de um seletor nativo no núcleo, nunca de texto da UI para o disco |
 | Preencher em frame de terceiro | Comportamento nativo do Chromium (preenche por origem); fora do nosso controle |
+| Extensão roda também nas abas do agente (o WebView2 não tem chave por view) | O texto da confirmação avisa quando o modo agente está ligado; sem isolamento por aba |
 | Assinatura RSA do CRX | Ver "Limites" abaixo |
 
 ## Limites conhecidos

@@ -118,7 +118,7 @@ pub fn prepared(result: Result<Prepared, ext_install::InstallError>, ui: &wry::W
         Ok(prepared) => prepared,
         Err(error) => return say(proxy, error.message()),
     };
-    if !crate::agent::winsec::confirm("Godri: instalar extensão", &ext_install::question(&prepared)) {
+    if !crate::agent::winsec::confirm("Godri: instalar extensão", &ext_install::question(&prepared, crate::settings::load().agent_mode())) {
         ext_install::discard(&prepared);
         return say(proxy, "Instalação cancelada.");
     }

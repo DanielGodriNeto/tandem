@@ -202,7 +202,7 @@ pub fn delete_files(id: &str) {
 }
 
 /// The text of the confirmation box.
-pub fn question(prepared: &Prepared) -> String {
+pub fn question(prepared: &Prepared, agent_mode: bool) -> String {
     let access = if prepared.lines.is_empty() { "Nenhuma permissão especial.".to_string() } else { prepared.lines.iter().map(|l| format!("  - {l}")).collect::<Vec<_>>().join("\n") };
     format!("Instalar a extensão \"{}\" (versão {})?\n\nEla poderá:\n{access}\n\nExtensões são código de terceiros que roda no navegador.", prepared.name, prepared.version)
 }
@@ -238,10 +238,12 @@ mod tests {
     #[test]
     fn the_question_lists_name_version_and_every_permission() {
         let prepared = Prepared { name: "Dark Reader".into(), version: "4.9".into(), lines: vec!["Ver abas".into(), "Rodar código".into()], source: Source::Folder(PathBuf::from("x")) };
-        let text = question(&prepared);
+        let text = question(&prepared, false);
+        assert!(!text.contains("agente"));
+        assert!(question(&prepared, true).contains("abas que o agente controla"));
         assert!(text.contains("\"Dark Reader\"") && text.contains("4.9") && text.contains("  - Ver abas") && text.contains("  - Rodar código"));
         let none = Prepared { lines: vec![], ..prepared };
-        assert!(question(&none).contains("Nenhuma permissão especial"));
+        assert!(question(&none, false).contains("Nenhuma permissão especial"));
     }
 
     #[test]
