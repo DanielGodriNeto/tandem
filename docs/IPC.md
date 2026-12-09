@@ -97,6 +97,7 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
     "zoom": 1.0,
     "blocked": 0,                        // requests the blocker dropped on the current page
     "reader": false,                    // showing the article, see onReader
+    "hoverUrl": "https://…" | null,         // the link under the mouse, active tab only (cleaned, at most 2048 characters)
     "canBack": true, "canForward": false,   // the engine has history in that direction (true while the tab has no engine)
     "audible": false,                   // the page makes sound (true even when muted)
     "muted": false,
