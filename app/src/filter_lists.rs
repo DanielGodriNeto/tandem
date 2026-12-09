@@ -34,12 +34,16 @@ pub struct Source {
 pub const ADS: Source = Source { file: "easylist.txt", url: "https://easylist.to/easylist/easylist.txt" };
 pub const PRIVACY: Source = Source { file: "easyprivacy.txt", url: "https://easylist.to/easylist/easyprivacy.txt" };
 
+/// uBlock Origin's own lists (GPL-3, never stored in this repo): the only source of scriptlet rules.
+pub const UBO: Source = Source { file: "ublock-filters.txt", url: "https://ublockorigin.github.io/uAssets/filters/filters.min.txt" };
+pub const UBO_QUICK: Source = Source { file: "ublock-quick-fixes.txt", url: "https://ublockorigin.github.io/uAssets/filters/quick-fixes.min.txt" };
+
 /// The lists a mode uses.
 pub fn needed(mode: Mode) -> Vec<Source> {
     match mode {
         Mode::Off => Vec::new(),
         Mode::Trackers => vec![PRIVACY],
-        Mode::Ads => vec![ADS, PRIVACY],
+        Mode::Ads => vec![ADS, PRIVACY, UBO, UBO_QUICK],
     }
 }
 
@@ -117,7 +121,7 @@ fn modified(source: Source) -> Option<SystemTime> {
 
 /// Cached lists plus the bundled fallback, for the lists `mode` needs.
 pub fn load_cached() -> Lists {
-    Lists { ads: cached(ADS), privacy: cached(PRIVACY), ubo: Vec::new(), fallback: FALLBACK.to_string() }
+    Lists { ads: cached(ADS), privacy: cached(PRIVACY), ubo: [UBO, UBO_QUICK].into_iter().filter_map(cached).collect(), fallback: FALLBACK.to_string() }
 }
 
 /// One refresh at a time: two of them would share the same `.part` and `.tmp` files.
@@ -187,7 +191,20 @@ mod tests {
     fn modes_need_the_right_lists() {
         assert!(needed(Mode::Off).is_empty());
         assert_eq!(needed(Mode::Trackers), vec![PRIVACY]);
-        assert_eq!(needed(Mode::Ads), vec![ADS, PRIVACY]);
+        assert_eq!(needed(Mode::Ads), vec![ADS, PRIVACY, UBO, UBO_QUICK]);
+    }
+
+    #[test]
+    fn every_source_is_https_with_its_own_cache_file() {
+        let all = [ADS, PRIVACY, UBO, UBO_QUICK];
+        for source in all {
+            assert!(source.url.starts_with("https://"), "{}", source.url);
+            assert!(source.file.ends_with(".txt") && !source.file.contains(['/', '\\']), "{}", source.file);
+        }
+        let mut files: Vec<_> = all.iter().map(|s| s.file).collect();
+        files.sort_unstable();
+        files.dedup();
+        assert_eq!(files.len(), all.len(), "two sources share a cache file");
     }
 
     #[test]
