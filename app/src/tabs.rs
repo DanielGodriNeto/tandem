@@ -666,6 +666,14 @@ impl Tabs {
         &self.popups
     }
 
+    /// Where page views show now. The raised UI layer must not cover these, except under a popup.
+    pub fn page_cutouts(&self) -> Vec<Bounds> {
+        let mut rects: Vec<Bounds> = self.shown_views().into_iter().map(|(_, b)| b).collect();
+        let panel = self.panel_rect.filter(|r| self.panel_open.is_some() && r.width >= 1.0 && r.height >= 1.0);
+        rects.extend(panel);
+        rects
+    }
+
     /// Page views are hidden by a full overlay, or by a popup the UI layer cannot be raised over (Servo).
     fn page_hidden(&self) -> bool {
         self.overlay || (!self.popups.is_empty() && self.active_engine() == Some(EngineKind::Servo))

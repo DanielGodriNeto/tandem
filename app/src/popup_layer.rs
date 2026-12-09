@@ -30,6 +30,13 @@ pub fn to_physical(rects: &[Bounds], scale: f64) -> Vec<PxRect> {
         .collect()
 }
 
+/// What the raised UI layer shows: the whole window minus the page views, plus the popups.
+pub struct Cover {
+    pub window: (i32, i32),
+    pub cutouts: Vec<PxRect>,
+    pub popups: Vec<PxRect>,
+}
+
 /// Whether the client-area point lies inside any rect.
 pub fn contains(rects: &[PxRect], x: i32, y: i32) -> bool {
     rects.iter().any(|r| x >= r[0] && x < r[2] && y >= r[1] && y < r[3])
@@ -48,6 +55,7 @@ const HWND_TOP: Hwnd = std::ptr::null_mut();
 const HWND_BOTTOM: Hwnd = 1 as Hwnd;
 const SWP_FLAGS: u32 = 0x0001 | 0x0002 | 0x0010; // NOSIZE | NOMOVE | NOACTIVATE
 const RGN_OR: i32 = 2;
+const RGN_DIFF: i32 = 4;
 const VK_LBUTTON: i32 = 0x01;
 const VK_RBUTTON: i32 = 0x02;
 
@@ -66,23 +74,31 @@ extern "system" {
     fn DeleteObject(o: *mut c_void) -> i32;
 }
 
-/// Puts the UI view above the pages, visible only inside `rects`.
-pub fn raise_clipped(hwnd: isize, rects: &[PxRect]) {
+/// Puts the UI view above the pages; it shows the chrome (outside the page views) and the popups.
+pub fn raise_clipped(hwnd: isize, cover: &Cover) {
     let hwnd = hwnd as Hwnd;
     // SAFETY: hwnd is the live UI view; the region is freshly created and handed to the window,
     // which owns it after SetWindowRgn succeeds.
     unsafe {
-        let union = CreateRectRgn(0, 0, 0, 0);
-        for r in rects {
-            let one = CreateRectRgn(r[0], r[1], r[2], r[3]);
-            CombineRgn(union, union, one, RGN_OR);
-            DeleteObject(one);
+        let union = CreateRectRgn(0, 0, cover.window.0, cover.window.1);
+        for r in &cover.cutouts {
+            combine(union, r, RGN_DIFF);
+        }
+        for r in &cover.popups {
+            combine(union, r, RGN_OR);
         }
         if SetWindowRgn(hwnd, union, 1) == 0 {
             DeleteObject(union);
         }
         SetWindowPos(hwnd, HWND_TOP, 0, 0, 0, 0, SWP_FLAGS);
     }
+}
+
+/// SAFETY: `into` must be a live region.
+unsafe fn combine(into: Hrgn, r: &PxRect, mode: i32) {
+    let one = CreateRectRgn(r[0], r[1], r[2], r[3]);
+    CombineRgn(into, into, one, mode);
+    DeleteObject(one);
 }
 
 /// Puts the UI view back below the pages, unclipped.

@@ -221,7 +221,8 @@ impl Browser {
     /// UI layer below the pages, or raised and clipped to the open popups so they show above the page.
     fn lower_ui(&mut self) {
         let Some(hwnd) = self.ui_hwnd else { return };
-        let rects = popup_layer::to_physical(self.model.tabs.raised_popups(), self.window.scale_factor());
+        let scale = self.window.scale_factor();
+        let rects = popup_layer::to_physical(self.model.tabs.raised_popups(), scale);
         popup_layer::ACTIVE.store(!rects.is_empty(), std::sync::atomic::Ordering::Relaxed);
         if rects.is_empty() {
             if !self.popup_px.is_empty() {
@@ -230,7 +231,13 @@ impl Browser {
                 zorder::send_to_bottom(hwnd);
             }
         } else {
-            popup_layer::raise_clipped(hwnd, &rects);
+            let size = self.window.inner_size();
+            let cover = popup_layer::Cover {
+                window: (size.width as i32, size.height as i32),
+                cutouts: popup_layer::to_physical(&self.model.tabs.page_cutouts(), scale),
+                popups: rects.clone(),
+            };
+            popup_layer::raise_clipped(hwnd, &cover);
         }
         self.popup_px = rects;
     }
