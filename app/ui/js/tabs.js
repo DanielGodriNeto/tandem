@@ -30,22 +30,14 @@
     return h("button", { class: "snd" + (t.muted ? " off" : ""), tabindex: -1, title: label, "aria-label": label, onClick: (e) => { e.stopPropagation(); send("mute", { id: t.id, muted: !t.muted }); } }, T.icon(t.muted ? "muted" : "sound", 12));
   }
 
-  function suggestButtons(t) {
-    return h("span", { class: "sug" },
-      h("button", { class: "yes", title: "Aceitar grupo \"" + t.group + "\"", "aria-label": "Aceitar grupo sugerido", onClick: (e) => { e.stopPropagation(); send("set_group", { id: t.id, group: t.group }); } }, T.icon("check", 12)),
-      h("button", { class: "no", title: "Recusar sugestão", "aria-label": "Recusar grupo sugerido", onClick: (e) => { e.stopPropagation(); send("set_group", { id: t.id, group: null }); } }, T.icon("close", 12)));
-  }
-
   function tabEl(t, vertical) {
-    const cls = ["tab", t.engine, t.active && "active", t.pinned && "pinned", t.hibernated && "hib", t.groupSuggested && t.group && "suggested", t.agent && "agent", t.agentWaiting && "waiting", t.tiled && "tiled", T.tiling.isPicked(t.id) && "picked"].filter(Boolean).join(" ");
+    const cls = ["tab", t.engine, t.active && "active", t.pinned && "pinned", t.hibernated && "hib", t.agent && "agent", t.agentWaiting && "waiting", t.tiled && "tiled", T.tiling.isPicked(t.id) && "picked"].filter(Boolean).join(" ");
     const state = t.hibernated ? " (hibernada)" : "";
     const el = h("div", { class: cls, draggable: true, role: "tab", tabindex: -1, "aria-selected": String(!!t.active), "aria-label": (t.title || t.url) + state, dataset: { id: t.id } },
       favFor(t),
       h("span", { class: "tt" }, t.title || t.url),
       soundButton(t),
       t.agent ? h("span", { class: "ai-badge", title: t.agentWaiting ? "IA aguardando você" : "Aba da IA" }, "IA") : null,
-      t.groupSuggested && t.group ? suggestButtons(t) : null,
-      h("span", { class: "eng " + t.engine }),
       h("button", { class: "x", tabindex: -1, "aria-label": "Fechar aba", onClick: (e) => { e.stopPropagation(); T.actions.closeTab(t.id); } }, T.icon("close", 12)));
     wireTab(el, t, vertical);
     return el;
@@ -219,24 +211,20 @@
     if (twoLevel() && !vertical) return stackHead(g);
     const color = S.groupInfo(g.name).color;
     const collapsed = stackCollapsed(g, vertical);
-    const sugg = g.tabs.every((t) => t.groupSuggested);
-    const chip = h("button", { class: "gchip", "aria-expanded": String(!collapsed), title: (sugg ? "Grupo sugerido: " : "Grupo: ") + g.name + " · clique para " + (collapsed ? "expandir" : "recolher"),
+    const chip = h("button", { class: "gchip", "aria-expanded": String(!collapsed), title: "Grupo: " + g.name + " · clique para " + (collapsed ? "expandir" : "recolher"),
       onClick: () => toggleStack(g, vertical),
       onContextMenu: (e) => { e.preventDefault(); groupMenu(g.name, e.clientX, e.clientY); } },
-      h("span", { class: "ellipsis" }, (sugg ? "? " : "") + g.name), collapsed ? h("span", { class: "n" }, g.tabs.length) : null);
+      h("span", { class: "ellipsis" }, g.name), collapsed ? h("span", { class: "n" }, g.tabs.length) : null);
     wireChipDrop(chip, g.name);
-    const all = sugg ? h("span", { class: "sugall" },
-      h("button", { title: "Aceitar grupo", "aria-label": "Aceitar grupo", onClick: () => g.tabs.forEach((t) => send("set_group", { id: t.id, group: g.name })) }, T.icon("check", 12)),
-      h("button", { title: "Recusar grupo", "aria-label": "Recusar grupo", onClick: () => g.tabs.forEach((t) => send("set_group", { id: t.id, group: null })) }, T.icon("close", 12))) : null;
-    return h("div", { class: "stack" + (sugg ? " suggested" : "") + (collapsed ? " collapsed" : ""), style: { "--gc": color }, dataset: { group: g.name } },
-      chip, all, h("div", { class: "stack-tabs" }, g.tabs.map((t) => tabEl(t, vertical))));
+    return h("div", { class: "stack" + (collapsed ? " collapsed" : ""), style: { "--gc": color }, dataset: { group: g.name } },
+      chip, h("div", { class: "stack-tabs" }, g.tabs.map((t) => tabEl(t, vertical))));
   }
 
   /* Two-level bar, level 1: one tab stands for the whole stack; its tabs show in the second row. */
   function stackHead(g) {
     const color = S.groupInfo(g.name).color;
     const on = hasActive(g);
-    const el = h("div", { class: "tab stack-head" + (on ? " active" : ""), role: "tab", tabindex: 0, "aria-selected": String(on), "aria-label": "Pilha " + g.name + ", " + g.tabs.length + " abas", style: { "--gc": color }, dataset: { group: g.name } },
+    const el = h("div", { class: "tab stack-head" + (on ? " active" : ""), role: "tab", tabindex: 0, "aria-selected": String(on), "aria-label": "Grupo " + g.name + ", " + g.tabs.length + " abas", style: { "--gc": color }, dataset: { group: g.name } },
       h("span", { class: "sh-dot" }), h("span", { class: "tt" }, g.name), h("span", { class: "n" }, g.tabs.length));
     const open = () => {
       const last = g.tabs.find((t) => t.id === lastInStack.get(g.name)) || g.tabs[0];
@@ -328,8 +316,14 @@
 
   function workspaceButton() {
     const ws = S.ui.workspace || "Geral";
-    return h("button", { class: "ws-btn" + (ws === "Agentes" ? " agent" : ""), title: "Espaços de trabalho", "aria-label": "Espaços de trabalho", "aria-haspopup": "menu", onClick: (e) => workspaceMenu(e.currentTarget) },
-      h("span", { class: "ws-tile" + (ws === "Agentes" ? " agent" : "") }, ws[0].toUpperCase()), h("span", { class: "ws-name ellipsis" }, ws), T.icon("chevD", 14));
+    return h("button", { class: "ws-btn" + (ws === "Agentes" ? " agent" : ""), title: "Espaço de trabalho: " + ws, "aria-label": "Espaços de trabalho, atual " + ws, "aria-haspopup": "menu", onClick: (e) => workspaceMenu(e.currentTarget) },
+      T.icon("layers", 16), T.icon("chevD", 10));
+  }
+
+  /* Tandem logo at the far left; opens the main menu that lives on the toolbar. */
+  function logoButton() {
+    const open = () => { const menu = document.querySelector("#toolbar button[aria-label=Menu]"); if (menu) menu.click(); };
+    return h("button", { class: "logo-btn", title: "Menu do Tandem", "aria-label": "Menu do Tandem", "aria-haspopup": "menu", onClick: open }, T.icon("tandem", 18));
   }
 
   /* ---------- tab width animation (new tab grows, closing tab shrinks) ---------- */
@@ -392,7 +386,7 @@
     wireStripDrop(spacer);
     const listBtn = h("button", { class: "ibtn", title: "Todas as abas", "aria-label": "Todas as abas", onClick: () => T.palette.open({ scope: "tabs" }) }, T.icon("chevD", 16));
     renderSubstrip(tabs);
-    mount(bar, workspaceButton(), pins, wrap, h("div", { class: "tabs-end" }, newBtn()), spacer, h("div", { class: "tabs-end" }, listBtn));
+    mount(bar, logoButton(), workspaceButton(), pins, wrap, h("div", { class: "tabs-end" }, newBtn()), spacer, h("div", { class: "tabs-end" }, listBtn));
     scroll.scrollLeft = keep;
     scroll.addEventListener("scroll", () => updateOverflow(wrap, scroll), { passive: true });
     scroll.addEventListener("wheel", (e) => { if (e.deltaY && !e.shiftKey) { scroll.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
@@ -434,7 +428,7 @@
     const list = h("div", { class: "vt-list", role: "tablist", "aria-label": "Abas" }, itemNodes(layoutItems(tabs), true));
     wireStripDrop(list);
     mount(box,
-      h("div", { class: "vt-head" }, workspaceButton(), h("span", { class: "grow", style: { flex: 1 } }),
+      h("div", { class: "vt-head" }, logoButton(), workspaceButton(), h("span", { class: "grow", style: { flex: 1 } }),
         h("button", { class: "ibtn", title: "Todas as abas", "aria-label": "Todas as abas", onClick: () => T.palette.open({ scope: "tabs" }) }, T.icon("chevD", 16))),
       pinned.length ? h("div", { class: "vt-pins", role: "tablist", "aria-label": "Abas fixadas" }, pinned.map((t) => tabEl(t, true))) : null,
       list,
