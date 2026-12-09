@@ -246,7 +246,7 @@ impl Model {
         if self.tabs.capture_active(full, delivery) {
             return None;
         }
-        Some("A captura só funciona em abas Chromium abertas. Troque o motor da aba.".into())
+        Some("Não foi possível capturar esta aba. A página inteira só funciona no Chromium.".into())
     }
 
     fn print(&mut self) -> Option<String> {

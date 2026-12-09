@@ -737,7 +737,7 @@ impl Tabs {
     }
 
     /// Starts a PNG capture of the active tab's page for the user. False when
-    /// it cannot (Servo, hibernated, internal, reader or agent tabs). The
+    /// it cannot (hibernated, internal, reader or agent tabs, or the whole page in Servo). The
     /// picture reaches the event loop later as `UserEvent::Shot`.
     pub fn capture_active(&self, full: bool, delivery: crate::capture::Delivery) -> bool {
         let Some(tab) = self.tabs.get(self.active).filter(|t| t.agent.is_none() && t.reader.is_none()) else { return false };

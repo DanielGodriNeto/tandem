@@ -682,6 +682,16 @@ impl Engine for ServoEngine {
             .collect()
     }
 
+    /// Servo reads the page back from its own render target once the page has painted. PNG only:
+    /// the thumbnail path asks for JPEG and keeps going without one.
+    fn capture(&self, png: bool, done: Box<dyn FnOnce(Option<Vec<u8>>)>) -> bool {
+        if !png {
+            return false;
+        }
+        self.view.take_screenshot(None, move |result| done(result.ok().and_then(|image| crate::capture::encode_png(&image))));
+        true
+    }
+
     fn servo_id(&self) -> Option<servo::WebViewId> {
         Some(self.view.id())
     }
