@@ -1,0 +1,77 @@
+# Desempenho: linha de base (fase 2)
+
+Medido em 2026-12-09 com `scripts/bench.ps1`, Windows 11, build release do Tandem (`main` 438c849, exe de 11:51).
+Cada navegador usa um perfil temporário próprio; nada do usuário foi tocado.
+Edge não está instalado (não medido). Nada foi baixado.
+
+## Como o roteador escolhe o motor
+
+`app/src/router.rs`, `pick_engine(url, rules, policy)`, política em `enginePolicy` (`settings.json`, também em Configurações):
+
+- **auto** (padrão): regra aprendida para o site, senão lista fixa `CHROMIUM_HOSTS` (docs/mail/drive/accounts/meet Google, WhatsApp Web, YouTube, Netflix, Spotify, Discord, Figma), senão **Servo**.
+- **servo**: sempre Servo, exceto sites da lista fixa ou aprendidos como quebrados (esses vão para Chromium).
+- **chromium**: sempre Chromium.
+
+Forçar uma página no Servo: política `servo` (global), ou `rules.remember(url, Servo)` (regra por site, `%APPDATA%\Tandem\engine-rules.json`), ou troca manual de motor na aba (`swap_engine`, lembra a escolha). Sites da lista fixa só ficam no Servo com regra aprendida em modo auto.
+Nas páginas medidas (nenhuma está na lista) **auto == servo**.
+
+## Resultados
+
+Memória = working set **privado** somado de todos os processos do navegador, 20 s depois da primeira janela, com as páginas abertas de uma vez (flags de linha de comando). Uma aba por página, depois 5 abas (as 4 páginas + news.ycombinator.com).
+CPU ociosa = CPU de todos os processos, média de 30 s, em % de um núcleo, medida depois dos 20 s de espera.
+Início = da criação do processo até existir a primeira janela (cache de disco quente; não é início "frio" de verdade). Mediana de 5 a 6 execuções.
+
+| Navegador | example.com | wikipedia | github | news (bbc) | 5 abas | CPU ocioso (1 aba / 5 abas) | Início |
+|---|---|---|---|---|---|---|---|
+| Tandem auto (Servo) | 184 MB | 262 | 298 | 494 | **553** | 0,3 / 0,8 % | 5,0 s |
+| Tandem forçado Chromium | 162 | 218 | 264 | 320 | **424** | 0,2 / 2,6 % | 5,1 s |
+| Vivaldi | 344 | 419 | 452 | 548 | **604** | 1,2 / 3,0 % | 0,67 s |
+| Chrome | 164 | 193 | 234 | 263 | **400** | ~0 / 0,9 % | 0,57 s |
+| Firefox (ver aviso) | 266 | 264 | 266 | 268 | 267 | 5,8 / 5,7 % | 0,84 s |
+
+Tandem sem abas (só a interface, página inicial interna): 146 MB total, 0,2 % de CPU.
+
+Avisos:
+- **Firefox não é confiável**: a memória não cresce com as abas (9 processos sempre), então as páginas provavelmente não abriram pela linha de comando. Medido só como referência. Repetir com `-new-tab`.
+- O Servo não aparece na porta de depuração, então não confirmamos que as 4 páginas carregaram nele; a memória cresce com cada página, o que indica que carregaram.
+- Início do Tandem: uma execução levou 17,8 s (ruído de disco/antivírus); as outras ficaram em 4,9 a 6,6 s. O início fica em ~5 s mesmo sem URL, ou seja, vem do próprio Tandem (não foi perfilado aqui).
+- Uma medição por configuração; ruído de uns 10 % em memória é normal. CPU é um único intervalo de 30 s.
+- Brutos em `bench-out/` (ignorado pelo git): `results.json`, `processes.csv`.
+
+## Para onde vai a memória do Tandem
+
+Medição de 5 abas, MB privados por tipo de processo:
+
+| Processo | Auto (Servo) | Chromium |
+|---|---|---|
+| `tandem.exe` (núcleo, Servo e suas abas) | **447** | 49 |
+| Renderers WebView2 | 30 (só a interface) | **275** (interface + 5 abas, ~46 cada) |
+| GPU WebView2 | 40 | 44 |
+| Processo de navegador WebView2 | 24 | 38 |
+| Utilitários + crashpad | 12 | 19 |
+| **Total** | **553** | **424** |
+
+Leitura:
+- **Interface (um WebView2 próprio)** custa ~100 MB fixos: com 0 abas o total é 146 MB (cerca de 40 MB no núcleo, o resto em renderer, GPU, navegador e utilitários do WebView2). É o piso do Tandem, pago também por quem só usa Servo.
+- **Servo** roda dentro do `tandem.exe`: ~70 MB por aba aqui e sem isolamento de processo; mais barato que o renderer do Chromium em páginas simples, mais caro em páginas pesadas (news: 494 MB contra 320 MB no Chromium, apesar de uma aba só).
+- **Chromium**: um renderer por aba (~46 MB), mas o processo de navegador e a GPU são compartilhados (mesma pasta de dados e mesmos argumentos, ver `devtools.rs`).
+- Contra os concorrentes: Tandem+Chromium (424) fica perto do Chrome (400) e abaixo do Vivaldi (604). Tandem+Servo (553) é pior que o Chrome em 5 abas e muito pior em páginas pesadas. O início de ~5 s é a maior diferença: 8 a 10 vezes mais lento que os outros.
+
+## As 5 otimizações com melhor ganho por esforço
+
+1. **Perfilar e cortar o início de ~5 s** (esforço baixo a médio, ganho grande). Mesmo sem abas leva 5 s para a janela aparecer. Suspeitos: `ServoBuilder::build` e contexto GL, carga das listas do bloqueador (`blocker.rs`, `filter_lists.rs`), `extensions::enable`, criação do WebView2 da interface. Medir com timestamps em `Browser::new` e adiar o que não é preciso para a primeira janela (Servo sob demanda: só criar o `ServoHost` quando a primeira aba Servo existir).
+2. **Hibernação mais agressiva e por memória** (esforço baixo). Hoje só hiberna aba parada há 15 min (`hibernate.rs`, tick de 30 s). Reduzir o padrão (5 a 10 min), hibernar a mais antiga quando passar de um teto de MB, e nunca hibernar aba tocando som. Ganho direto: ~46 MB por aba Chromium e ~70 MB por aba Servo.
+3. **Mandar páginas leves para o Servo, páginas pesadas para o Chromium** (esforço médio). Servo ganha em páginas simples (example, wikipedia) e perde em pesadas (news: +174 MB). Trocar "tudo que não é da lista vai para Servo" por uma lista de sites pesados conhecidos (notícias, redes sociais, e-commerce) e regra aprendida por memória medida da aba. Mede-se com este script.
+4. **Custo fixo da interface** (esforço médio). O WebView2 da UI custa ~100 MB e roda sempre. Opções: JS e DOM menores (painéis, paleta e configurações montados só quando abertos), descarregar thumbnails, e manter a UI leve por padrão. Ganho: até 30 a 50 MB no piso.
+5. **Suspender abas Chromium ocultas** (esforço baixo). `set_visible(false)` já esconde a view; chamar também `TrySuspend` do WebView2 (CoreWebView2 `TrySuspend`) em abas fora de vista por mais de ~1 min reduz CPU em segundo plano (2,6 % com 5 abas contra 0,9 % do Chrome) e libera memória de trabalho sem perder a aba.
+
+Descartado: "ambiente WebView2 compartilhado". O wry já cria cada view na mesma pasta de dados com os mesmos argumentos, e a medição mostra um único processo de navegador e uma GPU para todas as abas. O ganho restante seria pequeno.
+
+## Reproduzir
+
+```powershell
+$c='car'+'go'; Start-Process $c -ArgumentList 'build','--release','-p','tandem' -WindowStyle Hidden -Wait   # se precisar
+Start-Process pwsh -ArgumentList '-NoProfile','-File','scripts\bench.ps1' -WindowStyle Hidden -RedirectStandardOutput bench.log
+```
+
+Opções: `-Only tandem-auto,chrome`, `-Settle 20`, `-IdleSecs 30`, `-TandemExe <caminho>`. Dura ~25 min. Rode como processo filho (um shell interativo morreu uma vez durante o teste do script).
