@@ -39,6 +39,14 @@ T_TEST(async () => {
   key('ArrowDown');
   assert(sel() === 'yo|2|2', 'arrow drops the completion: ' + sel());
 
+  await type('rust');
+  assert(!d.querySelector('.sg-h'), 'no group headers');
+  const hot = d.querySelector('.sg.hot');
+  assert(hot === d.querySelector('.sg'), 'first row is highlighted');
+  const pill = d.querySelector('.sg-pill');
+  assert(pill && pill.textContent === 'Favorito', 'bookmark pill');
+  assert(pill.parentNode.querySelector('.sg-u').textContent.includes('rust-lang.org'), 'address after the title');
+
   await type('github.com/');
   assert(input.value === 'github.com/', 'nothing after a path: ' + input.value);
 });
