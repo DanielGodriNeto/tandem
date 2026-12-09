@@ -799,16 +799,28 @@ impl Tabs {
         self.tabs.get(self.active).is_some_and(|t| t.reader.is_some())
     }
 
-    /// Sets the page zoom of the active tab, clamped to 25%–500%.
-    pub fn set_zoom(&mut self, level: f64) {
+    /// Sets the page zoom of the active tab, clamped to 25%–500%, and returns the address of
+    /// the page it applies to.
+    pub fn set_zoom(&mut self, level: f64) -> Option<(String, f64)> {
         if !level.is_finite() {
-            return;
+            return None;
         }
-        let Some(tab) = self.tabs.get_mut(self.active) else { return };
+        let tab = self.tabs.get_mut(self.active)?;
         tab.zoom = level.clamp(MIN_ZOOM, MAX_ZOOM);
         if let Some(engine) = &tab.engine {
             engine.set_zoom(tab.zoom);
         }
+        (tab.agent.is_none()).then(|| (tab.url.clone(), tab.zoom))
+    }
+
+    /// Address of the active tab.
+    pub fn active_url(&self) -> Option<&str> {
+        self.tabs.get(self.active).map(|t| t.url.as_str())
+    }
+
+    /// Engine of the active tab; `None` for internal pages and hibernated tabs.
+    pub fn active_engine(&self) -> Option<EngineKind> {
+        self.tabs.get(self.active)?.engine.as_ref().map(|e| e.kind())
     }
 
     // ---- hibernation ----
@@ -954,9 +966,13 @@ impl Tabs {
     pub fn refresh(&mut self) -> Refresh {
         let mut out = Refresh::default();
         let in_reader = self.tabs.iter().filter(|t| t.reader.is_some()).count();
+        let sites = self.factory.sites.borrow();
         for tab in &mut self.tabs {
+            let from = tab.url.clone();
             refresh_tab(tab, &mut out);
+            apply_site_zoom(tab, &from, &sites);
         }
+        drop(sites);
         if self.tabs.iter().filter(|t| t.reader.is_some()).count() != in_reader {
             self.sync_views();
         }
@@ -1079,6 +1095,18 @@ fn engine_label(tab: &Tab) -> &'static str {
     match tab.kind {
         EngineKind::Servo => "servo",
         EngineKind::Chromium => "chromium",
+    }
+}
+
+/// When the tab moved to another site, gives it that site's remembered zoom (or 100%).
+fn apply_site_zoom(tab: &mut Tab, from: &str, sites: &crate::site_prefs::SitePrefs) {
+    if tab.agent.is_some() || tab.url == from {
+        return;
+    }
+    let Some(zoom) = sites.zoom_on_arrival(from, &tab.url, tab.zoom) else { return };
+    tab.zoom = zoom;
+    if let Some(engine) = &tab.engine {
+        engine.set_zoom(zoom);
     }
 }
 

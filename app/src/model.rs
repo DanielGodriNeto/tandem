@@ -17,6 +17,7 @@ use crate::settings::Settings;
 use crate::state::{AgentView, BlockerView, Memory, State};
 use crate::tabs::{PageEvent, Tabs};
 use crate::tile_layouts::TileLayouts;
+use crate::site_prefs::SitePrefs;
 use crate::webpanels::WebPanels;
 use crate::UserEvent;
 use winit::event_loop::EventLoopProxy;
@@ -30,6 +31,7 @@ pub struct ModelParts {
     pub webpanels: WebPanels,
     pub tile_layouts: TileLayouts,
     pub downloads: Rc<RefCell<Downloads>>,
+    pub sites: Rc<RefCell<SitePrefs>>,
     pub agent: Option<Arc<Gateway>>,
     pub blocker: Arc<Blocker>,
     pub proxy: EventLoopProxy<UserEvent>,
@@ -46,6 +48,8 @@ pub struct Model {
     /// Tile layouts the user saved, per workspace.
     pub tile_layouts: TileLayouts,
     pub downloads: Rc<RefCell<Downloads>>,
+    /// Per-site preferences, shared with the tabs.
+    pub sites: Rc<RefCell<SitePrefs>>,
     /// `None` when the pipe could not start (for example another Godri owns it).
     /// The pipe exists from launch but refuses everything until agent mode is on.
     pub agent: Option<Arc<Gateway>>,
@@ -77,8 +81,8 @@ impl Model {
     }
 
     pub fn new(parts: ModelParts) -> Self {
-        let ModelParts { tabs, library, settings, sessions, webpanels, tile_layouts, downloads, agent, blocker, proxy } = parts;
-        let mut model = Self { tabs, library, settings, sessions, webpanels, tile_layouts, downloads, agent, blocker, proxy, blocker_checked: None };
+        let ModelParts { tabs, library, settings, sessions, webpanels, tile_layouts, downloads, sites, agent, blocker, proxy } = parts;
+        let mut model = Self { tabs, library, settings, sessions, webpanels, tile_layouts, downloads, sites, agent, blocker, proxy, blocker_checked: None };
         model.sync_blocker();
         model
     }
@@ -147,6 +151,7 @@ impl Model {
             panel_unread: self.tabs.panel_unread().into_iter().collect(),
             tile: self.tabs.tile_view(),
             tile_layouts: self.tile_layouts.views(),
+            site: self.site_view(),
             blocker: BlockerView { mode: self.settings.adblock_mode().name(), ready: self.blocker.ready() },
             agent: AgentView { enabled: self.settings.agent_mode() && self.agent.is_some(), active: self.agent.as_ref().is_some_and(|a| a.active()) },
         };

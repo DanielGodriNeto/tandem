@@ -33,6 +33,9 @@ pub enum UiCommand {
     Reload,
     Stop,
     Zoom { level: f64 },
+    /// Page actions for the site of the active tab: whether it may load images or run scripts
+    /// (absent leaves it as it is); `reset` forgets everything the site remembers.
+    SitePref { images: Option<bool>, scripts: Option<bool>, reset: Option<bool> },
     /// Find in page: `clear` drops the selection; `backwards` goes to the previous match.
     Find { text: String, backwards: Option<bool>, clear: Option<bool> },
     /// Reader view of the active tab: `on` true shows the article, false leaves; absent toggles.
@@ -118,6 +121,7 @@ impl Model {
                 let bounds = Bounds { x, y, width: width.max(1.0), height: height.max(1.0) };
                 self.tabs.set_layout(bounds);
             }
+            C::SitePref { images, scripts, reset } => return self.site_pref(images, scripts, reset.unwrap_or(false)),
             C::Hibernate { id } => return self.hibernate(id),
             C::Mute { id, muted } => return self.mute(id, muted),
             C::Tile { ids } => return self.tabs.tile_tabs(&ids, &self.settings).err().map(String::from),
@@ -334,7 +338,10 @@ impl Model {
             C::Forward => self.tabs.with_active(|e| e.forward()),
             C::Reload => self.tabs.with_active(|e| e.reload()),
             C::Stop => self.tabs.with_active(|e| e.stop()),
-            C::Zoom { level } => self.tabs.set_zoom(level),
+            C::Zoom { level } => {
+                let page = self.tabs.set_zoom(level);
+                self.remember_zoom(page);
+            }
             _ => {}
         }
     }
@@ -452,6 +459,9 @@ mod tests {
         assert!(matches!(parse(r#"{"cmd":"capture"}"#), Some(UiCommand::Capture { area: None, full: None, copy: None })));
         assert!(matches!(parse(r#"{"cmd":"capture","area":true}"#), Some(UiCommand::Capture { area: Some(true), full: None, copy: None })));
         assert!(matches!(parse(r#"{"cmd":"capture","full":true,"copy":true}"#), Some(UiCommand::Capture { area: None, full: Some(true), copy: Some(true) })));
+        assert!(matches!(parse(r#"{"cmd":"site_pref","images":false}"#), Some(UiCommand::SitePref { images: Some(false), scripts: None, reset: None })));
+        assert!(matches!(parse(r#"{"cmd":"site_pref","reset":true}"#), Some(UiCommand::SitePref { reset: Some(true), .. })));
+        assert!(parse(r#"{"cmd":"site_pref","images":"no"}"#).is_none());
         assert!(matches!(parse(r#"{"cmd":"print"}"#), Some(UiCommand::Print)));
         assert!(matches!(parse(r#"{"cmd":"save_pdf"}"#), Some(UiCommand::SavePdf)));
         assert!(matches!(parse(r#"{"cmd":"page_menu_pick","index":3}"#), Some(UiCommand::PageMenuPick { index: 3 })));

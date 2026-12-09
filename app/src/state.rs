@@ -44,6 +44,21 @@ pub struct TabView {
     pub agent_waiting_by: Option<&'static str>,
 }
 
+/// The page actions menu of the active tab: what its site is set to.
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct SiteView {
+    pub host: String,
+    /// The zoom the site remembers; null when it remembers none.
+    pub zoom: Option<f64>,
+    /// The site may load images.
+    pub images: bool,
+    /// The site may run scripts.
+    pub scripts: bool,
+    /// The active tab's engine can run a page without scripts (Chromium only).
+    pub scripts_supported: bool,
+}
+
 /// Tabs shown side by side, in screen order, and how they share the content area.
 #[derive(Serialize)]
 pub struct TileView {
@@ -114,11 +129,22 @@ pub struct State<'a> {
     pub tile: Option<TileView>,
     /// Saved tile layouts, all workspaces.
     pub tile_layouts: Vec<TileLayoutView>,
+    /// Page actions of the active tab's site; null for pages that have none.
+    pub site: Option<SiteView>,
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn site_view_uses_the_documented_names() {
+        let view = SiteView { host: "a.com".into(), zoom: Some(1.25), images: false, scripts: true, scripts_supported: false };
+        let json = serde_json::to_value(view).unwrap();
+        assert_eq!(json["host"], "a.com");
+        assert_eq!(json["zoom"], 1.25);
+        assert_eq!((json["images"].as_bool(), json["scripts"].as_bool(), json["scriptsSupported"].as_bool()), (Some(false), Some(true), Some(false)));
+    }
 
     #[test]
     fn blocker_view_uses_the_documented_names() {

@@ -13,6 +13,7 @@ use crate::downloads::Downloads;
 use crate::engine::{Bounds, Engine, EngineKind};
 use crate::gesture::ViewRole;
 use crate::servo_engine::{ServoEngine, ServoHost};
+use crate::site_prefs::SitePrefs;
 use crate::UserEvent;
 
 pub struct EngineFactory {
@@ -26,6 +27,8 @@ pub struct EngineFactory {
     pub downloads: Rc<RefCell<Downloads>>,
     /// Drops ad and tracker requests in normal Chromium tabs.
     pub blocker: Arc<Blocker>,
+    /// Per-site preferences (zoom, images, scripts); the model changes them, the tabs read them.
+    pub sites: Rc<RefCell<SitePrefs>>,
 }
 
 impl EngineFactory {

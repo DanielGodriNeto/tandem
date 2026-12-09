@@ -102,6 +102,18 @@ impl SitePrefs {
         self.sites.remove(key);
     }
 
+    /// The zoom a tab at `current` zoom should switch to when it moves from `from` to `to`:
+    /// the new site's remembered zoom, or 100%. `None` when the site stays the same, the new
+    /// address is not a web page, or the zoom is right already.
+    pub fn zoom_on_arrival(&self, from: &str, to: &str, current: f64) -> Option<f64> {
+        let target = key_of(to)?;
+        if key_of(from).as_deref() == Some(target.as_str()) {
+            return None;
+        }
+        let wanted = self.get(&target).zoom.unwrap_or(1.0);
+        (wanted != current).then_some(wanted)
+    }
+
     pub fn len(&self) -> usize {
         self.sites.len()
     }
@@ -177,6 +189,17 @@ mod tests {
         assert!(prefs.for_url("https://www.example.com/x").no_images);
         assert!(!prefs.for_url("https://other.com/").no_images);
         assert_eq!(prefs.for_url("tandem://start"), SitePref::default());
+    }
+
+    #[test]
+    fn arriving_on_a_site_applies_its_zoom_and_leaving_it_resets_to_100() {
+        let mut prefs = SitePrefs::default();
+        prefs.set_zoom("big.com", 1.5);
+        assert_eq!(prefs.zoom_on_arrival("https://a.com/", "https://www.big.com/x", 1.0), Some(1.5));
+        assert_eq!(prefs.zoom_on_arrival("https://big.com/", "https://a.com/", 1.5), Some(1.0));
+        assert_eq!(prefs.zoom_on_arrival("https://big.com/a", "https://big.com/b", 1.5), None, "same site");
+        assert_eq!(prefs.zoom_on_arrival("https://a.com/", "https://b.com/", 1.0), None, "already right");
+        assert_eq!(prefs.zoom_on_arrival("https://big.com/", "tandem://start", 1.5), None, "internal page");
     }
 
     #[test]
