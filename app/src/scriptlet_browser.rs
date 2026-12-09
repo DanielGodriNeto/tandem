@@ -121,4 +121,40 @@ document.getElementById('out').textContent = 'fired=' + fired;
         let Some(dom) = run_page("other", rules, "https://other.example/", PAGE) else { return };
         assert_eq!(result(&dom), "adsEnabled=undefined");
     }
+
+    #[test]
+    fn remove_node_text_empties_a_matching_inline_script_before_it_runs() {
+        let rules = "news.example##+js(rmnt, script, /BANNER_AD/)
+";
+        let body = r#"<script>window.adRan = 1; /* BANNER_AD */</script><script>window.okRan = 1;</script>
+<pre id="out"></pre><script>document.getElementById('out').textContent = 'ad=' + window.adRan + ' ok=' + window.okRan;</script>"#;
+        let Some(dom) = run_page("rmnt", rules, "https://news.example/", body) else { return };
+        assert_eq!(result(&dom), "ad=undefined ok=1");
+    }
+
+    #[test]
+    fn remove_node_text_does_nothing_without_a_condition() {
+        let rules = "news.example##+js(rmnt, script)
+";
+        let body = r#"<script>window.okRan = 1;</script><pre id="out"></pre><script>document.getElementById('out').textContent = 'ok=' + window.okRan;</script>"#;
+        let Some(dom) = run_page("rmnt-empty", rules, "https://news.example/", body) else { return };
+        assert_eq!(result(&dom), "ok=1");
+    }
+
+    #[test]
+    fn remove_node_text_clears_matching_text_nodes_added_later() {
+        let rules = "news.example##+js(rmnt, #text, Sponsored)
+";
+        let body = r#"<p id="a">Sponsored link</p><pre id="out"></pre><script>
+var p = document.createElement('p'); p.id = 'b'; p.appendChild(document.createTextNode('Spons' + 'ored too'));
+document.body.appendChild(p);
+var q = document.createElement('p'); q.id = 'c'; q.appendChild(document.createTextNode('Plain'));
+document.body.appendChild(q);
+setTimeout(function () {
+  document.getElementById('out').textContent = [a, b, c].map(function (e) { return e.textContent; }).join('|');
+}, 300);
+</script>"#;
+        let Some(dom) = run_page("rmnt-text", rules, "https://news.example/", body) else { return };
+        assert_eq!(result(&dom), "||Plain");
+    }
 }

@@ -178,6 +178,59 @@ const DEFUSE_LISTENER: &str = r#"function godriDefuseListener(type, pattern) {
   };
 }"#;
 
+/// Shared by the node text scriptlets: calls `act(node, text)` for every node of the kind
+/// `nodeName` (`script`, `style`, any tag name, or `#text`) whose text passes `test`, in the page
+/// now and in what the page adds or changes later. A node is changed at most 3 times, so a
+/// replacement that matches its own pattern cannot loop.
+const NODE_TEXT: &str = r#"function godriNodeText(nodeName, test, act) {
+  if (typeof nodeName !== 'string' || (nodeName !== '#text' && !/^[A-Za-z][A-Za-z0-9-]*$/.test(nodeName))) return;
+  var wanted = nodeName.toUpperCase();
+  var changes = new WeakMap();
+  var read = function (node) { return node.nodeType === 3 ? node.nodeValue : node.textContent; };
+  var handle = function (node) {
+    if (!node || String(node.nodeName).toUpperCase() !== wanted) return;
+    var text = read(node);
+    if (typeof text !== 'string' || text.length === 0 || text.length > 500000) return;
+    var count = changes.get(node) || 0;
+    if (count >= 3) return;
+    var hit = false;
+    try { hit = test(text); } catch (e) {}
+    if (!hit) return;
+    changes.set(node, count + 1);
+    act(node, text);
+  };
+  var scan = function (root) {
+    if (root.nodeType === 3) { handle(root); return; }
+    if (root.nodeType !== 1 && root.nodeType !== 9) return;
+    if (wanted === '#TEXT') {
+      var walker = document.createTreeWalker(root, 4), current;
+      while ((current = walker.nextNode())) handle(current);
+      return;
+    }
+    if (root.nodeType === 1) handle(root);
+    var found = root.querySelectorAll(nodeName);
+    for (var i = 0; i < found.length; i++) handle(found[i]);
+  };
+  new MutationObserver(function (records) {
+    for (var i = 0; i < records.length; i++) {
+      var r = records[i];
+      handle(r.target);
+      for (var j = 0; j < r.addedNodes.length; j++) scan(r.addedNodes[j]);
+    }
+  }).observe(document, { childList: true, subtree: true, characterData: true });
+  scan(document);
+}"#;
+
+/// Empties the nodes of kind `nodeName` whose text matches `condition` (text, or `/pattern/`).
+/// Without a condition nothing is removed.
+const REMOVE_NODE_TEXT: &str = r#"function godriRemoveNodeText(nodeName, condition) {
+  var matches = godriMatcher(condition);
+  if (!matches) return;
+  godriNodeText(nodeName, matches, function (node) {
+    if (node.nodeType === 3) node.nodeValue = ''; else node.textContent = '';
+  });
+}"#;
+
 /// Standard base64, as `Resource` wants its content.
 fn base64(bytes: &[u8]) -> String {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -224,6 +277,8 @@ pub fn resources() -> Vec<Resource> {
         resource("abort-current-script.js", &["acs.js", "abort-current-inline-script.js", "acis.js"], Script, ABORT_CURRENT, &["godri-trap.fn", "godri-match.fn"]),
         resource("no-window-open-if.js", &["nowoif.js", "window.open-defuser.js"], Script, NO_WINDOW_OPEN, &["godri-match.fn"]),
         resource("addEventListener-defuser.js", &["aeld.js", "prevent-addEventListener.js"], Script, DEFUSE_LISTENER, &["godri-match.fn"]),
+        resource("godri-node-text.fn", &[], Helper, NODE_TEXT, &[]),
+        resource("remove-node-text.js", &["rmnt.js"], Script, REMOVE_NODE_TEXT, &["godri-node-text.fn", "godri-match.fn"]),
     ]
 }
 
