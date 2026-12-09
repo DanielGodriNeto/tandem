@@ -294,6 +294,7 @@
       R({ label: "Horários do tema", desc: "Claro a partir da primeira hora, escuro a partir da segunda.", type: "custom", kw: "agendar horário claro escuro schedule", render: scheduleCtl }),
       R({ label: "Seguir o sol", desc: "Em vez dos horários fixos, troca ao nascer e ao pôr do sol da cidade. O nome da cidade vai ao Open-Meteo, que devolve a posição; só o nome e a posição ficam guardados.", type: "custom", col: true, kw: "sol nascer por do sol sunrise sunset agendar tema", render: sunCtl }),
       R({ label: "Cor de destaque", desc: "Usada em abas ativas, foco e botões principais.", type: "custom", col: true, kw: "accent cor", render: accentCtl }),
+      R({ label: "Editor de temas", desc: "Cores, raio dos cantos, salvar, importar e exportar.", type: "custom", kw: "tema editor cores importar exportar", render: () => h("button", { class: "btn", onClick: () => T.themeEditor.open() }, "Abrir editor") }),
       R({ label: "Densidade", desc: "Compacta reduz alturas de barras e listas.", type: "seg", path: "density", options: [["comfortable", "Confortável"], ["compact", "Compacta"]] }),
       R({ label: "Zoom da interface", desc: "Escala toda a interface, não as páginas.", type: "slider", path: "uiZoom", min: 80, max: 150, step: 5, to: (v) => Math.round(v * 100), from: (v) => v / 100, fmt: (v) => v + "%" }),
       R({ label: "Barra de status", desc: "Zoom, memória e relógio no rodapé.", type: "toggle", path: "showStatusBar" }),

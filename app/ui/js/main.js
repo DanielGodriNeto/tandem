@@ -41,6 +41,7 @@
     T.cycler.init();
     T.shortcuts.init();
     T.theme.watchSystem();
+    T.themeEditor.applySaved();
     S.subscribe(schedule);
     T.ipc.send("ready");
     if (T.ipc.isMock) window.tandem.onState(T.mock.initial());
