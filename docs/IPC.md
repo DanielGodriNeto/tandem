@@ -31,7 +31,9 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
 | `set_workspace` | `id, workspace` | |
 | `swap` | | active tab to the other engine |
 | `back` / `forward` / `reload` / `stop` | | active tab |
-| `zoom` | `level` (0.25–5.0) | active tab |
+| `zoom` | `level` (0.25–5.0) | active tab; also saved for the tab's site (`site_prefs.json`), so the site opens with it next time |
+| `site_pref` | `images?, scripts?, reset?` | page actions for the site of the active tab: `images` false drops its image requests (both engines), `scripts` false turns JavaScript off (Chromium only; Servo tabs get a toast), `reset` clears zoom and both switches. The tab reloads. Only http(s) hosts are stored, at most 500 sites |
+| `pick_downloads_dir` | | opens the system folder picker; the choice reaches the core only (never as text from the UI), is checked again and saved as `downloadDir`, and a toast says where downloads go |
 | `find` | `text, backwards?, clear?` | find in page, active tab. Chromium only: other engines get a toast. `clear` drops the selection |
 | `reader` | `on?` | reader view of the active tab; `on` omitted toggles. Chromium only with a page open: others get a toast. Asks the page for its article (validated in `reader.rs`), then pushes `onReader` |
 | `capture` | `area?, full?, copy?` | picture of the active page (Chromium tab with a page open only; others get a toast). Without flags the PNG is saved in `Pictures\Godri` (`Godri <date> <time>.png`, never overwriting) and a toast names the file. `area: true` sends the picture to the UI with `onCapture(url, "crop")` and waits for `capture_save`. `copy: true` sends it with `onCapture(url, "copy")` and the UI puts it on the clipboard. `full: true` takes the whole page through the DevTools protocol (`Page.getLayoutMetrics`, then `Page.captureScreenshot` with `captureBeyondViewport`); the page is cut at 8000 x 16000 CSS px and scaled down above 32 million pixels; `full` with `area` ignores `area` |
@@ -118,6 +120,7 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
   "tileLayouts": [{ "id": 1, "name": "…", "workspace": "…", "count": 2 }],   // saved tile layouts
   "memory": { "appMB": 480, "liveTabs": 3, "hibernatedTabs": 2 },
   "agent": { "enabled": true, "active": true },   // enabled: pipe is up; active: not revoked
+  "site": { "host": "example.com", "zoom": 1.25, "images": true, "scripts": true, "scriptsSupported": true },   // page actions of the active tab; zoom is null when unset
   "settings": { /* see below */ }
 }
 ```
@@ -143,6 +146,7 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
   "pdfPaper": "a4" | "letter" | "legal",
   "pdfHeaderFooter": false,                      // page title, address, date and page numbers
   "pdfBackgrounds": false,                       // print background colours and images
+  "downloadDir": "D:/Downloads",          // absolute local drive path (no UNC, no .., no device names); empty or invalid means the Windows Downloads folder, and the core drops an invalid value
   "adblockAllow": ["example.com"],        // sites without blocking (host and subdomains); core keeps valid host names, at most 500
   "startPage": {
     "speedDial": [{ "title": "YouTube", "url": "https://youtube.com" }],

@@ -32,7 +32,7 @@ Status: done / partial / missing. Effort: S (under a day), M (1-3 days), L (a we
 | Quick commands (F2) | done | | no | Palette: tabs, actions, settings, bookmarks, history. |
 | Open in new tab (Alt+Enter) | done | | no | |
 | Security badge, zoom pill, engine badge | done | | no | |
-| Page actions menu (per-site settings) | missing | M | yes | |
+| Page actions menu (per-site settings) | partial | | yes | Button in the address bar and palette entry: per-site zoom (remembered), images on or off (both engines), JavaScript on or off (Chromium only), reset. Missing: per-site permissions and cookies. |
 
 ## Panels
 
@@ -61,13 +61,13 @@ Status: done / partial / missing. Effort: S (under a day), M (1-3 days), L (a we
 | Full theme editor / theme sharing | missing | M | no | |
 | Keyboard shortcut editor | done | | no | Per-action rebind, conflict check, reset. Chords and mouse bindings missing. |
 | Mouse gestures | partial | | yes | Right-drag in Chromium tabs: left back, right forward, up new tab, down then right close tab. On by default, toggle in Settings > Motores. A script injected in each page tracks the drag; the context menu is suppressed only after a recognized gesture. Servo tabs have no gestures (no script injection). Not in iframes. Custom gestures and rocker gestures missing. |
-| Settings breadth | partial | M | partly | General, appearance, tabs, panels, start page, search, engines, privacy, shortcuts. Missing: downloads dir, languages, per-site, proxy, passwords, sync. |
+| Settings breadth | partial | M | partly | General, appearance, tabs, panels, start page, search, engines, privacy, shortcuts. Downloads folder is there. Missing: languages, proxy, passwords, sync. |
 
 ## Page features
 
 | Feature | Godri | Effort | Core | Notes |
 |---|---|---|---|---|
-| Ad and tracker blocker | partial | | yes | Off / trackers only / trackers and ads in Settings > Privacidade, per-site exceptions, shield with the blocked count in the address bar. Network rules (EasyList, EasyPrivacy through the `adblock` crate, downloaded on first enable and weekly, small bundled fallback) plus cosmetic filtering in Chromium tabs in ads mode (injected CSS at DOMContentLoaded and load, then again, at most every 1.5 s and 40 times per page, when a page observer sees added nodes or class and id changes). Chromium (`WebResourceRequested`) and Servo (`load_web_resource`, subresources only). No cosmetic filtering in Servo tabs, no scriptlets; agent tabs and web panels are not filtered. |
+| Ad and tracker blocker | partial | | yes | Off / trackers only / trackers and ads in Settings > Privacidade, per-site exceptions, shield with the blocked count in the address bar. Network rules (EasyList, EasyPrivacy through the `adblock` crate, downloaded on first enable and weekly, small bundled fallback) plus cosmetic filtering in Chromium tabs in ads mode (injected CSS at DOMContentLoaded and load, then again, at most every 1.5 s and 40 times per page, when a page observer sees added nodes or class and id changes). Chromium (`WebResourceRequested`) and Servo (`load_web_resource`, subresources only). Servo tabs hide elements once the head is parsed and at the end of load (main document only, no observer). Scriptlets exist (Godri's own `set-constant`, `abort-on-property-read` and `-write`, `remove-attr`, `remove-class`, `no-setTimeout-if`) but the two lists have no `##+js()` rules, so they stay idle until a list with them is added; agent tabs and web panels are not filtered. |
 | Reader view | done | | yes | F9 or the toolbar button. Own extraction script (not Readability), Godri typography, A-/A+ and serif/sans. Chromium only; text drawn with `textContent`, https images only. |
 | Capture (page/area screenshot) | partial | | yes | Toolbar button, Ctrl+Shift+S (page) and Ctrl+Shift+A (area), both in the palette and rebindable. Saved as PNG in `Pictures\Godri`. Chromium tabs only; Servo capture needs a PNG encoder dependency (skipped). Full-page capture (DevTools protocol, capped at 8000 x 16000 CSS px and 32M pixels) and copy to clipboard (visible or full page) in the capture menu and palette. Annotation missing. |
 | Translate page | missing | L | yes | Own model or API; privacy decision. |
@@ -99,10 +99,13 @@ Batch 8 (core and UI; `cargo test` 299 passed): throttled page observer for cosm
 
 Batch 7 (core and UI; `cargo test` 294 passed): five low review items closed (curl `-q` and fixed working directory, one refresh at a time, reserved device names in download names, public-suffix check for exception hosts, DevTools disabled again on the next navigation; the window itself cannot be closed through the API), cosmetic filtering in Chromium tabs, a Servo page menu, PDF print settings, and a test that the main-frame URI comparison in the blocker cannot block the page's own load.
 
+Batch 9 (core and UI; `cargo test` 330 passed; checked in the running app over CDP and the UI headless against the mock): cosmetic filtering in Servo tabs, scriptlets with Godri's own scripts, per-site page actions (zoom, images, JavaScript) with a menu, and a downloads folder setting with a native folder picker. In the real app: JavaScript off and images off applied on the first load of a local page, reset brought both back, a download landed in the chosen folder, and a UNC or `..` path in the settings was dropped by the core. Not checked in the real app: Servo hiding, scriptlets, and the folder picker dialog itself (no way to click it hidden). Zoom is now per site, a behaviour change.
+
 ## Next batch
 
 1. Find in page for Servo tabs once Servo ships a find API (M, core).
 2. Servo capture and gestures (needs a PNG encoder and script injection in Servo).
 3. Capture annotation (draw, text, blur) (M).
-4. Scriptlets for the blocker (L, core) and cosmetic filtering in Servo.
-5. Per-site page actions menu (M, core), downloads folder setting (S, core).
+4. A list source with `##+js()` rules so scriptlets do something (needs a license and behaviour check), and custom user filters.
+5. Confirmation before downloading an executable, back and forward availability flags.
+6. Servo scripts off per site once Servo can turn JavaScript off per view.
