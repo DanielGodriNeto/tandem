@@ -62,7 +62,12 @@ pub enum UiCommand {
     /// Turns web panel `id`'s phone layout on or off.
     WebpanelMobile { id: u32, mobile: bool },
     /// Where the UI put the web panel body; height 0 hides the view.
-    Overlay { open: bool },
+    Overlay {
+        open: bool,
+        /// Rects `[x, y, width, height]` of the popups over the page; they stay above a visible page.
+        #[serde(default)]
+        popups: Vec<[f64; 4]>,
+    },
     PanelLayout { x: f64, y: f64, width: f64, height: f64 },
     Untile,
     /// Captures the active page: `area` hands the picture to the UI to crop, `copy` to put on
@@ -151,7 +156,10 @@ impl Model {
             C::WebpanelClose => self.tabs.close_panel(),
             C::WebpanelZoom { id, level } => self.zoom_webpanel(id, level),
             C::WebpanelMobile { id, mobile } => self.mobile_webpanel(id, mobile),
-            C::Overlay { open } => self.tabs.set_overlay(open),
+            C::Overlay { open, popups } => {
+                self.tabs.set_overlay(open);
+                self.tabs.set_popups(popups.into_iter().map(|[x, y, width, height]| Bounds { x, y, width, height }).collect());
+            }
             C::PanelLayout { x, y, width, height } => self.tabs.set_panel_rect(Bounds { x, y, width, height }),
             C::Capture { area, full, copy } => return self.capture(full.unwrap_or(false), area.unwrap_or(false), copy.unwrap_or(false)),
             C::Print => return self.print(),
@@ -610,8 +618,15 @@ mod tests {
     #[test]
     fn overlay_command_parses_and_is_silent() {
         let cmd = parse(r#"{"cmd":"overlay","open":true}"#).unwrap();
-        assert!(matches!(cmd, UiCommand::Overlay { open: true }));
+        assert!(matches!(cmd, UiCommand::Overlay { open: true, .. }));
         assert!(cmd.is_silent());
         assert!(parse(r#"{"cmd":"overlay"}"#).is_none());
+    }
+
+    #[test]
+    fn overlay_command_carries_popup_rects() {
+        let cmd = parse(r#"{"cmd":"overlay","open":false,"popups":[[1,2,30,40]]}"#).unwrap();
+        let UiCommand::Overlay { popups, .. } = cmd else { panic!("not an overlay") };
+        assert_eq!(popups, vec![[1.0, 2.0, 30.0, 40.0]]);
     }
 }

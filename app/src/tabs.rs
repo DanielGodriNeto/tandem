@@ -98,6 +98,9 @@ pub struct Tabs {
     panel_rect: Option<Bounds>,
     /// A UI overlay (menu, dropdown, dialog) covers the page area: every page view is hidden.
     overlay: bool,
+    /// Small popups (menus, dropdowns, cards) over the page: the UI layer is raised and clipped to
+    /// them, so the page stays visible. Servo tabs cannot be covered this way and hide instead.
+    popups: Vec<Bounds>,
 }
 
 /// One open web panel: its list id and its Chromium view.
@@ -123,6 +126,7 @@ impl Tabs {
             panel_open: None,
             panel_rect: None,
             overlay: false,
+            popups: Vec::new(),
         }
     }
 
@@ -390,7 +394,7 @@ impl Tabs {
 
     /// Tabs on screen now with the rect each one fills.
     fn shown_views(&self) -> Vec<(usize, Bounds)> {
-        let Some(area) = self.layout.filter(|_| !self.overlay) else { return Vec::new() };
+        let Some(area) = self.layout.filter(|_| !self.page_hidden()) else { return Vec::new() };
         let members = self.tile_members();
         if members.contains(&self.active) {
             let rects = tile::layout(area, members.len(), &self.tile.split_for(members.len()));
@@ -427,7 +431,7 @@ impl Tabs {
 
     /// Shows the web panel view in the rect the UI reported, or hides it.
     fn sync_panel(&self) {
-        let rect = self.panel_rect.filter(|r| !self.overlay && r.width >= 1.0 && r.height >= 1.0);
+        let rect = self.panel_rect.filter(|r| !self.page_hidden() && r.width >= 1.0 && r.height >= 1.0);
         for panel in &self.panels {
             match rect.filter(|_| self.panel_open == Some(panel.id)) {
                 Some(rect) => {
@@ -640,6 +644,31 @@ impl Tabs {
         }
         self.overlay = open;
         self.sync_views();
+    }
+
+    /// The UI reports the rects of the popups open over the page (empty when none).
+    pub fn set_popups(&mut self, rects: Vec<Bounds>) {
+        if self.popups == rects {
+            return;
+        }
+        let was_hidden = self.page_hidden();
+        self.popups = rects;
+        if was_hidden != self.page_hidden() {
+            self.sync_views();
+        }
+    }
+
+    /// Popup rects the UI layer must show above the page now; empty when the page is hidden instead.
+    pub fn raised_popups(&self) -> &[Bounds] {
+        if self.overlay || self.active_engine() == Some(EngineKind::Servo) {
+            return &[];
+        }
+        &self.popups
+    }
+
+    /// Page views are hidden by a full overlay, or by a popup the UI layer cannot be raised over (Servo).
+    fn page_hidden(&self) -> bool {
+        self.overlay || (!self.popups.is_empty() && self.active_engine() == Some(EngineKind::Servo))
     }
 
     /// Re-applies the last known layout (window resized).

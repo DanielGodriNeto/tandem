@@ -30,6 +30,7 @@ mod memory;
 mod omnibox;
 mod model;
 mod page_menu;
+mod popup_layer;
 mod print;
 mod protocol;
 mod reader;
