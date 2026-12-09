@@ -49,6 +49,7 @@ impl EngineFactory {
                     self.downloads.clone(),
                     role,
                     self.blocker.clone(),
+                    self.sites.clone(),
                 )?;
                 Ok(Box::new(engine))
             }

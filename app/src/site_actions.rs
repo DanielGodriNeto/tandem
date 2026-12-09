@@ -1,9 +1,10 @@
 //! The page actions menu in the core: what the user chose for the site of the active tab
 //! (remembered zoom, images off, scripts off) and what the UI is told about it.
 
+use crate::blocker::{Kind, Load};
 use crate::engine::EngineKind;
 use crate::model::Model;
-use crate::site_prefs::{self, key_of};
+use crate::site_prefs::{self, key_of, SitePrefs};
 use crate::state::SiteView;
 
 const NO_SITE: &str = "Esta página não tem ações por site.";
@@ -12,6 +13,13 @@ const SCRIPTS_CHROMIUM_ONLY: &str = "Desligar scripts do site só funciona em ab
 /// Whether turning scripts off is possible: only Chromium can run a page without them.
 pub fn can_switch_scripts(engine: Option<EngineKind>) -> bool {
     engine == Some(EngineKind::Chromium)
+}
+
+/// True when the request must be dropped because the site of the page that makes it has
+/// images off: an image request of a page the user switched images off for. Documents are
+/// never dropped, so the page itself (or an image opened on its own) still loads.
+pub fn drops_for_site(prefs: &SitePrefs, page: Option<&str>, load: Load) -> bool {
+    load == Load::Resource(Kind::Image) && page.is_some_and(|page| prefs.for_url(page).no_images)
 }
 
 impl Model {
@@ -78,6 +86,32 @@ impl Model {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn images_off(site: &str) -> SitePrefs {
+        let mut prefs = SitePrefs::default();
+        prefs.update(site, |p| p.no_images = true);
+        prefs
+    }
+
+    #[test]
+    fn images_are_dropped_only_for_the_site_that_turned_them_off() {
+        let prefs = images_off("example.com");
+        let image = Load::Resource(Kind::Image);
+        assert!(drops_for_site(&prefs, Some("https://www.example.com/a"), image));
+        assert!(!drops_for_site(&prefs, Some("https://other.com/"), image));
+        assert!(!drops_for_site(&prefs, None, image));
+        assert!(!drops_for_site(&prefs, Some("tandem://start"), image));
+    }
+
+    #[test]
+    fn nothing_but_images_is_dropped() {
+        let prefs = images_off("example.com");
+        let page = Some("https://example.com/");
+        for load in [Load::Document, Load::Resource(Kind::Script), Load::Resource(Kind::Style), Load::Resource(Kind::Media), Load::Resource(Kind::Font), Load::Resource(Kind::Xhr), Load::Resource(Kind::Subdocument)] {
+            assert!(!drops_for_site(&prefs, page, load), "{load:?}");
+        }
+        assert!(!drops_for_site(&SitePrefs::default(), page, Load::Resource(Kind::Image)));
+    }
 
     #[test]
     fn only_chromium_can_switch_scripts() {

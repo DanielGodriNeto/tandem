@@ -12,6 +12,7 @@ use crate::blocker::{Blocker, Notifier, PageGuard};
 use crate::downloads::{claim_fails, downloads_dir, Downloads};
 use crate::engine::{Bounds, Engine, EngineKind};
 use crate::gesture::ViewRole;
+use crate::site_prefs::SitePrefs;
 use crate::UserEvent;
 
 pub fn to_rect(b: Bounds) -> wry::Rect {
@@ -78,11 +79,16 @@ fn with_gestures(
     })
 }
 
-/// Drops ad and tracker requests and hides ad elements of normal tabs. Agent tabs and web panels are never filtered.
-fn with_blocking(view: &wry::WebView, role: ViewRole, blocker: Arc<Blocker>, info: Rc<RefCell<PageInfo>>, guard: Rc<PageGuard>, proxy: EventLoopProxy<UserEvent>) {
+/// Drops ad and tracker requests, hides ad elements and applies the site's choices (images
+/// and scripts off) in normal tabs. Agent tabs and web panels are never filtered.
+fn with_blocking(view: &Rc<wry::WebView>, role: ViewRole, blocker: Arc<Blocker>, sites: Rc<RefCell<SitePrefs>>, info: Rc<RefCell<PageInfo>>, guard: Rc<PageGuard>, proxy: EventLoopProxy<UserEvent>) {
     if role != ViewRole::Tab {
         return;
     }
+    let (script_view, script_sites) = (view.clone(), sites.clone());
+    crate::webview2_ext::on_navigation_start(view, move |uri| {
+        crate::webview2_ext::set_scripts_enabled(&script_view, !script_sites.borrow().for_url(uri).no_scripts);
+    });
     let nav_guard = guard.clone();
     crate::webview2_ext::on_navigation_start(view, move |uri| nav_guard.navigating(uri));
     let notifier = Notifier::new(proxy);
@@ -92,6 +98,9 @@ fn with_blocking(view: &wry::WebView, role: ViewRole, blocker: Arc<Blocker>, inf
     crate::webview2_ext::on_page_script(view, move |uri| scriptlets.scriptlet_js(uri));
     crate::webview2_ext::on_requests(view, move |uri, load| {
         let page = info.borrow().url.clone();
+        if crate::site_actions::drops_for_site(&sites.borrow(), page.as_deref(), load) {
+            return true;
+        }
         let dropped = guard.should_drop(&blocker, uri, page.as_deref(), load);
         if dropped {
             notifier.wake();
@@ -125,6 +134,7 @@ impl ChromiumEngine {
         downloads: Rc<RefCell<Downloads>>,
         role: ViewRole,
         blocker: Arc<Blocker>,
+        sites: Rc<RefCell<SitePrefs>>,
     ) -> wry::Result<Self> {
         let for_agent = role == ViewRole::Agent;
         let first_url = if cookies.is_empty() { url } else { "about:blank" };
@@ -170,7 +180,8 @@ impl ChromiumEngine {
             });
         }
         let guard = Rc::new(PageGuard::default());
-        with_blocking(&view, role, blocker, info.clone(), guard.clone(), guard_proxy);
+        let view = Rc::new(view);
+        with_blocking(&view, role, blocker, sites, info.clone(), guard.clone(), guard_proxy);
         if !cookies.is_empty() {
             for raw in cookies {
                 if let Ok(cookie) = cookie::Cookie::parse(raw.as_str()) {
@@ -179,7 +190,7 @@ impl ChromiumEngine {
             }
             view.load_url(url)?;
         }
-        Ok(Self { view: Rc::new(view), view_id, visible: Cell::new(true), bounds: Rc::new(Cell::new(bounds)), info, guard })
+        Ok(Self { view, view_id, visible: Cell::new(true), bounds: Rc::new(Cell::new(bounds)), info, guard })
     }
 
     fn run(&self, js: &str) {

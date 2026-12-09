@@ -22,9 +22,11 @@ use winit::keyboard::{Key as WKey, NamedKey as WNamed};
 use winit::raw_window_handle::{HasDisplayHandle, HasWindowHandle};
 use winit::window::{Window, WindowId};
 
-use crate::blocker::{self, Blocker, Notifier};
+use crate::blocker::{self, Blocker, Load, Notifier};
 use crate::engine::{Bounds, Engine, EngineKind};
 use crate::servo_menu::{self, Do, Entry, Native};
+use crate::site_actions::drops_for_site;
+use crate::site_prefs::SitePrefs;
 use crate::UserEvent;
 
 #[derive(Clone)]
@@ -43,6 +45,8 @@ impl EventLoopWaker for Waker {
 struct Delegate {
     proxy: EventLoopProxy<UserEvent>,
     blocker: Arc<Blocker>,
+    /// Per-site choices; images off drops the site's image requests.
+    sites: Rc<RefCell<SitePrefs>>,
     notifier: Notifier,
     /// Requests dropped on each tab's current page.
     blocked: RefCell<HashMap<servo::WebViewId, u32>>,
@@ -169,11 +173,9 @@ impl Delegate {
 }
 
 impl WebViewDelegate for Delegate {
-    /// Drops ad and tracker requests; the page's own load only restarts the count.
+    /// Drops the images of sites with images off, and ad and tracker requests; the page's own
+    /// load only restarts the count.
     fn load_web_resource(&self, webview: WebView, load: servo::WebResourceLoad) {
-        if self.blocker.mode() == blocker::Mode::Off {
-            return;
-        }
         if load.request.is_for_main_frame {
             self.blocked.borrow_mut().remove(&webview.id());
             return;
@@ -181,7 +183,11 @@ impl WebViewDelegate for Delegate {
         let Some(page) = webview.url() else { return };
         let kind = blocker::servo_kind(&format!("{:?}", load.request.destination));
         let url = load.request.url.as_url().clone();
-        if !self.blocker.blocks(url.as_str(), page.as_str(), kind) {
+        if drops_for_site(&self.sites.borrow(), Some(page.as_str()), Load::Resource(kind)) {
+            load.intercept(servo::WebResourceResponse::new(url)).cancel();
+            return;
+        }
+        if self.blocker.mode() == blocker::Mode::Off || !self.blocker.blocks(url.as_str(), page.as_str(), kind) {
             return;
         }
         *self.blocked.borrow_mut().entry(webview.id()).or_insert(0) += 1;
@@ -275,6 +281,7 @@ impl ServoHost {
         bounds: Bounds,
         proxy: EventLoopProxy<UserEvent>,
         blocker: Arc<Blocker>,
+        sites: Rc<RefCell<SitePrefs>>,
     ) -> Rc<Self> {
         let parent_handle = parent.window_handle().expect("parent handle").as_raw();
         // SAFETY: the parent window outlives this child; both live in App.
@@ -301,7 +308,7 @@ impl ServoHost {
             window,
             servo,
             context,
-            delegate: Rc::new(Delegate { notifier: Notifier::new(proxy.clone()), proxy, blocker, blocked: RefCell::new(HashMap::new()), menu: RefCell::new(None), menu_seq: Cell::new(0) }),
+            delegate: Rc::new(Delegate { notifier: Notifier::new(proxy.clone()), proxy, blocker, sites, blocked: RefCell::new(HashMap::new()), menu: RefCell::new(None), menu_seq: Cell::new(0) }),
             active: RefCell::new(None),
             cursor: Cell::new(PhysicalPosition::new(0.0, 0.0)),
             modifiers: Cell::new(Modifiers::empty()),

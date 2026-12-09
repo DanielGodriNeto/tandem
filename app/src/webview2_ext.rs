@@ -304,6 +304,13 @@ pub fn on_requests(view: &wry::WebView, decide: impl Fn(&str, Load) -> bool + 's
     }
 }
 
+/// Lets the view's pages run scripts or not. WebView2 applies it to the next navigation, so
+/// it is set when a navigation starts (see `on_navigation_start`). Runs on the event-loop thread.
+pub fn set_scripts_enabled(view: &wry::WebView, enabled: bool) {
+    // SAFETY: plain calls on the view's own settings object.
+    let _ = unsafe { view.webview().Settings().and_then(|settings| settings.SetIsScriptEnabled(enabled)) };
+}
+
 /// Calls `started` with the address of every main-frame navigation (redirects included).
 pub fn on_navigation_start(view: &wry::WebView, started: impl Fn(&str) + 'static) {
     let handler = NavigationStartingEventHandler::create(Box::new(move |_, args| {
