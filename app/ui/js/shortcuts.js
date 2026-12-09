@@ -38,7 +38,7 @@
   }
 
   function closeOverlays() {
-    return T.cycler.close() || T.capture.close() || T.menus.close() || T.palette.close() || T.dialog.cancelCurrent() || T.findbar.close();
+    return T.cycler.close() || T.capture.close() || T.menus.closeLevel() || T.palette.close() || T.dialog.cancelCurrent() || T.findbar.close();
   }
 
   function endChord(clock = defaultClock) {
