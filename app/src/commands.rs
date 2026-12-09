@@ -100,6 +100,9 @@ pub enum UiCommand {
     /// Asks for the address bar rows and inline completion of `text`; the answer goes back
     /// with `onOmnibox(seq, answer)` and no state push.
     OmniboxQuery { text: String, seq: u64 },
+    /// Asks the search engine for suggestions for `text` (only with `searchSuggest` on); the
+    /// answer goes back with `onSuggest(seq, phrases)`, and nothing at all when off.
+    SuggestQuery { text: String, seq: u64 },
     DownloadOpen { id: u32 },
     GroupRename { from: String, to: String },
     /// The human hands an agent tab back.

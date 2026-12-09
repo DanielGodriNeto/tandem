@@ -49,12 +49,14 @@ mod settings;
 mod shortcut_keys;
 mod state;
 mod store;
+mod suggest;
 mod tab_meta;
 mod tabs;
 mod tile;
 mod tile_layouts;
 mod webpanels;
 mod webview2_ext;
+mod winhttp;
 
 use std::cell::{Cell, RefCell};
 use std::error::Error;
@@ -112,6 +114,8 @@ pub enum UserEvent {
     /// A Servo page menu is waiting for the UI to draw it.
     /// Servo wants a page menu: `seq` numbers it, `selection` is what the page has selected.
     ServoMenu { seq: u64, selection: Option<String> },
+    /// Search suggestions for the numbered request `seq` (the engine's phrases, maybe none).
+    Suggestions(u64, Vec<String>),
     /// A PDF save finished: the file, or `None` when it failed.
     PdfSaved(Option<std::path::PathBuf>),
     /// A download was cancelled because no free file name was left in Downloads.
@@ -313,6 +317,12 @@ impl Browser {
         let _ = self.ui.evaluate_script(&format!("window.tandem && window.tandem.onPageMenu && window.tandem.onPageMenu({json})"));
     }
 
+    fn suggestions(&self, seq: u64, list: &[String]) {
+        let json = serde_json::to_string(list).unwrap_or_else(|_| "[]".into());
+        let script = format!("window.tandem && window.tandem.onSuggest && window.tandem.onSuggest({seq},{json})");
+        let _ = self.ui.evaluate_script(&script);
+    }
+
     fn find_result(&self, json: &str) {
         let script = format!("window.tandem && window.tandem.onFind && window.tandem.onFind({json})");
         let _ = self.ui.evaluate_script(&script);
@@ -356,6 +366,10 @@ impl Browser {
         let Some(cmd) = UiCommand::parse(body) else { return };
         if let UiCommand::OmniboxQuery { text, seq } = &cmd {
             let _ = self.ui.evaluate_script(&self.model.omnibox_script(text, *seq, unix_now()));
+            return;
+        }
+        if let UiCommand::SuggestQuery { text, seq } = &cmd {
+            self.model.suggest(text, *seq);
             return;
         }
         let silent = cmd.is_silent();
@@ -466,6 +480,7 @@ impl ApplicationHandler<UserEvent> for App {
                 }
             }
             UserEvent::FindResult(json) => b.find_result(&json),
+            UserEvent::Suggestions(seq, list) => b.suggestions(seq, &list),
             UserEvent::CaptureDue(id) => b.model.tabs.capture_thumb(id),
             UserEvent::Thumb(id, jpeg) => b.thumb(id, &jpeg),
             UserEvent::Reader(id, url, json) => b.reader_ready(id, &url, &json),

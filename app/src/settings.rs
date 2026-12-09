@@ -130,6 +130,12 @@ impl Settings {
         valid.is_some()
     }
 
+    /// Search suggestions send what is typed to the search engine, so they are off until the
+    /// user turns them on.
+    pub fn search_suggest(&self) -> bool {
+        self.0.get("searchSuggest").and_then(Value::as_bool).unwrap_or(false)
+    }
+
     pub fn restore_session(&self) -> bool {
         self.0.get("restoreSession").and_then(Value::as_bool).unwrap_or(true)
     }
@@ -218,6 +224,13 @@ mod tests {
         assert!(s.set_download_dir(Some("E:/x")));
         assert!(!s.set_download_dir(None));
         assert_eq!(s.download_dir(), None);
+    }
+
+    #[test]
+    fn search_suggestions_are_off_unless_turned_on() {
+        assert!(!Settings::default().search_suggest());
+        assert!(!settings(json!({"searchSuggest": "yes"})).search_suggest());
+        assert!(settings(json!({"searchSuggest": true})).search_suggest());
     }
 
     #[test]
