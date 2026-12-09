@@ -165,8 +165,15 @@
     el.badge.title = e === "internal" ? "Página interna: sem motor" : "Motor: " + name + ". Clique para trocar para " + (e === "servo" ? "Chromium" : "Servo");
   }
 
+  /* The core says whether the page has history in each direction; no answer keeps both on. */
+  function historyButtons(t) {
+    el.back.disabled = !!t && t.canBack === false;
+    el.fwd.disabled = !!t && t.canForward === false;
+  }
+
   function render() {
     const t = S.activeTab();
+    historyButtons(t);
     secIcon(t);
     if (document.activeElement !== el.input) el.view.replaceChildren(...[].concat(viewNodes(t)).map((n) => (n instanceof Node ? n : document.createTextNode(n))));
     engineBadge(t);

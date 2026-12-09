@@ -91,7 +91,7 @@
   ].map((r, i) => ({ id: i + 1, url: r[0], title: r[1], time: now - i * 2400 - (i > 7 ? 86400 : 0) }));
 
   function tab(id, url, title, engine, o) {
-    return Object.assign({ id, url, title, engine, active: false, pinned: false, hibernated: false, loading: false, group: null, groupSuggested: false, workspace: "Geral", zoom: 1, reader: false, audible: false, muted: false }, o);
+    return Object.assign({ id, url, title, engine, active: false, pinned: false, hibernated: false, loading: false, group: null, groupSuggested: false, workspace: "Geral", zoom: 1, reader: false, canBack: true, canForward: false, audible: false, muted: false }, o);
   }
   function bm(id, url, title, folder) { return { id, url, title, folder }; }
 
