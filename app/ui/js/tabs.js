@@ -325,7 +325,7 @@
 
   function workspaceButton() {
     const ws = S.ui.workspace || "Geral";
-    return h("button", { class: "ws-btn" + (ws === "Agentes" ? " agent" : ""), title: "Espaços de trabalho", "aria-haspopup": "menu", onClick: (e) => workspaceMenu(e.currentTarget) },
+    return h("button", { class: "ws-btn" + (ws === "Agentes" ? " agent" : ""), title: "Espaços de trabalho", "aria-label": "Espaços de trabalho", "aria-haspopup": "menu", onClick: (e) => workspaceMenu(e.currentTarget) },
       h("span", { class: "ws-tile" + (ws === "Agentes" ? " agent" : "") }, ws[0].toUpperCase()), h("span", { class: "ws-name ellipsis" }, ws), T.icon("chevD", 14));
   }
 
@@ -433,7 +433,7 @@
     wireStripDrop(list);
     mount(box,
       h("div", { class: "vt-head" }, workspaceButton(), h("span", { class: "grow", style: { flex: 1 } }),
-        h("button", { class: "ibtn", title: "Todas as abas", "aria-label": "Todas as abas", onClick: () => T.palette.open({ scope: "tabs" }) }, T.icon("search", 16))),
+        h("button", { class: "ibtn", title: "Todas as abas", "aria-label": "Todas as abas", onClick: () => T.palette.open({ scope: "tabs" }) }, T.icon("chevD", 16))),
       pinned.length ? h("div", { class: "vt-pins", role: "tablist", "aria-label": "Abas fixadas" }, pinned.map((t) => tabEl(t, true))) : null,
       list,
       h("div", { class: "vt-foot" }, h("button", { class: "btn ghost", onClick: () => T.actions.newTab() }, T.icon("plus", 14), "Nova aba")));
