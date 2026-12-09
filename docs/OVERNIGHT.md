@@ -15,3 +15,49 @@ Ordem combinada com o dono (2026-12-09). Cada fase só começa quando a anterior
 - 2026-12-09: Medição no main (docs/PERFORMANCE.md). 5 abas: Tandem 424-553 MB, Chrome 400, Vivaldi 604. Abertura do Tandem ~5 s contra 0,6 s: prioridade 1. Servo gasta mais que o Chromium em site de notícia.
 - 2026-12-09: Menus, trilho, configurações, página inicial e barra de status medidos do Vivaldi e no main (27 testes de UI ok). Falta conferir no app real.
 - 2026-12-09: BLOQUEIO. O toolchain Rust sumiu e a reinstalação falha com 'Access is denied' ao gravar rustc.exe. Provável causa: Avast (também apagou cópias do tandem.exe). O dono precisa pôr exceção no Avast para ~/.rustup, ~/.cargo e a pasta do projeto, e rodar 'rustup toolchain install stable'. Enquanto isso: só trabalho de UI (JS/CSS). Medida de abertura: ~770 ms dentro do processo; ~4,8 s antes do main(), provavelmente o antivírus examinando o exe de 116 MB.
+- 2026-12-09 (noite): toolchain Rust conferido de novo. `rustc --version` sai com código 1: `error: missing manifest in toolchain 'stable-x86_64-pc-windows-msvc'`. `cargo --version` responde (1.100.1), mas só `cargo` e `rust-std` estão instalados; o `rustc.exe` baixado ficou preso em `~/.rustup/tmp`. Sem teste de build, sem abertura rápida, sem hibernação, sem bench: não há números novos. Nada foi tentado contra o antivírus.
+
+### O que o dono precisa fazer no Avast
+1. Menu > Configurações > Geral > Exceções: `%USERPROFILE%\.rustup\*`, `%USERPROFILE%\.cargo\*` e a pasta do projeto.
+2. Desligar o CyberCapture (Proteção > Módulos principais > Módulo de arquivos) e o Modo reforçado durante a instalação.
+3. Ver a Quarentena e restaurar `rustc.exe` ou `tandem.exe`, se estiverem lá.
+4. Rodar `rustup toolchain uninstall stable; rustup toolchain install stable` e conferir `rustc --version`. Só então religar o CyberCapture.
+
+A causa ser o CyberCapture é suspeita, não está provada: os logs lidos não mostram o bloqueio.
+
+### Parte 7: pendentes (todos os 23), arquivos e paralelismo
+Arquivos em `app/src/` salvo indicação; `settings.js` fica em `app/ui/js/`.
+
+| Item | Arquivos |
+|---|---|
+| P1 causa dos 4,8 s | nenhum (rastro), docs/PERFORMANCE.md |
+| P2 perfil release | Cargo.toml |
+| M1 fixture | grouping.rs, grouping/fixtures/ |
+| M2 hibernação por uso | hibernate.rs, tabs.rs, memory.rs, settings.rs, webview2_ext.rs, settings.js |
+| P4.1 matriz | scripts/compat.ps1, scripts/ui-drive.mjs, docs/COMPAT-SERVO.md |
+| P4.2 queda automática | router.rs, rules.rs, tabs.rs, servo_engine.rs, commands.rs |
+| S2 privacidade | webview2_ext.rs, site_prefs.rs, servo_engine.rs, settings.js |
+| S1 abas | tabs.rs, settings.rs, settings.js, tabs.js |
+| P3 build sem Servo | Cargo.toml, servo_engine.rs, tabs.rs, factory.rs |
+| P4 cache do bloqueador | blocker.rs, filter_lists.rs |
+| P5 sessão preguiçosa | restauração de sessão, tabs.rs |
+| M1b melhorias | grouping.rs, tabs.rs |
+| M3 explicar grupo | grouping.rs, state.rs, tabs.js |
+| S3 páginas web | site_prefs.rs, webview2_ext.rs, servo_engine.rs, settings.js |
+| S5 Desempenho | settings.js, settings.rs, hibernate.rs, memory.rs |
+| S4 downloads | downloads.rs, folder_picker.rs, settings.rs, settings.js |
+| P6 memória baixa | webview2_ext.rs, tabs.rs |
+| P7 teto Servo | memory.rs, tabs.rs, rules.rs |
+| P8 portão de bench | scripts/ (script curto), bench-baseline.json |
+| S6 rede | webview2_ext.rs, servo_engine.rs, winhttp.rs, settings.js |
+| S7 gestos e atalhos | gesture.rs, shortcut_keys.rs, settings.js |
+| S8 acabamentos | settings.rs, settings.js |
+| P4.3 CHROMIUM_HOSTS | router.rs |
+
+Podem rodar em paralelo (trilhas sem arquivo em comum):
+- A: P1 > P2 > P8 (medição; Cargo.toml e scripts).
+- B: M1 (depois M1b e M3, que esperam a trilha de `tabs.rs`).
+- C: P4.1 (depois P4.2 e P4.3).
+- D: P4 (cache do bloqueador).
+
+Em série, por disputarem `tabs.rs`, `settings.js` ou `webview2_ext.rs`: M2, P4.2, S2, S1, P3, P5, M1b, M3, S3, S5, S4, P6, P7, S6, S7, S8.
