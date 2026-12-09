@@ -4,7 +4,10 @@
   const send = (c, f) => T.ipc.send(c, f);
   let drag = null;
   let lastActive = null;
-  const GROW_MS = 200;
+  /* Tab motion timing and easing come from tokens.css, read when an animation starts. */
+  const tokenNum = (name) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0;
+  const tokenText = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  const growMs = () => tokenNum("--dur-slow");
   let known = new Set();
   const entering = new Map(); // id -> start time of the grow animation
   const closing = new Map(); // id -> start time of the shrink animation
@@ -338,13 +341,14 @@
     el.classList.add("anim");
     const collapsed = vertical ? COLLAPSED_ROW : COLLAPSED;
     const frames = closingTab ? [collapsed] : [Object.assign({ offset: 0 }, collapsed)];
-    const a = el.animate(frames, { duration: GROW_MS, delay: -elapsed, easing: "ease-out", fill: closingTab ? "forwards" : "none" });
+    const a = el.animate(frames, { duration: growMs(), delay: -elapsed, easing: tokenText("--ease-out"), fill: closingTab ? "forwards" : "none" });
     a.onfinish = () => el.classList.remove("anim");
     a.oncancel = () => el.classList.remove("anim");
   }
 
   function animateStrip(scroll, vertical) {
     const now = performance.now();
+    const dur = growMs();
     const ids = S.get().tabs.map((t) => t.id);
     const fresh = known.size ? ids.filter((id) => !known.has(id)) : [];
     known = new Set(ids);
@@ -353,10 +357,10 @@
     scroll.querySelectorAll(".tab:not(.pinned)").forEach((el) => {
       const id = Number(el.dataset.id);
       const c = closing.get(id), e = entering.get(id);
-      if (c != null) runWidth(el, true, Math.min(now - c, GROW_MS), vertical);
-      else if (e != null && now - e < GROW_MS) runWidth(el, false, now - e, vertical);
+      if (c != null) runWidth(el, true, Math.min(now - c, dur), vertical);
+      else if (e != null && now - e < dur) runWidth(el, false, now - e, vertical);
     });
-    entering.forEach((t, id) => { if (now - t >= GROW_MS) entering.delete(id); });
+    entering.forEach((t, id) => { if (now - t >= dur) entering.delete(id); });
   }
 
   /* Shrink the tab, then resolve true so the caller can close it. Resolves false for a close already underway. */
@@ -367,7 +371,7 @@
     if (!el || U.reducedMotion()) return Promise.resolve(true);
     closing.set(id, performance.now());
     runWidth(el, true, 0, vertical);
-    return new Promise((res) => setTimeout(() => { closing.delete(id); res(true); }, GROW_MS));
+    return new Promise((res) => setTimeout(() => { closing.delete(id); res(true); }, growMs()));
   }
 
   /* ---------- bars ---------- */

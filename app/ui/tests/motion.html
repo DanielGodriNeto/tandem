@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><script src="harness.js"></script>
+<style>iframe{width:900px;height:600px;border:0}</style></head>
+<body>
+<iframe id="f" src="../index.html"></iframe>
+<script>
+// Motion: each animation is triggered in the full UI (mock core) and its timing is read from element.getAnimations().
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+// Polls until the element (from getEl, so it may render late) has an animation; a 200 ms animation is caught while it runs.
+async function animsOf(getEl, limit = 2000) {
+  for (let t = 0; t < limit; t += 10) {
+    const el = getEl();
+    const a = el && el.getAnimations();
+    if (a && a.length) return a;
+    await wait(10);
+  }
+  return [];
+}
+const timing = (a) => a.effect.getComputedTiming();
+const easingOf = (a) => a.effect.getTiming().easing;
+
+// This headless Chrome reports prefers-reduced-motion: reduce, which zeroes every token. Measure with the
+// no-preference values from tokens.css (its first block, before the @media rule) instead.
+async function noPreferenceTokens(d) {
+  const css = (await (await fetch('../css/tokens.css')).text()).split('@media')[0];
+  const names = ['--dur-fast', '--dur-med', '--dur-slow', '--dur-pop', '--dur-pop-o', '--ease-out'];
+  const vals = {};
+  names.forEach((n) => { const m = css.match(new RegExp(n + ':\\s*([^;}]+)')); vals[n] = m[1].trim(); });
+  const st = d.createElement('style');
+  st.textContent = ':root{' + names.map((n) => n + ':' + vals[n]).join(';') + '}';
+  d.head.appendChild(st);
+  return vals;
+}
+const ms = (v) => parseFloat(v);
+
+T_TEST(async () => {
+  const f = document.getElementById('f');
+  await wait(1500);
+  const w = f.contentWindow, d = f.contentDocument, T = w.T;
+  const errs = [];
+  w.addEventListener('error', (e) => errs.push(e.message));
+  assert(T && T.tabs && T.panels && T.menus && T.hovercard, 'modules loaded');
+  const tok = await noPreferenceTokens(d);
+  T.util.reducedMotion = () => false;
+
+  // Tabs: a new tab grows over --dur-slow with --ease-out.
+  const before = T.store.get().tabs.map((t) => t.id);
+  T.actions.newTab();
+  const added = await (async () => { for (let i = 0; i < 60; i++) { const t = T.store.get().tabs.find((x) => !before.includes(x.id)); if (t) return t; await wait(10); } return null; })();
+  assert(added, 'new tab created');
+  T.tabs.render(); // main.js renders on the next frame; render now so the test does not wait on rAF
+  const grow = await animsOf(() => d.querySelector('.tab[data-id="' + added.id + '"]'));
+  assert(grow.length >= 1, 'new tab has a grow animation, got ' + grow.length);
+  assert(grow.every((a) => timing(a).duration === ms(tok['--dur-slow'])), 'grow duration is --dur-slow');
+  assert(grow.every((a) => easingOf(a) === tok['--ease-out']), 'grow easing is --ease-out');
+
+  // Tabs: a closing tab shrinks over --dur-slow and holds its end frame.
+  await wait(300);
+  const victim = T.store.get().tabs.find((t) => !t.pinned && t.id !== added.id);
+  const closing = T.tabs.animateClose(victim.id);
+  const shrink = await animsOf(() => d.querySelector('.tab[data-id="' + victim.id + '"]:not(.pinned)'));
+  assert(shrink.length === 1, 'closing tab has one shrink animation, got ' + shrink.length);
+  assert(timing(shrink[0]).duration === ms(tok['--dur-slow']), 'shrink duration is --dur-slow');
+  assert(easingOf(shrink[0]) === tok['--ease-out'], 'shrink easing is --ease-out');
+  assert(timing(shrink[0]).fill === 'forwards', 'shrink keeps its end frame');
+  assert((await closing) === true, 'animateClose resolves true');
+
+  assert(errs.length === 0, 'frame errors: ' + errs.join(' | '));
+});
+</script>
+</body></html>
