@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><script src="harness.js"></script>
+<style>iframe{width:1400px;height:700px;border:0}</style></head>
+<body>
+<iframe id="f" src="../index.html"></iframe>
+<script>
+// Menu metrics measured on a real Vivaldi 8 at 1.5x: 28px rows, label 48px from the menu edge, 13px type,
+// 1px #5e5e5e rule with a 7px/9px gap, 8px radius, no border.
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+T_TEST(async () => {
+  const f = document.getElementById('f');
+  await wait(1500);
+  const w = f.contentWindow, d = f.contentDocument, T = w.T;
+  T.menus.show([
+    { label: 'Com ícone', icon: 'plus', kbd: 'Ctrl+T' },
+    { sep: true },
+    { label: 'Sem ícone' },
+    { label: 'Marcado', checked: true },
+    { label: 'Submenu', icon: 'layers', sub: [{ label: 'Filho' }] },
+  ], 200, 100);
+  await wait(400);
+  const menu = d.querySelector('.menu');
+  const cs = (e, p) => w.getComputedStyle(e)[p];
+  assert(parseFloat(cs(menu, 'borderTopLeftRadius')) === 8, 'menu radius 8: ' + cs(menu, 'borderTopLeftRadius'));
+  assert(cs(menu, 'borderTopWidth') === '0px', 'menu has no border');
+  assert(cs(menu, 'backgroundColor') === 'rgb(31, 31, 31)', 'menu background #1f1f1f: ' + cs(menu, 'backgroundColor'));
+  assert(parseFloat(cs(menu, 'fontSize')) === 13, 'menu type 13px');
+  const rows = [...menu.querySelectorAll('.mi')];
+  assert(rows.length === 4, 'four rows');
+  rows.forEach((r) => assert(Math.abs(r.getBoundingClientRect().height - 28) < 0.5, 'row height 28: ' + r.getBoundingClientRect().height));
+  const left = menu.getBoundingClientRect().left;
+  rows.forEach((r) => {
+    const x = r.querySelector('.lbl').getBoundingClientRect().left - left;
+    assert(Math.abs(x - 48) <= 1.5, 'label sits 48px from the edge (even without icon): ' + x + ' ' + r.textContent);
+  });
+  const sep = menu.querySelector('.m-sep');
+  assert(Math.abs(sep.getBoundingClientRect().height - 1) < .05 && cs(sep, 'backgroundColor') === 'rgb(94, 94, 94)', 'separator 1px #5e5e5e: ' + sep.getBoundingClientRect().height + ' ' + cs(sep, 'backgroundColor'));
+  assert(Math.abs(parseFloat(cs(sep, 'marginTop')) - 7) < .5 && Math.abs(parseFloat(cs(sep, 'marginBottom')) - 9) < .5, 'separator gaps 7/9');
+  assert(menu.querySelector('.mi .kbd'), 'shortcut kept');
+  const top = rows[0].getBoundingClientRect().top - menu.getBoundingClientRect().top;
+  assert(Math.abs(top - 13) < 1, 'first row 13px under the top edge: ' + top);
+});
+</script>
+</body></html>
