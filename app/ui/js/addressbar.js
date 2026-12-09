@@ -317,31 +317,7 @@
     ], "right");
   }
 
-  /* ---------- main menu ---------- */
-  function mainMenu(anchor) {
-    const t = S.activeTab(), internal = !t || U.isInternal(t.url);
-    const A = T.actions;
-    T.menus.showAt(anchor, [
-      { label: "Nova aba", icon: "plus", kbd: "Ctrl+T", onClick: () => A.newTab() },
-      { label: "Reabrir aba fechada", icon: "undo", kbd: "Ctrl+Shift+T", disabled: !S.get().closedCount, onClick: () => A.run("reopen") },
-      { sep: true },
-      { label: "Modo leitura", icon: "reader", kbd: "F9", disabled: internal, onClick: () => T.reader.toggle() },
-      { label: "Salvar na lista de leitura", icon: "reading", disabled: internal, onClick: () => send("reading_add", { url: t.url, title: t.title }) },
-      { label: "Anotar esta página", icon: "note", disabled: internal, onClick: () => { A.togglePanel("notes"); } },
-      { label: "Imprimir…", icon: "print", kbd: "Ctrl+P", disabled: internal, onClick: () => A.run("print") },
-      { label: "Salvar como PDF", icon: "download", disabled: internal, onClick: () => A.run("save-pdf") },
-      { label: "Aumentar zoom", icon: "zoom", kbd: "Ctrl++", disabled: internal, onClick: () => A.zoomBy(0.1) },
-      { label: "Diminuir zoom", icon: "zoom", kbd: "Ctrl+-", disabled: internal, onClick: () => A.zoomBy(-0.1) },
-      { sep: true },
-      { label: "Comandos rápidos", icon: "cmd", kbd: "Ctrl+K", onClick: () => T.palette.open() },
-      { label: "Favoritos", icon: "bookmark", kbd: "Ctrl+B", onClick: () => A.togglePanel("bookmarks") },
-      { label: "Histórico", icon: "history", kbd: "Ctrl+H", onClick: () => A.togglePanel("history") },
-      { label: "Downloads", icon: "download", kbd: "Ctrl+J", onClick: () => A.togglePanel("downloads") },
-      { sep: true },
-      { label: "Configurações", icon: "sliders", kbd: "Ctrl+,", onClick: () => A.openInternal("tandem://settings") },
-      { label: "Atalhos de teclado", icon: "keyboard", onClick: () => A.openInternal("tandem://settings", "atalhos") },
-    ], "right");
-  }
+  const mainMenu = (anchor) => T.mainmenu.open(anchor);
 
   T.addressbar = { build, render, focus, mainMenu, onAnswer, isFocused: () => document.activeElement === el.input, closeSuggestions: closeDD, isOpen: () => el.dd.classList.contains("on") };
 })((window.T = window.T || {}));

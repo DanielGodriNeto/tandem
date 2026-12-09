@@ -1,0 +1,62 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><script src="harness.js"></script>
+<style>iframe{width:1400px;height:700px;border:0}</style></head>
+<body>
+<iframe id="f" src="../index.html"></iframe>
+<script>
+// Main menu: Vivaldi-style top level with submenus, keyboard navigation, and the zoom "Redefinir" button.
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+T_TEST(async () => {
+  const f = document.getElementById('f');
+  await wait(1500);
+  const w = f.contentWindow, d = f.contentDocument, T = w.T;
+  const press = (k) => d.querySelector('.menu').dispatchEvent(new w.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  const menus = () => d.querySelectorAll('.menu');
+  const hot = () => { const m = [...menus()].pop(); const h = m.querySelector('.mi.hot'); return h ? h.querySelector('.lbl').textContent : null; };
+
+  d.querySelector('.logo-btn').click();
+  await wait(300);
+  const top = [...menus()[0].querySelectorAll('.mi .lbl')].map((n) => n.textContent);
+  assert(top.join(',') === 'Arquivo,Editar,Exibir,Favoritos,Ferramentas,Janela,Ajuda', 'top level: ' + top);
+  assert(menus().length === 1, 'no submenu yet');
+
+  press('ArrowDown'); press('ArrowDown');
+  assert(hot() === 'Editar', 'two ArrowDown reach Editar: ' + hot());
+  press('ArrowRight'); await wait(100);
+  assert(menus().length === 2, 'ArrowRight opens the submenu');
+  assert(hot() === 'Localizar na página', 'first submenu entry is hot: ' + hot());
+  press('ArrowDown'); await wait(50);
+  assert(hot() !== 'Localizar na página', 'ArrowDown moves inside the submenu');
+  press('ArrowLeft'); await wait(100);
+  assert(menus().length === 1 && hot() === 'Editar', 'ArrowLeft closes the submenu, parent keeps focus: ' + hot());
+
+  press('ArrowRight'); await wait(100);
+  assert(menus().length === 2, 'reopened');
+  press('Escape'); await wait(100);
+  assert(menus().length === 1, 'Esc closes only the submenu');
+  press('Escape'); await wait(100);
+  assert(menus().length === 0, 'second Esc closes the menu');
+
+  // Hover opens a submenu.
+  d.querySelector('.logo-btn').click();
+  await wait(300);
+  menus()[0].querySelectorAll('.mi')[0].dispatchEvent(new w.PointerEvent('pointerenter', { bubbles: false }));
+  await wait(100);
+  assert(menus().length === 2, 'hover opens the submenu');
+  T.menus.close();
+
+  // Every action the old flat menu had stays reachable.
+  const all = [];
+  const walk = (items) => items.forEach((i) => { if (i.sub) walk(i.sub); else if (i.label) all.push(i.label); });
+  walk(T.mainmenu.items({ id: 1, url: 'https://example.com/', title: 'x' }, false));
+  ['Nova aba', 'Reabrir aba fechada', 'Modo leitura', 'Salvar na lista de leitura', 'Anotar esta página', 'Imprimir…', 'Salvar como PDF',
+    'Aumentar zoom', 'Diminuir zoom', 'Comandos rápidos', 'Favoritos', 'Histórico', 'Downloads', 'Configurações', 'Atalhos de teclado']
+    .forEach((l) => assert(all.includes(l), 'still reachable: ' + l));
+
+  // Zoom "Redefinir": visible only when the zoom is not 100%.
+  const reset = d.querySelector('.st-zoom .btn');
+  assert(reset && w.getComputedStyle(reset).visibility === 'hidden', 'Redefinir hidden at 100%');
+  assert(reset.title && reset.title.length > 0, 'Redefinir has a tooltip');
+});
+</script>
+</body></html>
