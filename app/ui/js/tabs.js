@@ -253,7 +253,7 @@
     if (g) lastInStack.set(name, act.id);
     const open = !!g;
     if (g) {
-      const chip = h("button", { class: "gchip", title: "Grupo: " + g.name + ". Clique para renomear", onClick: () => T.actions.renameGroup(g.name), onContextMenu: (e) => { e.preventDefault(); groupMenu(g.name, e.clientX, e.clientY); } }, h("span", { class: "ellipsis" }, g.name));
+      const chip = h("button", { class: "gchip", title: "Grupo: " + g.name + ". Clique para renomear", onClick: () => T.actions.renameGroup(g.name), onContextMenu: (e) => { e.preventDefault(); groupMenu(g.name, e.clientX, e.clientY); } }, h("span", { class: "ellipsis" }, g.name), h("span", { class: "cnt" }, g.tabs.length));
       wireChipDrop(chip, g.name);
       const inner = h("div", { class: "sb-in" }, h("div", { class: "sb-row", style: { "--gc": S.groupInfo(g.name).color } }, chip, h("div", { class: "stack-tabs sb-tabs", role: "tablist", "aria-label": "Abas da pilha" }, g.tabs.map((t) => tabEl(t, false)))));
       mount(bar, inner);

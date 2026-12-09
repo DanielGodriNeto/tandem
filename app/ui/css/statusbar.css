@@ -1,5 +1,5 @@
-#statusbar{display:flex;align-items:center;gap:.5rem;height:var(--status-h);padding:0 .5rem;background:var(--bg0);border-top:1px solid var(--line);font-size:.71875rem;color:var(--text-3);position:relative;min-width:0}
-#statusbar .ibtn{width:1.75rem;height:1.5rem;border-radius:var(--r-sm);color:var(--text-2)}
+#statusbar{display:flex;align-items:center;gap:.1875rem;height:var(--status-h);padding:0 .25rem;background:var(--bg0);border-top:1px solid var(--line);font-size:.71875rem;color:var(--text-3);position:relative;min-width:0}
+#statusbar .ibtn{width:2.125rem;height:1.75rem;border-radius:.5rem;color:var(--text-2)}
 #statusbar .ibtn:hover{background:var(--bg3);color:var(--text)}
 .st-info{display:flex;align-items:center;gap:.5rem;min-width:0;flex:1}
 .st-right{display:flex;align-items:center;gap:.25rem;flex:none}
