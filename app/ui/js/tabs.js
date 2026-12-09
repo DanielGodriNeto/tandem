@@ -396,8 +396,6 @@
     scroll.scrollLeft = keep;
     scroll.addEventListener("scroll", () => updateOverflow(wrap, scroll), { passive: true });
     scroll.addEventListener("wheel", (e) => { if (e.deltaY && !e.shiftKey) { scroll.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
-    wrap.addEventListener("dblclick", (e) => { if (e.target === wrap || e.target === scroll) T.actions.newTab(); });
-    spacer.addEventListener("dblclick", () => T.actions.newTab());
     revealActive(scroll);
     updateOverflow(wrap, scroll);
     animateStrip(scroll, false);

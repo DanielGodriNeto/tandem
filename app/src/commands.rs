@@ -5,6 +5,7 @@ use std::process::Command;
 
 use serde::Deserialize;
 use serde_json::Value;
+use winit::window::ResizeDirection;
 
 use crate::engine::Bounds;
 use crate::library::{self, Dirty};
@@ -437,6 +438,38 @@ impl Model {
 }
 
 /// The toast after a capture was saved (or not); shows the file name only.
+/// Commands for the native window itself (docs/IPC.md, "Janela"). The model never sees them.
+#[derive(Deserialize)]
+#[serde(tag = "cmd", rename_all = "snake_case")]
+pub enum WindowCommand {
+    WindowDrag,
+    WindowResize { direction: String },
+    WindowMinimize,
+    WindowToggleMaximize,
+    WindowClose,
+}
+
+impl WindowCommand {
+    pub fn parse(body: &str) -> Option<Self> {
+        serde_json::from_str(body).ok()
+    }
+}
+
+/// Maps the UI's compass name ("n", "se", ...) to the edge the window resizes from.
+pub fn resize_direction(name: &str) -> Option<ResizeDirection> {
+    Some(match name {
+        "n" => ResizeDirection::North,
+        "s" => ResizeDirection::South,
+        "e" => ResizeDirection::East,
+        "w" => ResizeDirection::West,
+        "ne" => ResizeDirection::NorthEast,
+        "nw" => ResizeDirection::NorthWest,
+        "se" => ResizeDirection::SouthEast,
+        "sw" => ResizeDirection::SouthWest,
+        _ => return None,
+    })
+}
+
 const UNPRINTABLE: &str = "Imprimir só funciona em abas Chromium abertas. Troque o motor da aba.";
 
 pub fn saved_capture_message(result: Result<std::path::PathBuf, &'static str>) -> String {
@@ -458,6 +491,31 @@ mod tests {
         let ok = saved_capture_message(Ok(std::path::PathBuf::from("C:/p/Godri a.png")));
         assert_eq!(ok, "Captura salva em Imagens\\Godri: Godri a.png");
         assert!(saved_capture_message(Err("write_failed")).starts_with("Não foi possível"));
+    }
+
+    #[test]
+    fn parses_window_commands() {
+        assert!(matches!(WindowCommand::parse(r#"{"cmd":"window_drag"}"#), Some(WindowCommand::WindowDrag)));
+        assert!(matches!(WindowCommand::parse(r#"{"cmd":"window_minimize"}"#), Some(WindowCommand::WindowMinimize)));
+        assert!(matches!(WindowCommand::parse(r#"{"cmd":"window_toggle_maximize"}"#), Some(WindowCommand::WindowToggleMaximize)));
+        assert!(matches!(WindowCommand::parse(r#"{"cmd":"window_close"}"#), Some(WindowCommand::WindowClose)));
+        assert!(matches!(
+            WindowCommand::parse(r#"{"cmd":"window_resize","direction":"se"}"#),
+            Some(WindowCommand::WindowResize { .. })
+        ));
+        assert!(WindowCommand::parse(r#"{"cmd":"window_resize"}"#).is_none());
+        assert!(WindowCommand::parse(r#"{"cmd":"new_tab"}"#).is_none());
+        assert!(UiCommand::parse(r#"{"cmd":"window_close"}"#).is_none());
+    }
+
+    #[test]
+    fn resize_directions_cover_the_compass_and_reject_the_rest() {
+        for name in ["n", "s", "e", "w", "ne", "nw", "se", "sw"] {
+            assert!(resize_direction(name).is_some(), "{name}");
+        }
+        assert!(matches!(resize_direction("se"), Some(ResizeDirection::SouthEast)));
+        assert!(resize_direction("up").is_none());
+        assert!(resize_direction("").is_none());
     }
 
     fn parse(body: &str) -> Option<UiCommand> {

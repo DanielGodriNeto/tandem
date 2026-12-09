@@ -122,3 +122,19 @@
 .stack-head.dropt{outline:2px solid var(--accent-fg);outline-offset:-2px}
 .tab.tiled::after{content:"";position:absolute;left:.5rem;right:.5rem;bottom:0;height:2px;border-radius:2px 2px 0 0;background:var(--accent)}
 .tab.picked{box-shadow:inset 0 0 0 1.5px var(--accent-line);background:var(--bg3)}
+
+/* Frameless window: the controls sit over the right end of the top bar; edges resize. */
+#app[data-tabpos=top] #tabbar,#app:not([data-tabpos=top]) #toolbar{padding-right:calc(138px + .25rem)}
+#winctl{position:fixed;top:0;right:0;z-index:200;display:flex;height:var(--tabbar-h)}
+#app:not([data-tabpos=top]) ~ #winctl{height:var(--toolbar-h)}
+.winbtn{width:46px;height:100%;display:grid;place-items:center;color:var(--text-2);background:none}
+.winbtn:hover{background:var(--bg3);color:var(--text)}
+.winbtn.close:hover{background:#c42b1c;color:#fff}
+.wedge{position:fixed;z-index:300}
+.wedge.n,.wedge.s{left:6px;right:6px;height:6px;cursor:ns-resize}
+.wedge.e,.wedge.w{top:6px;bottom:6px;width:6px;cursor:ew-resize}
+.wedge.n{top:0}.wedge.s{bottom:0}.wedge.e{right:0}.wedge.w{left:0}
+.wedge.ne,.wedge.nw,.wedge.se,.wedge.sw{width:6px;height:6px}
+.wedge.ne{top:0;right:0;cursor:nesw-resize}.wedge.sw{bottom:0;left:0;cursor:nesw-resize}
+.wedge.nw{top:0;left:0;cursor:nwse-resize}.wedge.se{bottom:0;right:0;cursor:nwse-resize}
+[data-maximized=true] .wedge{display:none}

@@ -74,10 +74,21 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
 | `download_open` | `id` | open the file's folder |
 | `group_rename` | `from, to` | |
 
+### Janela (frameless; the core handles these, the model never sees them)
+
+| cmd | fields | notes |
+|---|---|---|
+| `window_drag` | | `pointerdown` (left button) on the empty bar; the core calls `drag_window()` |
+| `window_resize` | `direction` | `n s e w ne nw se sw`; `pointerdown` on a 6 px edge; `drag_resize_window()` |
+| `window_minimize` | | |
+| `window_toggle_maximize` | | also sent by a double click on the empty bar |
+| `window_close` | | exits the app like the old close button |
+
 ## core → UI
 
 - `window.tandem.onState(state)` — full snapshot, sent after every change.
 - `window.tandem.onToast(text)` — short user message.
+- `window.tandem.onWindowState({maximized})` — sent on every window resize; the UI switches the maximize/restore icon and hides the resize edges while maximized.
 - `window.tandem.onThumb(id, dataUrl)` — page picture (JPEG data URL, full size) of the active Chromium tab, sent about a second after a page finishes loading or a tab is shown (at most every 4 s per tab). The UI shrinks it, keeps at most 40 in memory and never saves them.
 - `window.tandem.onKey({key, ctrlKey, shiftKey, altKey})` — a shortcut the user pressed while a Chromium page had the keyboard. The core keeps only Godri-owned combinations (`shortcut_keys.rs`), moves focus to the UI and sends them here; the UI replays them as a `keydown` on the window.
 - `window.tandem.onCapture(dataUrl, mode)` — PNG data URL of the page; `mode` is `"crop"` (answer to `area`) or `"copy"` (answer to `copy`).

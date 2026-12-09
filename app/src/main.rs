@@ -64,9 +64,10 @@ use winit::application::ApplicationHandler;
 use winit::dpi::LogicalSize;
 use winit::event::WindowEvent;
 use winit::event_loop::{ActiveEventLoop, EventLoop, EventLoopProxy};
+use winit::platform::windows::WindowAttributesExtWindows;
 use winit::window::{Window, WindowId};
 
-use commands::UiCommand;
+use commands::{UiCommand, WindowCommand};
 use downloads::Downloads;
 use engine::Bounds;
 use factory::EngineFactory;
@@ -184,6 +185,8 @@ impl Browser {
     fn new(event_loop: &ActiveEventLoop, proxy: EventLoopProxy<UserEvent>) -> Self {
         let attrs = Window::default_attributes()
             .with_title("Godri")
+            .with_decorations(false)
+            .with_undecorated_shadow(true)
             .with_window_icon(app_icon())
             .with_inner_size(LogicalSize::new(1400.0, 880.0));
         let window = Rc::new(event_loop.create_window(attrs).expect("main window"));
@@ -313,7 +316,41 @@ impl Browser {
         let _ = self.ui.evaluate_script(&script);
     }
 
-    fn on_ui(&mut self, body: &str) {
+    /// Runs a native window command. Returns `true` when the app must quit.
+    fn on_window(&self, cmd: WindowCommand) -> bool {
+        match cmd {
+            WindowCommand::WindowDrag => {
+                let _ = self.window.drag_window();
+            }
+            WindowCommand::WindowResize { direction } => {
+                if let Some(direction) = commands::resize_direction(&direction) {
+                    let _ = self.window.drag_resize_window(direction);
+                }
+            }
+            WindowCommand::WindowMinimize => self.window.set_minimized(true),
+            WindowCommand::WindowToggleMaximize => self.window.set_maximized(!self.window.is_maximized()),
+            WindowCommand::WindowClose => return true,
+        }
+        false
+    }
+
+    /// Tells the UI whether the window is maximized, so the button shows the right icon.
+    fn push_window_state(&self) {
+        let maximized = self.window.is_maximized();
+        let script = format!("window.tandem && window.tandem.onWindowState && window.tandem.onWindowState({{maximized:{maximized}}})");
+        let _ = self.ui.evaluate_script(&script);
+    }
+
+    /// Handles one UI message. Returns `true` when the app must quit.
+    fn on_ui(&mut self, body: &str) -> bool {
+        if let Some(cmd) = WindowCommand::parse(body) {
+            return self.on_window(cmd);
+        }
+        self.on_model_command(body);
+        false
+    }
+
+    fn on_model_command(&mut self, body: &str) {
         let Some(cmd) = UiCommand::parse(body) else { return };
         let silent = cmd.is_silent();
         let toast = self.model.dispatch(cmd, unix_now());
@@ -329,6 +366,7 @@ impl Browser {
     fn on_resize(&mut self) {
         let _ = self.ui.set_bounds(full_rect(&self.window));
         self.model.tabs.reapply_layout();
+        self.push_window_state();
     }
 }
 
@@ -395,7 +433,7 @@ impl ApplicationHandler<UserEvent> for App {
         }
     }
 
-    fn user_event(&mut self, _: &ActiveEventLoop, event: UserEvent) {
+    fn user_event(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
         let Self::Running(b) = self else { return };
         match event {
             UserEvent::ServoWake => b.model.tabs.servo_host().spin(),
@@ -416,7 +454,11 @@ impl ApplicationHandler<UserEvent> for App {
                     b.toast(&message);
                 }
             }
-            UserEvent::Ui(body) => b.on_ui(&body),
+            UserEvent::Ui(body) => {
+                if b.on_ui(&body) {
+                    event_loop.exit();
+                }
+            }
             UserEvent::FindResult(json) => b.find_result(&json),
             UserEvent::CaptureDue(id) => b.model.tabs.capture_thumb(id),
             UserEvent::Thumb(id, jpeg) => b.thumb(id, &jpeg),
