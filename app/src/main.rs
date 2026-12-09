@@ -12,6 +12,7 @@ mod closed;
 mod commands;
 mod cookie_transfer;
 mod cosmetic;
+mod download_dir;
 mod downloads;
 mod engine;
 mod factory;

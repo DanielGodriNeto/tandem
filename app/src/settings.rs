@@ -112,6 +112,12 @@ impl Settings {
         self.0.get("gestures").and_then(Value::as_bool).unwrap_or(true)
     }
 
+    /// The downloads folder the user chose, as text; empty means the default folder.
+    /// Validation happens where it is used (`download_dir::resolve`).
+    pub fn download_dir(&self) -> Option<&str> {
+        self.0.get("downloadDir").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty())
+    }
+
     pub fn restore_session(&self) -> bool {
         self.0.get("restoreSession").and_then(Value::as_bool).unwrap_or(true)
     }
@@ -180,6 +186,14 @@ mod tests {
 
     fn settings(v: Value) -> Settings {
         Settings::from_value(v).unwrap()
+    }
+
+    #[test]
+    fn download_dir_is_the_trimmed_text_or_none() {
+        assert_eq!(Settings::default().download_dir(), None);
+        assert_eq!(settings(json!({"downloadDir": ""})).download_dir(), None);
+        assert_eq!(settings(json!({"downloadDir": 4})).download_dir(), None);
+        assert_eq!(settings(json!({"downloadDir": " D:/Dl "})).download_dir(), Some("D:/Dl"));
     }
 
     #[test]
