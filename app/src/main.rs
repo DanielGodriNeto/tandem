@@ -34,6 +34,7 @@ mod servo_engine;
 mod servo_menu;
 mod scriptlets;
 mod session;
+mod site_prefs;
 mod settings;
 mod shortcut_keys;
 mod state;

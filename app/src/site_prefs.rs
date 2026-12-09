@@ -1,0 +1,204 @@
+//! Per-site preferences (the page actions menu): a remembered zoom, images off, scripts off.
+//! One entry per host, keyed by the lowercase host name without a leading `www.`. This
+//! module keeps and checks the list; the engines read it through `for_url`.
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::store;
+
+const FILE: &str = "site_prefs.json";
+/// Most sites with a preference; a new site is refused above this.
+pub const MAX_SITES: usize = 500;
+pub const MIN_ZOOM: f64 = 0.25;
+pub const MAX_ZOOM: f64 = 5.0;
+
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct SitePref {
+    /// Remembered page zoom; `None` leaves the tab's own zoom alone.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub zoom: Option<f64>,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub no_images: bool,
+    #[serde(default, skip_serializing_if = "is_false")]
+    pub no_scripts: bool,
+}
+
+fn is_false(value: &bool) -> bool {
+    !*value
+}
+
+impl SitePref {
+    fn is_default(&self) -> bool {
+        *self == Self::default()
+    }
+}
+
+/// The key for the page at `url`: its host, lowercase, without `www.`. `None` for anything
+/// but an http(s) page with a plausible host name (internal pages, IP literals in brackets).
+pub fn key_of(url: &str) -> Option<String> {
+    let parsed = url::Url::parse(url).ok()?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return None;
+    }
+    let host = parsed.host_str()?.to_ascii_lowercase();
+    let host = host.strip_prefix("www.").unwrap_or(&host);
+    crate::settings::is_host_name(host).then(|| host.to_string())
+}
+
+/// A zoom level inside the limits, to two decimals; `None` for NaN or infinity.
+pub fn clamp_zoom(level: f64) -> Option<f64> {
+    level.is_finite().then(|| (level.clamp(MIN_ZOOM, MAX_ZOOM) * 100.0).round() / 100.0)
+}
+
+#[derive(Debug, Default)]
+pub struct SitePrefs {
+    sites: BTreeMap<String, SitePref>,
+}
+
+impl SitePrefs {
+    /// Keeps only entries with a valid key and no default values, and at most `MAX_SITES`.
+    fn from_map(map: BTreeMap<String, SitePref>) -> Self {
+        let valid = |(key, pref): &(String, SitePref)| {
+            crate::settings::is_host_name(key) && !key.starts_with("www.") && !pref.is_default() && pref.zoom.is_none_or(|z| clamp_zoom(z) == Some(z))
+        };
+        Self { sites: map.into_iter().filter(valid).take(MAX_SITES).collect() }
+    }
+
+    pub fn get(&self, key: &str) -> SitePref {
+        self.sites.get(key).cloned().unwrap_or_default()
+    }
+
+    /// The preference for the page at `url`; the default when the site has none.
+    pub fn for_url(&self, url: &str) -> SitePref {
+        key_of(url).map(|key| self.get(&key)).unwrap_or_default()
+    }
+
+    /// Changes `key`'s preference with `change`; an entry that ends up with nothing set is
+    /// removed. False (nothing changed) when `key` is new and the list is full.
+    pub fn update(&mut self, key: &str, change: impl FnOnce(&mut SitePref)) -> bool {
+        if !self.sites.contains_key(key) && self.sites.len() >= MAX_SITES {
+            return false;
+        }
+        let mut pref = self.get(key);
+        change(&mut pref);
+        if pref.is_default() {
+            self.sites.remove(key);
+        } else {
+            self.sites.insert(key.to_string(), pref);
+        }
+        true
+    }
+
+    /// Remembers `level` for the site; 100% forgets it.
+    pub fn set_zoom(&mut self, key: &str, level: f64) -> bool {
+        let Some(level) = clamp_zoom(level) else { return false };
+        self.update(key, |pref| pref.zoom = (level != 1.0).then_some(level))
+    }
+
+    /// Forgets everything about the site.
+    pub fn reset(&mut self, key: &str) {
+        self.sites.remove(key);
+    }
+
+    pub fn len(&self) -> usize {
+        self.sites.len()
+    }
+}
+
+pub fn load() -> SitePrefs {
+    store::load::<BTreeMap<String, SitePref>>(FILE).map(SitePrefs::from_map).unwrap_or_default()
+}
+
+pub fn save(prefs: &SitePrefs) {
+    store::save(FILE, &prefs.sites);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn keys_are_lowercase_hosts_without_www() {
+        assert_eq!(key_of("https://WWW.Example.com/a?b#c").as_deref(), Some("example.com"));
+        assert_eq!(key_of("http://sub.example.com:8080/").as_deref(), Some("sub.example.com"));
+        assert_eq!(key_of("https://192.168.0.1/").as_deref(), Some("192.168.0.1"));
+    }
+
+    #[test]
+    fn only_web_pages_have_keys() {
+        for url in ["tandem://start", "file:///C:/x.html", "about:blank", "javascript:alert(1)", "not a url", "https://[::1]/", ""] {
+            assert_eq!(key_of(url), None, "{url}");
+        }
+    }
+
+    #[test]
+    fn defaults_leave_no_entry() {
+        let mut prefs = SitePrefs::default();
+        assert!(prefs.update("a.com", |p| p.no_images = true));
+        assert_eq!(prefs.len(), 1);
+        assert!(prefs.update("a.com", |p| p.no_images = false));
+        assert_eq!(prefs.len(), 0);
+        assert_eq!(prefs.get("a.com"), SitePref::default());
+    }
+
+    #[test]
+    fn zoom_is_clamped_rounded_and_forgotten_at_100() {
+        let mut prefs = SitePrefs::default();
+        assert!(prefs.set_zoom("a.com", 9.0));
+        assert_eq!(prefs.get("a.com").zoom, Some(5.0));
+        assert!(prefs.set_zoom("a.com", 1.256));
+        assert_eq!(prefs.get("a.com").zoom, Some(1.26));
+        assert!(prefs.set_zoom("a.com", 1.0));
+        assert_eq!(prefs.len(), 0);
+        assert!(!prefs.set_zoom("a.com", f64::NAN));
+        assert!(!prefs.set_zoom("a.com", f64::INFINITY));
+        assert_eq!(prefs.len(), 0);
+    }
+
+    #[test]
+    fn a_full_list_refuses_new_sites_but_keeps_editing_old_ones() {
+        let mut prefs = SitePrefs::default();
+        for n in 0..MAX_SITES {
+            assert!(prefs.update(&format!("s{n}.example"), |p| p.no_scripts = true));
+        }
+        assert!(!prefs.update("new.example", |p| p.no_scripts = true));
+        assert!(prefs.update("s0.example", |p| p.no_images = true));
+        prefs.reset("s1.example");
+        assert!(prefs.update("new.example", |p| p.no_scripts = true));
+        assert_eq!(prefs.len(), MAX_SITES);
+    }
+
+    #[test]
+    fn the_preference_follows_the_page_address() {
+        let mut prefs = SitePrefs::default();
+        prefs.update("example.com", |p| p.no_images = true);
+        assert!(prefs.for_url("https://www.example.com/x").no_images);
+        assert!(!prefs.for_url("https://other.com/").no_images);
+        assert_eq!(prefs.for_url("tandem://start"), SitePref::default());
+    }
+
+    #[test]
+    fn a_saved_file_is_checked_when_read() {
+        let json = r#"{
+            "good.com": {"zoom": 1.5, "no_images": true},
+            "www.bad.com": {"no_images": true},
+            "bad host": {"no_images": true},
+            "empty.com": {},
+            "far.com": {"zoom": 90.0},
+            "long.com": {"zoom": 1.234567},
+            "x/y": {"no_scripts": true}
+        }"#;
+        let prefs = SitePrefs::from_map(serde_json::from_str(json).unwrap());
+        assert_eq!(prefs.len(), 1);
+        assert_eq!(prefs.get("good.com").zoom, Some(1.5));
+    }
+
+    #[test]
+    fn the_file_holds_only_what_is_set() {
+        let mut prefs = SitePrefs::default();
+        prefs.update("a.com", |p| p.no_scripts = true);
+        assert_eq!(serde_json::to_string(&prefs.sites).unwrap(), r#"{"a.com":{"no_scripts":true}}"#);
+    }
+}

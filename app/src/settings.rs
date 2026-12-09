@@ -14,7 +14,7 @@ const DEFAULT_AGENT_MAX_TABS: usize = 8;
 const MAX_ADBLOCK_ALLOW: usize = 500;
 
 /// A plausible DNS name: letters, digits, dots and hyphens, 253 characters at most.
-fn is_host_name(host: &str) -> bool {
+pub(crate) fn is_host_name(host: &str) -> bool {
     !host.is_empty()
         && host.len() <= 253
         && !host.starts_with('.')
