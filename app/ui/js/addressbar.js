@@ -159,6 +159,7 @@
 
   function engineBadge(t) {
     const e = t ? t.engine : "internal";
+    el.badge.style.display = S.settings().showTechDetails ? "" : "none";
     const name = e === "servo" ? "SERVO" : e === "chromium" ? "CHROMIUM" : "INTERNO";
     el.badge.replaceChildren(h("span", { class: "dot " + (e === "internal" ? "" : e) }), name);
     el.badge.disabled = e === "internal";

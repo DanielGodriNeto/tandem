@@ -57,12 +57,16 @@
     el.zoomBox.classList.toggle("off", internal);
     if (!dragging) paintZoom(internal ? 1 : t.zoom || 1);
     el.progress.classList.toggle("on", !!(t && t.loading));
-    const eng = internal ? "Interno" : t.engine === "servo" ? "Servo" : "Chromium";
-    mount(el.info, hoverSpan(t),
-      h("span", { style: { display: "inline-flex", alignItems: "center", gap: ".375rem" } }, h("span", { class: "dot " + (internal ? "" : t.engine) }), h("span", { style: { color: "var(--text-2)" } }, eng)),
-      h("span", { class: "sep" }),
+    const tech = !!S.settings().showTechDetails;
+    mount(el.info, hoverSpan(t), tech ? engineLabel(t, internal) : null, tech ? h("span", { class: "sep" }) : null,
       h("span", { class: "ellipsis num" }, S.wsTabs().length + " abas em " + (S.ui.workspace || "Geral")));
+    el.mem.style.display = tech ? "" : "none";
     el.mem.textContent = m.appMB + " MB" + (m.hibernatedTabs ? " · " + m.hibernatedTabs + (m.hibernatedTabs === 1 ? " hibernada" : " hibernadas") : "");
+  }
+
+  function engineLabel(t, internal) {
+    const eng = internal ? "Interno" : t.engine === "servo" ? "Servo" : "Chromium";
+    return h("span", { style: { display: "inline-flex", alignItems: "center", gap: ".375rem" } }, h("span", { class: "dot " + (internal ? "" : t.engine) }), h("span", { style: { color: "var(--text-2)" } }, eng));
   }
 
   T.statusbar = { build, render };

@@ -325,11 +325,12 @@
       R({ label: "Apelidos de busca", desc: "Na barra de endereço, digite o apelido, um espaço e a busca. Ex.: g rust abre a busca do Google.", type: "custom", col: true, kw: "nickname apelido atalho busca", render: nicknamesCtl }),
       R({ label: "Mecanismos personalizados", desc: "Crie o seu: nome, apelido e o endereço da busca com %s no lugar do texto. O apelido funciona na barra de endereço e o mecanismo pode ser o padrão acima.", type: "custom", col: true, kw: "custom engine mecanismo personalizado busca nickname apelido", render: enginesCtl }),
     ] },
-    { id: "motores", title: "Motores", icon: "bolt", lead: "Quem desenha as páginas. Você pode trocar o motor de uma aba a qualquer momento pelo selo na barra de endereço.", rows: [
+    { id: "motores", title: "Motores", icon: "bolt", lead: "Opções avançadas: quem desenha as páginas e detalhes técnicos. O Godri escolhe o motor sozinho.", rows: [
       R({ label: "Política de motor", type: "opts", col: true, path: "enginePolicy", kw: "servo chromium motor engine automático", options: [
         ["auto", "Automático", "O Godri escolhe por página: Servo para o que ele renderiza bem, Chromium para o resto.", ""],
         ["servo", "Sempre Servo", "Motor em Rust, leve e independente. Algumas páginas complexas podem quebrar.", "servo"],
         ["chromium", "Sempre Chromium", "Máxima compatibilidade com a web, com mais memória.", "chromium"]] }),
+      R({ label: "Mostrar detalhes técnicos", desc: "Mostra o motor da página (Servo ou Chromium) na barra de endereço e na barra de status, e o uso de memória. Desligado, o Godri escolhe o motor sozinho.", type: "toggle", path: "showTechDetails", kw: "motor engine memória chromium servo técnico" }),
       R({ label: "Gestos do mouse", desc: "Segure o botão direito e arraste: para a esquerda volta, para a direita avança, para cima abre uma aba, para baixo e depois para a direita fecha a aba. Só em abas Chromium; o Servo não tem gestos.", type: "toggle", path: "gestures", kw: "gesto mouse arrastar gesture" }),
     ] },
     { id: "privacidade", title: "Privacidade", icon: "shield", lead: "O que o Godri guarda e o que sai da sua máquina.", rows: [
