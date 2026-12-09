@@ -11,6 +11,19 @@ Base: [VIVALDI-GAP.md](VIVALDI-GAP.md). Os números (#1, #2…) apontam para as 
 - Compilar e rodar o app sempre com janela oculta (`scripts/capture.ps1`, `Start-Process -WindowStyle Hidden`).
 - Itens marcados **R4** (dados pessoais ou código de terceiros) exigem plano + revisão de segurança antes do merge.
 
+## Princípios (pedido do usuário, 2026-12-09)
+- Navegador para qualquer pessoa: nada técnico na tela (motor, memória, contadores) fora de "Mostrar detalhes técnicos".
+- Grupos automáticos aceitos por padrão; mover a aba ensina o modelo local.
+- Todo ícone com dica (nome + atalho); painel vazio com ilustração + uma frase.
+- Referência visual: `docs/vivaldi-vault/` (prints do Vivaldi por feature).
+
+## Feito fora das partes
+- [x] Grupos silenciosos, abas limpas, logo + espaços no canto (`522e1c1`, `4d69915`)
+- [x] Detalhes técnicos escondidos atrás de opção (`1171f96`)
+- [x] Menus por cima da página, versão 1: a página some enquanto o menu está aberto (`221cc9a`)
+- [ ] Menus por cima da página, versão 2: página continua visível (em andamento)
+- [x] Modo de controle para testes: `TANDEM_DEVTOOLS_PORT` + `scripts/ui-drive.mjs` (`f80bbbe`)
+
 ---
 
 ## Parte 1: janela (fundação)
