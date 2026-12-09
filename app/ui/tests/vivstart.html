@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><script src="harness.js"></script>
+<style>iframe{width:1400px;height:900px;border:0}</style></head>
+<body>
+<iframe id="f" src="../index.html"></iframe>
+<script>
+// Start page metrics measured on a real Vivaldi 8 at 1.5x: 45px search box (14px radius, ~726px wide),
+// 106px speed-dial pitch, tab pill ~34px, widgets with an 8px radius and plain (not uppercase) titles,
+// "+ Shortcut | + Widget" bar 40px tall with a divider.
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+T_TEST(async () => {
+  const f = document.getElementById('f');
+  await wait(1500);
+  const w = f.contentWindow, d = f.contentDocument, T = w.T;
+  T.actions.openInternal('tandem://start');
+  await wait(300);
+  T.content.render();
+  await wait(300);
+  const cs = (e, p) => w.getComputedStyle(e)[p];
+  const box = d.querySelector('.st-search input');
+  assert(box, 'start page search rendered');
+  const r = box.getBoundingClientRect();
+  assert(Math.abs(r.height - 45) <= 1 && Math.abs(r.width - 726) <= 2, 'search 726x45: ' + r.width + 'x' + r.height);
+  assert(parseFloat(cs(box, 'borderTopLeftRadius')) === 14, 'search radius 14');
+  const tiles = [...d.querySelectorAll('.dial .tile')];
+  assert(tiles.length >= 2, 'speed dial tiles');
+  const pitch = tiles[1].getBoundingClientRect().left - tiles[0].getBoundingClientRect().left;
+  assert(Math.abs(pitch - 106) <= 1, 'dial pitch 106: ' + pitch);
+  const fav = tiles[0].querySelector('.fav').getBoundingClientRect();
+  assert(Math.abs(fav.width - 47) <= 1 && Math.abs(fav.height - 47) <= 1, 'dial icon 47px: ' + fav.width);
+  const head = d.querySelector('.dial-head').getBoundingClientRect();
+  assert(Math.abs(head.height - 34) <= 1.5, 'tab pill ~34px: ' + head.height);
+  const wg = d.querySelector('.wg');
+  assert(wg && parseFloat(cs(wg, 'borderTopLeftRadius')) === 8, 'widget radius 8');
+  assert(cs(wg.querySelector('h3'), 'textTransform') === 'none', 'widget title is not uppercase');
+  const foot = d.querySelector('.st-foot').getBoundingClientRect();
+  assert(Math.abs(foot.height - 40) <= 1, 'bottom bar 40px: ' + foot.height);
+  assert(d.querySelectorAll('.st-foot .btn').length === 2, 'shortcut and widget buttons');
+});
+</script>
+</body></html>
