@@ -10,3 +10,4 @@ Ordem combinada com o dono (2026-12-09). Cada fase só começa quando a anterior
 
 ## Diário
 - 2026-12-09: Partes 3 e 4B no main (439 testes). Começou a fase 1: agentes A (segurança da Parte 3), B (ícones SVG) e C (medição de performance, só leitura).
+- 2026-12-09: Ícones (setas, imprimir, tamanho de texto) e segurança da Parte 3 (aviso do agente, limite de 200 MB ao extrair) no main. 442 testes. Rodando: Parte 4A (abas) e medição de performance.
