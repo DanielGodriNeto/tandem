@@ -23,7 +23,7 @@ Arquitetura atual (para as seções "como implementar"):
 | 6 | Lista do autocomplete | Painel largo, 1ª linha azul, selo "Bookmark", título + URL azul | Lista simples com cabeçalhos | P1 |
 | 7 | Senhas | Salva, preenche, gerenciador | Não existe | P0 |
 | 8 | Extensões | Chrome Web Store, ícones na barra | Não existe | P0 |
-| 9 | Menu "V" | Botão de menu no canto superior esquerdo | Seletor "Geral" (espaços) no lugar | P1 |
+| 9 | Menu "V" | Botão de menu no canto superior esquerdo | Feito, com submenus (ver "Menu principal e zoom") | P1 |
 | 10 | Abas | Largura fixa, ícone + título, ativa um tom mais clara | Etiquetas "Pilha/? Dev/? Lazer", tracejados, ✓/✕ soltos, bolinhas | P1 |
 | 11 | Pilhas de abas | Ícone de pilhas + aba com traço fino | Etiqueta colorida + contorno tracejado | P1 |
 | 12 | Barra de endereço | Fonte normal, domínio realçado | Monoespaçada em negrito | P1 |
@@ -327,4 +327,19 @@ Conferido no exe release, janela 1400x880 CSS a 1.5x, contra `docs/vivaldi-vault
 | Configurações | Item "Barra de endereço e busca" cortado sem reticências na coluna de 189 px | texto passava ~26 px da coluna | Igualado (reticências + dica com o nome inteiro) |
 | Menu principal, menu da aba, painéis (histórico, favoritos, downloads), barra de status, página inicial | Sem diferença medida além das já listadas | n/a | Conferido |
 
-Ainda diferente: o menu principal é uma lista plana (Vivaldi: Arquivo/Editar/Exibir...), o menu de contexto da página é nativo (fora da UI), a página inicial não tem o botão "Reset" de zoom nem o ícone de nuvem na barra de status.
+## Menu principal e zoom (2026-12-09, modo simulado)
+
+| Superfície | Antes | Agora | Estado |
+|---|---|---|---|
+| Menu principal (logo) | Lista plana de 17 itens | Arquivo, Editar, Exibir, Favoritos, Ferramentas, Janela, Ajuda, cada um com submenu (`mainmenu.js`). Todas as ações antigas seguem acessíveis. Topo sem ícones, texto a 48 px da borda, linhas de 28 px (medido na captura `31-menu-v.png`) | Igualado |
+| Submenus | Sem teclado | Abrem ao passar o mouse e com Seta direita (primeiro item já marcado); Seta esquerda ou Esc fecham um nível, Esc de novo fecha o menu | Igualado |
+| Zoom "Redefinir" | Já existia na barra de status, mas sem teste | Aparece só quando o zoom não é 100%, ao lado da régua, com dica; clique volta a 100% (teste `mainmenu.html`) | Igualado |
+
+Capturas: `docs/vivaldi-gap/tandem-menu-top.png`, `tandem-menu-submenu.png`, `tandem-statusbar-zoom.png`.
+
+Ainda diferente:
+- A captura do Vivaldi não mostra seta nos itens do topo (usa letras sublinhadas); mantivemos a seta para indicar o submenu.
+- O menu do topo tem 208 px de largura (mínimo de 13 rem de todos os menus); o do Vivaldi mede ~127 px.
+- Sem letras de atalho sublinhadas (Alt+letra).
+- O menu de contexto da página é nativo (fora da UI) e a página inicial não tem o ícone de nuvem na barra de status.
+- Conferido só no modo simulado; falta ver no exe real.
