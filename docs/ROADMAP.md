@@ -44,10 +44,10 @@ Uma frente só, porque tudo mexe em `main.rs`.
 ## Parte 3: senhas e extensões (paralela à Parte 2, **R4**)
 
 **Frente 3A (implementer)**: `webview2_ext.rs`, novo `extensions.rs`, `settings.js`
-- [ ] #7 fase A: ligar o salvar/preencher senhas nativo do WebView2
-- [ ] #8 Habilitar extensões no ambiente WebView2
-- [ ] #8 Instalar pelo ID ou link da Chrome Web Store (baixar o CRX, conferir a assinatura, descompactar)
-- [ ] #8 Tela de extensões: listar, ligar, remover; mostrar permissões antes de instalar
+- [x] #7 fase A: ligar o salvar/preencher senhas nativo do WebView2
+- [x] #8 Habilitar extensões no ambiente WebView2
+- [x] #8 Instalar pelo ID ou link da Chrome Web Store (baixar o CRX, conferir a assinatura, descompactar)
+- [x] #8 Tela de extensões: listar, ligar, remover; mostrar permissões antes de instalar
 - [ ] #8 Ícones na barra + popup em WebView flutuante (`toolbar.js`, depois da Parte 2C)
 - [ ] #8 Router manda a aba para o Chromium quando uma extensão precisa
 - [ ] Revisão de segurança (subagente reviewer) aprovada

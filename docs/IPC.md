@@ -170,3 +170,10 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
   }
 }
 ```
+
+## Extensões (Parte 3)
+
+UI para o núcleo: `ext_list`, `ext_install {text}` (ID ou link da Chrome Web Store), `ext_install_folder` (abre o seletor de pasta),
+`ext_set {id, enabled}`, `ext_remove {id}`. Núcleo para a UI: `window.tandem.onExtensions([{id, name, enabled}])`
+e `onToast`. A instalação sempre pede confirmação numa caixa nativa com as permissões do manifest.
+A opção `passwords` (padrão `true`) liga o salvar/preencher senhas do Chromium nas abas do usuário.
