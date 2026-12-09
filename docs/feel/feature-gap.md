@@ -57,7 +57,7 @@ Status: done / partial / missing. Effort: S (under a day), M (1-3 days), L (a we
 | Feature | Godri | Effort | Core | Notes |
 |---|---|---|---|---|
 | Light/dark/system theme, accent colour, density, UI zoom | done | | no | |
-| Theme scheduler (time-based) | done | | no | Light/dark at set times; sunrise/sunset missing. |
+| Theme scheduler (time-based) | done | | no | Light/dark at set times, or at sunrise and sunset of a city (Settings > Aparência > "Seguir o sol"; the city name goes once to the Open-Meteo geocoder, only name and position are kept; NOAA formula, within a few minutes, up to about ten at high latitudes in winter; polar day or night falls back to the fixed times). |
 | Full theme editor / theme sharing | missing | M | no | |
 | Keyboard shortcut editor | done | | no | Per-action rebind, conflict check, reset. Chords and mouse bindings missing. |
 | Mouse gestures | partial | | yes | Right-drag in Chromium tabs: left back, right forward, up new tab, down then right close tab. On by default, toggle in Settings > Motores. A script injected in each page tracks the drag; the context menu is suppressed only after a recognized gesture. Servo tabs have no gestures (no script injection). Not in iframes. Custom gestures and rocker gestures missing. |
@@ -67,14 +67,14 @@ Status: done / partial / missing. Effort: S (under a day), M (1-3 days), L (a we
 
 | Feature | Godri | Effort | Core | Notes |
 |---|---|---|---|---|
-| Ad and tracker blocker | partial | | yes | Off / trackers only / trackers and ads in Settings > Privacidade, per-site exceptions, shield with the blocked count in the address bar. Network rules (EasyList, EasyPrivacy through the `adblock` crate, downloaded on first enable and weekly, small bundled fallback) plus cosmetic filtering in Chromium tabs in ads mode (injected CSS at DOMContentLoaded and load; elements added later still show). Chromium (`WebResourceRequested`) and Servo (`load_web_resource`, subresources only). No cosmetic filtering in Servo tabs, no scriptlets; agent tabs and web panels are not filtered. |
+| Ad and tracker blocker | partial | | yes | Off / trackers only / trackers and ads in Settings > Privacidade, per-site exceptions, shield with the blocked count in the address bar. Network rules (EasyList, EasyPrivacy through the `adblock` crate, downloaded on first enable and weekly, small bundled fallback) plus cosmetic filtering in Chromium tabs in ads mode (injected CSS at DOMContentLoaded and load, then again, at most every 1.5 s and 40 times per page, when a page observer sees added nodes or class and id changes). Chromium (`WebResourceRequested`) and Servo (`load_web_resource`, subresources only). No cosmetic filtering in Servo tabs, no scriptlets; agent tabs and web panels are not filtered. |
 | Reader view | done | | yes | F9 or the toolbar button. Own extraction script (not Readability), Godri typography, A-/A+ and serif/sans. Chromium only; text drawn with `textContent`, https images only. |
 | Capture (page/area screenshot) | partial | | yes | Toolbar button, Ctrl+Shift+S (page) and Ctrl+Shift+A (area), both in the palette and rebindable. Saved as PNG in `Pictures\Godri`. Chromium tabs only; Servo capture needs a PNG encoder dependency (skipped). Full-page capture (DevTools protocol, capped at 8000 x 16000 CSS px and 32M pixels) and copy to clipboard (visible or full page) in the capture menu and palette. Annotation missing. |
 | Translate page | missing | L | yes | Own model or API; privacy decision. |
 | Notes on pages | partial | S | no | Notes panel done, no page-linked highlights. |
-| Page context menu | partial | | yes | Chromium tabs: open link in new tab / background / stack, copy link, save image (native entry kept), search selection, inspect, plus the native editing, back/forward/reload and print entries. Servo tabs get a smaller menu (back, forward, reload, link and image entries, editing, select all) drawn by Godri; servo 0.8 reports no selected text and has no inspector. |
+| Page context menu | partial | | yes | Chromium tabs: open link in new tab / background / stack, copy link, save image (native entry kept), search selection, inspect, plus the native editing, back/forward/reload and print entries. Native spell-check suggestions are kept (matched by name; not seen on a real misspelled word yet). Servo tabs get a smaller menu (back, forward, reload, link, image and search-selection entries, editing, select all) drawn by Godri; the selection is read with a script and is always searched, never opened as an address. servo 0.8 has no inspector. |
 | Find in page (Ctrl+F) | partial | S | yes | Find bar with counts, Enter/Shift+Enter, Esc. Chromium tabs only (script via `Engine::eval`); Servo missing: servo 0.8 has no find API, so Servo tabs keep the hint to switch engine. |
-| Print / save as PDF | partial | | yes | Ctrl+P (print dialog), menu and palette entries, "Salvar como PDF" to Downloads without overwriting. Chromium tabs only. Orientation, margins and backgrounds are settings; headers and footers and paper size use WebView2 defaults. |
+| Print / save as PDF | partial | | yes | Ctrl+P (print dialog), menu and palette entries, "Salvar como PDF" to Downloads without overwriting. Chromium tabs only. Orientation, margins, backgrounds, paper size (A4, Carta, Ofício) and header and footer are settings. |
 | Status bar | done | | no | Zoom, memory, clock. |
 | Context menus (tabs, groups) | done | | no | |
 | Downloads | done | | yes | |
@@ -95,6 +95,8 @@ Batch 5 (core and UI; `cargo test` 221 passed; UI checked headless against the m
 
 Batch 6 (core and UI; `cargo test` 271 passed): ad and tracker blocker for Chromium and Servo tabs with shield and settings, Chromium page context menu, print and save as PDF. Two review fixes: selected text is always searched, never read as an address; the PDF name reservation stops on real file errors and rejects every reserved Windows device name.
 
+Batch 8 (core and UI; `cargo test` 299 passed): throttled page observer for cosmetic filtering, Servo menu search and close notice, spell-check entries kept, PDF paper size and header and footer, side tab bar rows grow and shrink like the top bar, popup shadow blur lowered to the measured value, theme schedule by sunrise and sunset. The address dropdown rows (30px, UI font) were already done in batch 4.
+
 Batch 7 (core and UI; `cargo test` 294 passed): five low review items closed (curl `-q` and fixed working directory, one refresh at a time, reserved device names in download names, public-suffix check for exception hosts, DevTools disabled again on the next navigation; the window itself cannot be closed through the API), cosmetic filtering in Chromium tabs, a Servo page menu, PDF print settings, and a test that the main-frame URI comparison in the blocker cannot block the page's own load.
 
 ## Next batch
@@ -102,5 +104,5 @@ Batch 7 (core and UI; `cargo test` 294 passed): five low review items closed (cu
 1. Find in page for Servo tabs once Servo ships a find API (M, core).
 2. Servo capture and gestures (needs a PNG encoder and script injection in Servo).
 3. Capture annotation (draw, text, blur) (M).
-4. Dynamic cosmetic filtering (MutationObserver) and scriptlets (L, core).
-5. Headers and footers, paper size and spell-check entries in the page menu (S).
+4. Scriptlets for the blocker (L, core) and cosmetic filtering in Servo.
+5. Per-site page actions menu (M, core), downloads folder setting (S, core).

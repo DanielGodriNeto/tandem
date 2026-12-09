@@ -71,4 +71,4 @@ Applied to `app/ui` in three commits (address bar fix, sizes/type, motion). Meas
 
 Console: no errors, only a 404 for a missing static resource served by `http.server`.
 
-Remaining gaps: popup shadow blur and `.sugg` rows (items 9 and 10) not changed; tab strip with groups still shrinks tabs below 180 at 1400px in the mock; vertical-tabs mode has no grow/close animation; hover card not verified inside the real webview host (`holdWhile` hides the web view if the card overlaps it).
+Remaining gaps: tab strip with groups still shrinks tabs below 180 at 1400px in the mock. Done since: popup shadow blur lowered (`--shadow-pop` 16px), `.sugg` rows were already 30px with UI-font URLs, the side tab bar rows grow and shrink in height over 200ms; hover card not verified inside the real webview host (`holdWhile` hides the web view if the card overlaps it).
