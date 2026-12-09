@@ -21,7 +21,7 @@ Base: [VIVALDI-GAP.md](VIVALDI-GAP.md). Os números (#1, #2…) apontam para as 
 - [x] Grupos silenciosos, abas limpas, logo + espaços no canto (`522e1c1`, `4d69915`)
 - [x] Detalhes técnicos escondidos atrás de opção (`1171f96`)
 - [x] Menus por cima da página, versão 1: a página some enquanto o menu está aberto (`221cc9a`)
-- [ ] Menus por cima da página, versão 2: página continua visível (em andamento)
+- [x] Menus por cima da página, versão 2: página continua visível (falta confirmar clique fora no desktop real)
 - [x] Modo de controle para testes: `TANDEM_DEVTOOLS_PORT` + `scripts/ui-drive.mjs` (`f80bbbe`)
 
 ---
