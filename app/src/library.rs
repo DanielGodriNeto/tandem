@@ -201,6 +201,11 @@ impl Library {
         remove_by(&mut self.history, |h| h.id == id)
     }
 
+    /// Forgets every visit of `url` (the address bar's ×).
+    pub fn remove_history_url(&mut self, url: &str) -> bool {
+        remove_by(&mut self.history, |h| h.url == url)
+    }
+
     /// Counts one pick of `url` from the address bar on its newest history entry.
     pub fn bump_typed(&mut self, url: &str) -> bool {
         let Some(entry) = self.history.iter_mut().find(|h| h.url == url) else { return false };
@@ -365,6 +370,17 @@ mod tests {
         assert_eq!(lib.frecency_scores(NOW)["https://a.com/"], 100 + 100 + TYPED_BONUS);
         let old: Vec<HistoryEntry> = serde_json::from_str(r#"[{"id":1,"url":"https://a.com/","title":"A","time":5}]"#).unwrap();
         assert_eq!(old[0].typed_count, 0);
+    }
+
+    #[test]
+    fn removing_an_address_drops_all_its_visits() {
+        let mut lib = Library::default();
+        visit_at(&mut lib, "https://a.com/", 3);
+        visit_at(&mut lib, "https://b.com/", 2);
+        visit_at(&mut lib, "https://a.com/", 1);
+        assert!(lib.remove_history_url("https://a.com/"));
+        assert!(!lib.remove_history_url("https://a.com/"));
+        assert_eq!(lib.history.len(), 1);
     }
 
     #[test]

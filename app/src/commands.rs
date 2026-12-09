@@ -95,6 +95,8 @@ pub enum UiCommand {
     ReadingRemove { id: u64 },
     HistoryClear,
     HistoryRemove { id: u64 },
+    /// Forgets every visit of one address.
+    HistoryRemoveUrl { url: String },
     /// The user picked `url` from the address bar: counts for its frecency.
     OmniboxTyped { url: String },
     /// Asks for the address bar rows and inline completion of `text`; the answer goes back
@@ -415,6 +417,7 @@ impl Model {
             C::ReadingRemove { id } => lib.remove_reading(id).then_some(Dirty::Reading),
             C::HistoryClear => lib.clear_history().then_some(Dirty::History),
             C::HistoryRemove { id } => lib.remove_history(id).then_some(Dirty::History),
+            C::HistoryRemoveUrl { url } => lib.remove_history_url(&url).then_some(Dirty::History),
             C::OmniboxTyped { url } => lib.bump_typed(&url).then_some(Dirty::History),
             _ => None,
         };
