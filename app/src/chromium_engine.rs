@@ -309,6 +309,14 @@ impl Engine for ChromiumEngine {
         self.guard.blocked()
     }
 
+    fn can_go_back(&self) -> bool {
+        crate::webview2_ext::history_flags(&self.view).0
+    }
+
+    fn can_go_forward(&self) -> bool {
+        crate::webview2_ext::history_flags(&self.view).1
+    }
+
     fn audible(&self) -> bool {
         crate::webview2_ext::playing_audio(&self.view)
     }

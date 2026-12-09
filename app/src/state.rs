@@ -32,6 +32,10 @@ pub struct TabView {
     pub reader: bool,
     /// Shown side by side with other tabs (tiling).
     pub tiled: bool,
+    /// There is a page to go back to (always true while the tab has no engine).
+    pub can_back: bool,
+    /// There is a page to go forward to (always true while the tab has no engine).
+    pub can_forward: bool,
     /// The page is making sound (a muted page still counts).
     pub audible: bool,
     /// The tab is muted.
@@ -176,6 +180,8 @@ mod tests {
             agent: false,
             reader: false,
             tiled: false,
+            can_back: false,
+            can_forward: true,
             audible: true,
             muted: false,
             blocked: 3,
@@ -187,6 +193,8 @@ mod tests {
         assert!(json["group"].is_null());
         assert_eq!(json["engine"], "internal");
         assert_eq!(json["audible"], true);
+        assert_eq!(json["canBack"], false);
+        assert_eq!(json["canForward"], true);
         assert_eq!(json["muted"], false);
         assert_eq!(json["blocked"], 3);
     }

@@ -591,6 +591,14 @@ impl Engine for ServoEngine {
         }
     }
 
+    fn can_go_back(&self) -> bool {
+        self.view.can_go_back()
+    }
+
+    fn can_go_forward(&self) -> bool {
+        self.view.can_go_forward()
+    }
+
     fn forward(&self) {
         if self.view.can_go_forward() {
             self.view.go_forward(1);

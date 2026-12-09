@@ -1005,6 +1005,8 @@ impl Tabs {
                 agent: t.agent.is_some(),
                 reader: t.reader.is_some(),
                 tiled: tiled.contains(&t.id),
+                can_back: t.engine.as_ref().is_none_or(|e| e.can_go_back()),
+                can_forward: t.engine.as_ref().is_none_or(|e| e.can_go_forward()),
                 audible: t.engine.as_ref().is_some_and(|e| e.audible()),
                 muted: t.engine.as_ref().is_some_and(|e| e.muted()),
                 blocked: t.engine.as_ref().map_or(0, |e| e.blocked()),

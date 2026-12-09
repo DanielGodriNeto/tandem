@@ -84,6 +84,14 @@ pub trait Engine {
     fn blocked(&self) -> u32 {
         0
     }
+    /// True when there is a page to go back to. Engines that cannot tell say yes.
+    fn can_go_back(&self) -> bool {
+        true
+    }
+    /// True when there is a page to go forward to. Engines that cannot tell say yes.
+    fn can_go_forward(&self) -> bool {
+        true
+    }
     /// True while the page makes sound (a muted page still counts).
     fn audible(&self) -> bool {
         false

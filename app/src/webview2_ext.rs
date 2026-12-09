@@ -150,6 +150,16 @@ fn audio_view(view: &wry::WebView) -> Option<ICoreWebView2_8> {
     view.webview().cast::<ICoreWebView2_8>().ok()
 }
 
+/// Whether the page has an entry to go back to and one to go forward to. Both true when
+/// WebView2 does not answer, so the buttons never lock a working page.
+pub fn history_flags(view: &wry::WebView) -> (bool, bool) {
+    let core = view.webview();
+    let (mut back, mut forward) = (BOOL(0), BOOL(0));
+    // SAFETY: both flags are valid out pointers for the calls.
+    let asked = unsafe { core.CanGoBack(&mut back).and(core.CanGoForward(&mut forward)) };
+    if asked.is_err() { (true, true) } else { (back.as_bool(), forward.as_bool()) }
+}
+
 /// True while the page is producing sound (even when muted).
 pub fn playing_audio(view: &wry::WebView) -> bool {
     let Some(core) = audio_view(view) else { return false };
