@@ -95,6 +95,11 @@ pub enum UiCommand {
     ReadingRemove { id: u64 },
     HistoryClear,
     HistoryRemove { id: u64 },
+    /// The user picked `url` from the address bar: counts for its frecency.
+    OmniboxTyped { url: String },
+    /// Asks for the address bar rows and inline completion of `text`; the answer goes back
+    /// with `onOmnibox(seq, answer)` and no state push.
+    OmniboxQuery { text: String, seq: u64 },
     DownloadOpen { id: u32 },
     GroupRename { from: String, to: String },
     /// The human hands an agent tab back.
@@ -407,6 +412,7 @@ impl Model {
             C::ReadingRemove { id } => lib.remove_reading(id).then_some(Dirty::Reading),
             C::HistoryClear => lib.clear_history().then_some(Dirty::History),
             C::HistoryRemove { id } => lib.remove_history(id).then_some(Dirty::History),
+            C::OmniboxTyped { url } => lib.bump_typed(&url).then_some(Dirty::History),
             _ => None,
         };
         if let Some(dirty) = dirty {

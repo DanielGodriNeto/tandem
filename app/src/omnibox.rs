@@ -1,0 +1,238 @@
+//! Address bar answers from the bookmarks and the history: the rows to list and the text
+//! to complete inside the field. Pure data in, pure data out; `Library` does the scoring.
+
+use std::collections::HashMap;
+
+use serde::Serialize;
+use url::Url;
+
+use crate::library::Library;
+
+const MAX_ITEMS: usize = 6;
+
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Item {
+    pub url: String,
+    pub title: String,
+    pub bookmark: bool,
+    /// Newest history entry of this address; the UI deletes the suggestion with it.
+    pub history_id: Option<u64>,
+}
+
+#[derive(Debug, PartialEq, Serialize)]
+pub struct Answer {
+    /// What the field should say when the user types `text`: `text` plus the rest of a host.
+    pub inline: Option<String>,
+    pub items: Vec<Item>,
+}
+
+/// One address the user knows, with the fields matching needs.
+struct Known<'a> {
+    url: &'a str,
+    title: &'a str,
+    bookmark: bool,
+    history_id: Option<u64>,
+    score: u32,
+}
+
+pub fn query(lib: &Library, text: &str, now: i64) -> Answer {
+    let text = text.trim_start();
+    let known = known_addresses(lib, now);
+    Answer { inline: inline_completion(&known, text), items: matching_items(known, text) }
+}
+
+fn known_addresses(lib: &Library, now: i64) -> Vec<Known<'_>> {
+    let scores = lib.frecency_scores(now);
+    let mut by_url: HashMap<&str, Known> = HashMap::new();
+    for h in &lib.history {
+        let entry = by_url.entry(h.url.as_str()).or_insert_with(|| Known {
+            url: &h.url,
+            title: &h.title,
+            bookmark: false,
+            history_id: Some(h.id),
+            score: scores[h.url.as_str()],
+        });
+        if entry.title.is_empty() {
+            entry.title = &h.title;
+        }
+    }
+    for b in &lib.bookmarks {
+        let entry = by_url.entry(b.url.as_str()).or_insert_with(|| Known {
+            url: &b.url,
+            title: &b.title,
+            bookmark: true,
+            history_id: None,
+            score: scores[b.url.as_str()],
+        });
+        entry.bookmark = true;
+        if !b.title.is_empty() {
+            entry.title = &b.title;
+        }
+    }
+    by_url.into_values().collect()
+}
+
+/// Text a search looks in: the title and the address without its scheme.
+fn haystack(k: &Known) -> String {
+    let url = k.url.split_once("://").map_or(k.url, |(_, rest)| rest);
+    format!("{} {}", k.title, url).to_lowercase()
+}
+
+fn matching_items(known: Vec<Known>, text: &str) -> Vec<Item> {
+    let terms: Vec<String> = text.split_whitespace().map(str::to_lowercase).collect();
+    if terms.is_empty() {
+        return Vec::new();
+    }
+    let mut hits: Vec<Known> = known
+        .into_iter()
+        .filter(|k| {
+            let hay = haystack(k);
+            terms.iter().all(|t| hay.contains(t.as_str()))
+        })
+        .collect();
+    hits.sort_by(|a, b| b.score.cmp(&a.score).then_with(|| a.url.cmp(b.url)));
+    hits.truncate(MAX_ITEMS);
+    hits.into_iter().map(into_item).collect()
+}
+
+fn into_item(k: Known) -> Item {
+    let title = if k.title.is_empty() { k.url } else { k.title };
+    Item { url: k.url.into(), title: title.into(), bookmark: k.bookmark, history_id: k.history_id }
+}
+
+/// The text with the rest of the best host appended, only up to the end of the host.
+/// Nothing for text with a space, a path or an empty host part.
+fn inline_completion(known: &[Known], text: &str) -> Option<String> {
+    let typed = match text.split_once("://") {
+        Some((scheme, rest)) if matches!(scheme.to_lowercase().as_str(), "http" | "https") => rest,
+        Some(_) => return None,
+        None => text,
+    };
+    let needle = typed.to_lowercase();
+    let plain = !needle.is_empty() && !needle.contains(|c: char| c.is_whitespace() || "/?#@:".contains(c));
+    if !plain {
+        return None;
+    }
+    let keep_www = needle.starts_with("www.");
+    let mut weight: HashMap<String, u32> = HashMap::new();
+    for k in known {
+        let Some(host) = host_of(k.url, keep_www) else { continue };
+        if host.len() > needle.len() && host.starts_with(&needle) {
+            *weight.entry(host).or_default() += k.score;
+        }
+    }
+    let best = weight.into_iter().max_by(|a, b| a.1.cmp(&b.1).then_with(|| b.0.cmp(&a.0)))?;
+    Some(format!("{}{}", text, &best.0[needle.len()..]))
+}
+
+fn host_of(url: &str, keep_www: bool) -> Option<String> {
+    let parsed = Url::parse(url).ok()?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return None;
+    }
+    let host = parsed.host_str()?;
+    Some(if keep_www { host } else { host.strip_prefix("www.").unwrap_or(host) }.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const NOW: i64 = 8_640_000;
+
+    fn lib_with(visits: &[(&str, &str, i64)]) -> Library {
+        let mut lib = Library::default();
+        for (url, title, time) in visits {
+            lib.record_visit(url, title, *time);
+        }
+        lib
+    }
+
+    fn urls(a: &Answer) -> Vec<&str> {
+        a.items.iter().map(|i| i.url.as_str()).collect()
+    }
+
+    #[test]
+    fn rows_match_title_or_address_and_rank_by_frecency() {
+        let mut lib = lib_with(&[
+            ("https://old.example.com/", "Example old", NOW - 200 * 86_400),
+            ("https://new.example.com/", "Example new", NOW),
+            ("https://other.org/", "Other", NOW),
+        ]);
+        lib.bump_typed("https://old.example.com/");
+        let a = query(&lib, "example", NOW);
+        assert_eq!(urls(&a), ["https://new.example.com/", "https://old.example.com/"]);
+        assert_eq!(urls(&query(&lib, "OTHER.org", NOW)), ["https://other.org/"]);
+        assert!(query(&lib, "", NOW).items.is_empty());
+        assert!(query(&lib, "zzz", NOW).items.is_empty());
+    }
+
+    #[test]
+    fn every_word_must_match() {
+        let lib = lib_with(&[("https://a.com/x", "Rust book", NOW), ("https://b.com/", "Rust news", NOW)]);
+        assert_eq!(urls(&query(&lib, "rust book", NOW)), ["https://a.com/x"]);
+    }
+
+    #[test]
+    fn bookmarks_are_flagged_and_history_rows_carry_their_id() {
+        let mut lib = lib_with(&[("https://a.com/", "A", NOW)]);
+        lib.add_bookmark("https://a.com/", "A marked", None);
+        lib.add_bookmark("https://b.com/", "B marked", None);
+        let a = query(&lib, "marked", NOW);
+        let item = |u: &str| a.items.iter().find(|i| i.url == u).unwrap();
+        assert!(item("https://a.com/").bookmark);
+        assert_eq!(item("https://a.com/").history_id, Some(lib.history[0].id));
+        assert_eq!(item("https://b.com/").history_id, None);
+    }
+
+    #[test]
+    fn rows_are_limited() {
+        let visits: Vec<(String, String, i64)> = (0..20).map(|i| (format!("https://s{i}.com/"), "site".into(), NOW)).collect();
+        let refs: Vec<(&str, &str, i64)> = visits.iter().map(|(u, t, n)| (u.as_str(), t.as_str(), *n)).collect();
+        assert_eq!(query(&lib_with(&refs), "site", NOW).items.len(), MAX_ITEMS);
+    }
+
+    #[test]
+    fn inline_completes_the_host_of_the_best_site() {
+        let lib = lib_with(&[
+            ("https://www.youtube.com/watch?v=1", "Video", NOW),
+            ("https://yosemite.example/", "Park", NOW - 300 * 86_400),
+        ]);
+        assert_eq!(query(&lib, "yo", NOW).inline.as_deref(), Some("youtube.com"));
+        assert_eq!(query(&lib, "Yo", NOW).inline.as_deref(), Some("Youtube.com"));
+        assert_eq!(query(&lib, "https://you", NOW).inline.as_deref(), Some("https://youtube.com"));
+        assert_eq!(query(&lib, "www.yo", NOW).inline.as_deref(), Some("www.youtube.com"));
+    }
+
+    #[test]
+    fn inline_stays_empty_when_nothing_or_too_much_is_typed() {
+        let lib = lib_with(&[("https://youtube.com/a", "Video", NOW), ("about:blank", "", NOW)]);
+        for text in ["youtube.com", "xyz", "yo u", "youtube.com/a", "", "yo?", "tandem://yo"] {
+            assert_eq!(query(&lib, text, NOW).inline, None, "{text}");
+        }
+    }
+
+    #[test]
+    fn a_host_beats_another_by_summed_frecency() {
+        let lib = lib_with(&[
+            ("https://alpha.com/1", "x", NOW),
+            ("https://alpha.com/2", "x", NOW),
+            ("https://alps.org/", "x", NOW),
+        ]);
+        assert_eq!(query(&lib, "al", NOW).inline.as_deref(), Some("alpha.com"));
+    }
+
+    #[cfg(not(debug_assertions))]
+    #[test]
+    fn a_full_history_answers_in_under_10_ms() {
+        let mut lib = Library::default();
+        for i in 0..5000 {
+            lib.record_visit(&format!("https://site{}.example.com/page/{i}", i % 700), &format!("Page {i}"), NOW - i);
+        }
+        let start = std::time::Instant::now();
+        let a = query(&lib, "site1", NOW);
+        assert!(start.elapsed().as_millis() < 10, "{:?}", start.elapsed());
+        assert!(!a.items.is_empty() && a.inline.is_some());
+    }
+}
