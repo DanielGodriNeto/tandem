@@ -32,8 +32,10 @@
     wire();
   }
 
+  /* Toolbar buttons draw 20px glyphs (Vivaldi's are larger than 16px, 1.3px strokes); the small ones inside the address field stay at 16. */
+  const NAV_ICON = 20;
   function ibtn(name, title, onClick, extra) {
-    return h("button", { class: "ibtn " + (extra || ""), title, "aria-label": title, onClick }, T.icon(name, 16));
+    return h("button", { class: "ibtn " + (extra || ""), title, "aria-label": title, onClick }, T.icon(name, extra === "sm" ? 16 : NAV_ICON));
   }
 
   function wire() {
@@ -261,7 +263,7 @@
     el.zoom.style.display = !internal && Math.abs(z - 1) > 0.005 ? "" : "none";
     el.zoom.textContent = Math.round(z * 100) + "%";
     const loading = !!(t && t.loading);
-    el.reload.replaceChildren(T.icon(loading ? "close" : "reload", 16));
+    el.reload.replaceChildren(T.icon(loading ? "close" : "reload", NAV_ICON));
     el.reload.title = loading ? "Parar" : "Recarregar (F5)";
     el.progress.classList.toggle("on", loading);
     el.home.style.display = S.settings().showHomeButton ? "" : "none";
