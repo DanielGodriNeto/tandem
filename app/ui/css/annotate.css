@@ -1,0 +1,14 @@
+/* Capture annotation editor overlay. Colours come from tokens.css. */
+.annot-overlay{position:fixed;inset:0;z-index:9000;display:flex;flex-direction:column;background:color-mix(in srgb,var(--bg0) 92%,transparent);font-family:var(--font-ui);color:var(--text)}
+.annot-toolbar{display:flex;align-items:center;gap:.375rem;flex-wrap:wrap;padding:.5rem .75rem;background:var(--bg2);border-bottom:1px solid var(--line)}
+.annot-btn{height:var(--btn-size);padding:0 .75rem;border:1px solid var(--line-strong);border-radius:var(--r-sm);background:var(--bg3);color:var(--text);font:inherit;cursor:pointer}
+.annot-btn:hover{background:var(--bg4)}
+.annot-btn[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent-line)}
+.annot-primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.annot-swatch{width:var(--btn-size);height:var(--btn-size);border:2px solid var(--bg2);border-radius:var(--r-sm);cursor:pointer}
+.annot-swatch[aria-pressed=true]{border-color:var(--text)}
+.annot-sep{width:1px;align-self:stretch;background:var(--line)}
+.annot-spacer{flex:1}
+.annot-stage{position:relative;flex:1;min-height:0;display:flex;align-items:center;justify-content:center;padding:1rem;overflow:hidden}
+.annot-canvas{display:block;max-width:100%;max-height:100%;width:auto;height:auto;background:var(--bg1);box-shadow:0 2px 12px rgba(0,0,0,.4);cursor:crosshair;touch-action:none}
+.annot-text{position:absolute;min-width:8rem;padding:.125rem .25rem;border:1px dashed var(--accent-line);background:transparent;font:inherit;font-size:1.25rem;outline:none}

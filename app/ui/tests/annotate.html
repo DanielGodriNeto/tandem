@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../css/tokens.css"><link rel="stylesheet" href="../css/annotate.css">
+<script src="harness.js"></script></head>
+<body>
+<script src="../js/dom.js"></script>
+<script src="../js/annotate.js"></script>
+<script>
+T_TEST(async () => {
+  const src = document.createElement('canvas');
+  src.width = 240; src.height = 150;
+  const g = src.getContext('2d');
+  g.fillStyle = '#3a7bd5'; g.fillRect(0, 0, 240, 150);
+  g.fillStyle = '#f5d142'; g.fillRect(40, 40, 90, 60);
+  const dataUrl = src.toDataURL('image/png');
+
+  let saved = null;
+  const handle = T.annotate.open(dataUrl, (url) => { saved = url; });
+  await handle.ready;
+  handle.add({ type: 'rect', color: '#ff0000', x: 20, y: 20, w: 80, h: 40 });
+  handle.add({ type: 'blur', x: 110, y: 30, w: 60, h: 50 });
+  assert(handle.count() === 2, 'two operations recorded');
+  assert(document.querySelector('.annot-overlay'), 'overlay shown');
+  handle.save();
+  assert(typeof saved === 'string' && saved.startsWith('data:image/png'), 'onSave gets a PNG data URL');
+  assert(!document.querySelector('.annot-overlay'), 'overlay closed after save');
+});
+</script>
+</body></html>
