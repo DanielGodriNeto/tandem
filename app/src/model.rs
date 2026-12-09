@@ -84,7 +84,15 @@ impl Model {
         let ModelParts { tabs, library, settings, sessions, webpanels, tile_layouts, downloads, sites, agent, blocker, proxy } = parts;
         let mut model = Self { tabs, library, settings, sessions, webpanels, tile_layouts, downloads, sites, agent, blocker, proxy, blocker_checked: None };
         model.sync_blocker();
+        model.sync_download_dir();
         model
+    }
+
+    /// Hands the downloads the folder from the settings; an invalid saved value is dropped.
+    pub fn sync_download_dir(&mut self) {
+        let chosen = self.settings.download_dir().map(str::to_owned);
+        self.settings.set_download_dir(chosen.as_deref());
+        self.downloads.borrow_mut().set_folder(self.settings.download_dir());
     }
 
     /// Hibernates idle tabs and renews old filter lists; true when any engine was unloaded.

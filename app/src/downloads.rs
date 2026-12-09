@@ -25,6 +25,8 @@ pub struct Download {
 pub struct Downloads {
     items: Vec<Download>,
     next_id: u32,
+    /// The folder the user chose; `None` means the default Downloads folder.
+    folder: Option<PathBuf>,
 }
 
 /// Names `unique_path` tries before it gives up.
@@ -63,15 +65,28 @@ pub fn safe_name(name: &str) -> String {
     if crate::print::is_reserved_name(name) { format!("_{name}") } else { name.to_string() }
 }
 
-/// The user's Downloads folder; the engine's own suggestion is the fallback.
-pub fn downloads_dir(suggested: &Path) -> PathBuf {
+/// Where files go: the folder the user chose when it is still a usable local folder, else the
+/// user's Downloads folder; the engine's own suggestion is the last fallback.
+pub fn downloads_dir(chosen: Option<&Path>, suggested: &Path) -> PathBuf {
+    let chosen = chosen.and_then(|dir| crate::download_dir::resolve(&dir.to_string_lossy()).ok());
     let home = std::env::var_os("USERPROFILE").map(|h| PathBuf::from(h).join("Downloads"));
-    home.filter(|d| d.is_dir())
+    chosen
+        .or_else(|| home.filter(|d| d.is_dir()))
         .or_else(|| suggested.parent().map(Path::to_path_buf))
         .unwrap_or_default()
 }
 
 impl Downloads {
+    /// Remembers the folder from the settings; text that is not a valid path clears it.
+    pub fn set_folder(&mut self, text: Option<&str>) {
+        self.folder = text.and_then(|t| crate::download_dir::validate(t).ok());
+    }
+
+    /// The folder for the next download or PDF.
+    pub fn dir(&self, suggested: &Path) -> PathBuf {
+        downloads_dir(self.folder.as_deref(), suggested)
+    }
+
     pub fn items(&self) -> &[Download] {
         &self.items
     }
@@ -135,6 +150,22 @@ mod tests {
         let dir = Path::new("D");
         let got = unique_path(dir, "README", taken(&["D\\README"]));
         assert_eq!(got, Some(dir.join("README (1)")));
+    }
+
+    #[test]
+    fn a_chosen_folder_wins_only_while_it_is_a_usable_folder() {
+        let temp = std::env::temp_dir();
+        let mut d = Downloads::default();
+        assert_ne!(d.dir(Path::new("")), temp, "no choice yet");
+        d.set_folder(Some(&temp.to_string_lossy()));
+        assert_eq!(d.dir(Path::new("")), temp);
+        let gone = temp.join("godri-no-such-folder-xyz");
+        d.set_folder(Some(&gone.to_string_lossy()));
+        assert_ne!(d.dir(Path::new("")), gone, "a missing folder falls back");
+        d.set_folder(Some(r"\\server\share"));
+        assert_ne!(d.dir(Path::new("")), Path::new(r"\\server\share"));
+        d.set_folder(None);
+        assert_eq!(d.dir(Path::new("a.zip")), downloads_dir(None, Path::new("a.zip")));
     }
 
     #[test]

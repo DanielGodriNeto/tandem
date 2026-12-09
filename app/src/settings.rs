@@ -118,6 +118,18 @@ impl Settings {
         self.0.get("downloadDir").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty())
     }
 
+    /// Stores `dir` (normalised) as the downloads folder, or clears the choice when `dir` is
+    /// `None` or not a valid absolute local path. Returns whether a folder is now set.
+    pub fn set_download_dir(&mut self, dir: Option<&str>) -> bool {
+        let valid = dir.and_then(|text| crate::download_dir::validate(text).ok());
+        let Some(object) = self.0.as_object_mut() else { return false };
+        match &valid {
+            Some(path) => object.insert("downloadDir".into(), Value::from(path.to_string_lossy().into_owned())),
+            None => object.remove("downloadDir"),
+        };
+        valid.is_some()
+    }
+
     pub fn restore_session(&self) -> bool {
         self.0.get("restoreSession").and_then(Value::as_bool).unwrap_or(true)
     }
@@ -194,6 +206,18 @@ mod tests {
         assert_eq!(settings(json!({"downloadDir": ""})).download_dir(), None);
         assert_eq!(settings(json!({"downloadDir": 4})).download_dir(), None);
         assert_eq!(settings(json!({"downloadDir": " D:/Dl "})).download_dir(), Some("D:/Dl"));
+    }
+
+    #[test]
+    fn set_download_dir_keeps_only_valid_paths() {
+        let mut s = Settings::default();
+        assert!(s.set_download_dir(Some("d:/Dl/")));
+        assert_eq!(s.download_dir(), Some(r"D:\Dl"));
+        assert!(!s.set_download_dir(Some(r"\\server\share")));
+        assert_eq!(s.download_dir(), None);
+        assert!(s.set_download_dir(Some("E:/x")));
+        assert!(!s.set_download_dir(None));
+        assert_eq!(s.download_dir(), None);
     }
 
     #[test]

@@ -9,7 +9,7 @@ use winit::event_loop::EventLoopProxy;
 use winit::window::Window;
 
 use crate::blocker::{Blocker, Notifier, PageGuard};
-use crate::downloads::{claim_fails, downloads_dir, Downloads};
+use crate::downloads::{claim_fails, Downloads};
 use crate::engine::{Bounds, Engine, EngineKind};
 use crate::gesture::ViewRole;
 use crate::site_prefs::SitePrefs;
@@ -43,7 +43,7 @@ fn with_downloads(
             if for_agent && !crate::agent::confirm_download(&url, &name) {
                 return false;
             }
-            let dir = downloads_dir(path);
+            let dir = started.borrow().dir(path);
             let Some(target) = started.borrow_mut().start(&url, &dir, &name, claim_fails) else {
                 let _ = started_proxy.send_event(UserEvent::DownloadRefused);
                 return false;

@@ -266,7 +266,7 @@ impl Model {
     }
 
     fn save_pdf(&mut self) -> Option<String> {
-        let dir = crate::downloads::downloads_dir(std::path::Path::new(""));
+        let dir = self.downloads.borrow().dir(std::path::Path::new(""));
         match self.tabs.save_pdf_active(&dir, self.settings.pdf_options()) {
             Ok(()) => None,
             Err(crate::print::Refusal::Engine) => Some(UNPRINTABLE.into()),
@@ -388,6 +388,7 @@ impl Model {
     fn set_settings(&mut self, value: Value) {
         let Some(new) = Settings::from_value(value) else { return };
         self.settings = new;
+        self.sync_download_dir();
         settings::save(&self.settings);
         self.tabs.set_gestures(self.settings.gestures());
         self.sync_blocker();
