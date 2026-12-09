@@ -1,8 +1,9 @@
 (function (T) {
   "use strict";
+  /* Original 16px line icons drawn for Tandem (1.5px round strokes, currentColor). Not derived from any third-party icon set. */
   const P = {
-    back: "M10 3L5 8l5 5",
-    forward: "M6 3l5 5-5 5",
+    back: "M13 8H3M7.5 3.5L3 8l4.5 4.5",
+    forward: "M3 8h10M8.5 3.5L13 8l-4.5 4.5",
     reload: "M12.8 8A4.8 4.8 0 1 1 11.4 4.6M12.5 2.4v2.8H9.7",
     close: "M4 4l8 8M12 4l-8 8",
     home: "M2.5 7.5L8 3l5.5 4.5M4 6.8V13h8V6.8",
@@ -62,6 +63,9 @@
     winRestore: "M5 5h8.500v8.500H5zM2.500 11V2.500H11",
     winClose: "M2.500 2.500l11 11M13.500 2.500l-11 11",
     tandem: "M5.800 13a3.200 3.200 0 1 0 0-6.400 3.200 3.200 0 0 0 0 6.400zM10.200 9.400a3.200 3.200 0 1 0 0-6.400 3.200 3.200 0 0 0 0 6.400z",
+    print: "M4.5 6V2.5h7V6M4.5 11.5h-2v-5h11v5h-2M4.5 9.5h7v4h-7z",
+    textSmaller: "M2 12.5L5.5 3.5l3.500 9M3.200 9.500h4.600M10.500 8h3.500",
+    textLarger: "M2 12.5L5.5 3.5l3.500 9M3.200 9.500h4.600M10.500 8h3.500M12.250 6.250v3.500",
     thermo: "M8 2.500a1.500 1.500 0 0 0-1.500 1.500v5a3 3 0 1 0 3 0V4A1.500 1.500 0 0 0 8 2.500z",
   };
   function icon(name, size, cls) {
