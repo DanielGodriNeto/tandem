@@ -70,6 +70,14 @@ impl ViewRole {
     }
 }
 
+impl ViewRole {
+    /// Password saving and autofill only in the user's own tabs, and only when the user wants it.
+    /// Agent tabs and web panels never get it (there are no private windows yet).
+    pub fn autofill(self, wanted: bool) -> bool {
+        self == Self::Tab && wanted
+    }
+}
+
 /// A process-unique id for one view; the IPC handler reports it as the sender.
 pub fn new_view_id() -> u64 {
     static NEXT: AtomicU64 = AtomicU64::new(1);
@@ -175,6 +183,14 @@ mod tests {
         assert!(ViewRole::Tab.has_gestures());
         assert!(!ViewRole::Agent.has_gestures());
         assert!(!ViewRole::Panel.has_gestures());
+    }
+
+    #[test]
+    fn autofill_is_for_user_tabs_that_want_it() {
+        assert!(ViewRole::Tab.autofill(true));
+        assert!(!ViewRole::Tab.autofill(false));
+        assert!(!ViewRole::Agent.autofill(true));
+        assert!(!ViewRole::Panel.autofill(true));
     }
 
     #[test]

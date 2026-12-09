@@ -393,6 +393,7 @@ fn build_model(
         proxy,
         bounds: Cell::new(bounds),
         gestures: Cell::new(settings.gestures()),
+        passwords: Cell::new(settings.passwords()),
         downloads: downloads.clone(),
         blocker: blocker.clone(),
         sites: sites.clone(),

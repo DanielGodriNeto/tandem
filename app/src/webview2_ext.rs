@@ -7,7 +7,7 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     ICoreWebView2_11, ICoreWebView2_12, ICoreWebView2_16, ICoreWebView2Environment6, COREWEBVIEW2_PRINT_ORIENTATION_LANDSCAPE, COREWEBVIEW2_PRINT_ORIENTATION_PORTRAIT, ICoreWebView2_2, ICoreWebView2_7, ICoreWebView2_8, ICoreWebView2PrintSettings, COREWEBVIEW2_PRINT_DIALOG_KIND_BROWSER, ICoreWebView2ContextMenuItem, ICoreWebView2ContextMenuRequestedEventArgs, ICoreWebView2ContextMenuTarget,
     ICoreWebView2Environment9, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_COMMAND, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_SEPARATOR, COREWEBVIEW2_WEB_RESOURCE_CONTEXT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT,
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA,
-    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST, ICoreWebView2Settings2, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG,
+    COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST, ICoreWebView2Settings2, ICoreWebView2Settings4, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG,
     COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN,
 };
 use webview2_com::{take_pwstr, AddScriptToExecuteOnDocumentCreatedCompletedHandler, DOMContentLoadedEventHandler, ExecuteScriptCompletedHandler, NavigationCompletedEventHandler, PrintToPdfCompletedHandler, ContextMenuRequestedEventHandler, CustomItemSelectedEventHandler, NavigationStartingEventHandler, WebResourceRequestedEventHandler, AcceleratorKeyPressedEventHandler, CallDevToolsProtocolMethodCompletedHandler, CapturePreviewCompletedHandler, FocusChangedEventHandler, IsDocumentPlayingAudioChangedEventHandler, StatusBarTextChangedEventHandler, WebMessageReceivedEventHandler};
@@ -336,6 +336,17 @@ pub fn on_requests(view: &wry::WebView, decide: impl Fn(&str, Load) -> bool + 's
 pub fn set_scripts_enabled(view: &wry::WebView, enabled: bool) {
     // SAFETY: plain calls on the view's own settings object.
     let _ = unsafe { view.webview().Settings().and_then(|settings| settings.SetIsScriptEnabled(enabled)) };
+}
+
+/// Turns the engine's own password saving and form autofill on or off for this view. The
+/// passwords stay in the WebView2 profile, encrypted by Chromium; Tandem never sees them.
+pub fn set_password_autofill(view: &wry::WebView, on: bool) {
+    // SAFETY: plain calls on the view's own settings object.
+    let Ok(settings) = (unsafe { view.webview().Settings() }).and_then(|s| s.cast::<ICoreWebView2Settings4>()) else { return };
+    unsafe {
+        let _ = settings.SetIsPasswordAutosaveEnabled(on);
+        let _ = settings.SetIsGeneralAutofillEnabled(on);
+    }
 }
 
 /// Calls `started` with the address of every main-frame navigation (redirects included).
