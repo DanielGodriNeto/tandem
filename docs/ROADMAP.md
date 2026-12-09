@@ -41,9 +41,9 @@ Uma frente só, porque tudo mexe em `main.rs`.
 ## Parte 2: barra de endereço (paralela à Parte 3)
 
 **Frente 2A (implementer)**: `library.rs`, `addressbar.js`, `commands.rs` (dono nesta parte), `docs/IPC.md`
-- [ ] #4 Pontuação por frequência e idade (frecency) + `typed_count` no histórico
-- [ ] #4 Comando `omnibox.query` no núcleo (< 10 ms)
-- [ ] #4 Completar dentro do campo, com Backspace/Esc corretos
+- [x] #4 Pontuação por frequência e idade (frecency) + `typed_count` no histórico
+- [x] #4 Comando `omnibox.query` no núcleo (< 10 ms)
+- [x] #4 Completar dentro do campo, com Backspace/Esc corretos
 
 **Frente 2B (implementer, depois da 2A)**: novo `suggest.rs`, `settings.rs`
 - [ ] #5 Sugestões do Google/DDG pelo núcleo, com debounce e cancelamento
