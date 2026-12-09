@@ -415,7 +415,7 @@
   }
 
   function renderNav() {
-    mount(navList, CATS.map((c) => h("button", { class: "set-cat", "aria-current": String(!query && c.id === S.ui.settingsCat), onClick: () => { S.ui.settingsCat = c.id; query = ""; search.value = ""; renderNav(); renderMain(); } }, T.icon(c.icon, 16), c.title)));
+    mount(navList, CATS.map((c) => h("button", { class: "set-cat", title: c.title, "aria-current": String(!query && c.id === S.ui.settingsCat), onClick: () => { S.ui.settingsCat = c.id; query = ""; search.value = ""; renderNav(); renderMain(); } }, T.icon(c.icon, 16), h("span", { class: "set-cat-t" }, c.title))));
   }
 
   function build() {
