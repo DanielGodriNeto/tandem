@@ -326,7 +326,7 @@
       { label: "Modo leitura", icon: "reader", kbd: "F9", disabled: internal, onClick: () => T.reader.toggle() },
       { label: "Salvar na lista de leitura", icon: "reading", disabled: internal, onClick: () => send("reading_add", { url: t.url, title: t.title }) },
       { label: "Anotar esta página", icon: "note", disabled: internal, onClick: () => { A.togglePanel("notes"); } },
-      { label: "Imprimir…", icon: "download", kbd: "Ctrl+P", disabled: internal, onClick: () => A.run("print") },
+      { label: "Imprimir…", icon: "print", kbd: "Ctrl+P", disabled: internal, onClick: () => A.run("print") },
       { label: "Salvar como PDF", icon: "download", disabled: internal, onClick: () => A.run("save-pdf") },
       { label: "Aumentar zoom", icon: "zoom", kbd: "Ctrl++", disabled: internal, onClick: () => A.zoomBy(0.1) },
       { label: "Diminuir zoom", icon: "zoom", kbd: "Ctrl+-", disabled: internal, onClick: () => A.zoomBy(-0.1) },

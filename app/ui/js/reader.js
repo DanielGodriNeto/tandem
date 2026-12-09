@@ -42,8 +42,8 @@
     const step = (d) => () => { prefs.size = T.util.clamp(prefs.size + d, 0, SIZES.length - 1); save(); style(); };
     const face = () => { prefs.serif = !prefs.serif; save(); style(); };
     return h("div", { class: "rd-tools" },
-      h("button", { class: "rd-btn", title: "Diminuir texto", "aria-label": "Diminuir texto", onClick: step(-1) }, "A−"),
-      h("button", { class: "rd-btn", title: "Aumentar texto", "aria-label": "Aumentar texto", onClick: step(1) }, "A+"),
+      h("button", { class: "rd-btn", title: "Diminuir texto", "aria-label": "Diminuir texto", onClick: step(-1) }, T.icon("textSmaller", 16)),
+      h("button", { class: "rd-btn", title: "Aumentar texto", "aria-label": "Aumentar texto", onClick: step(1) }, T.icon("textLarger", 16)),
       h("button", { class: "rd-btn", title: "Trocar a fonte do texto", "aria-label": "Trocar a fonte do texto", onClick: face }, prefs.serif ? "Serif" : "Sans"),
       h("button", { class: "rd-exit", onClick: () => T.ipc.send("reader", { on: false }) }, "Sair da leitura"));
   }
