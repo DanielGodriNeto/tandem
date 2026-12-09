@@ -264,4 +264,15 @@ mod tests {
         assert!(tree_is_plain(&dir));
         let _ = std::fs::remove_dir_all(&dir);
     }
+
+    /// Needs the network: `cargo test -- --ignored store_package`. Real download, id, signature,
+    /// zip vetting and unpack of uBlock Origin Lite, without installing it.
+    #[test]
+    #[ignore]
+    fn store_package_is_downloaded_verified_and_unpacked() {
+        let prepared = prepare_store(ID).expect("prepared");
+        assert!(prepared.name.to_lowercase().contains("ublock"), "{}", prepared.name);
+        assert!(!prepared.lines.is_empty());
+        discard(&prepared);
+    }
 }
