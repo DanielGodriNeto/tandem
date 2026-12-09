@@ -1,0 +1,12 @@
+# Overnight: plano e diário
+
+Ordem combinada com o dono (2026-12-09). Cada fase só começa quando a anterior não tem mais o que melhorar.
+
+1. **Aparência igual ao Vivaldi.** Ícones próprios em SVG (desenho nosso, no estilo do Vivaldi; nunca copiar os arquivos dele), menus, abas (Parte 4A), restos da Parte 3 (segurança).
+2. **Performance.** Medir memória, CPU e tempo de abertura contra Vivaldi, Chrome, Edge e Firefox. Mandar para o Servo os sites que ele aguenta.
+3. **Configurável + IA.** Propor melhorias, mais opções, modelo local: agrupar abas e hibernar.
+4. **Compatibilidade do Servo** com sites famosos (YouTube, WhatsApp, GitHub).
+   Aviso: hoje o Servo não roda YouTube nem WhatsApp Web direito. A meta realista é medir, corrigir o que der e manter o Chromium como reserva automática.
+
+## Diário
+- 2026-12-09: Partes 3 e 4B no main (439 testes). Começou a fase 1: agentes A (segurança da Parte 3), B (ícones SVG) e C (medição de performance, só leitura).
