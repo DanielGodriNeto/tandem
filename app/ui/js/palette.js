@@ -9,7 +9,7 @@
   /* ---------- sources ---------- */
   function sources() {
     const st = S.get(), A = T.actions;
-    const tabs = st.tabs.map((t) => ({ group: "Abas", icon: "tabs", title: t.title || t.url, sub: S.tabWs(t) + " · " + (t.engine === "internal" ? "interno" : t.engine), run: () => A.selectTab(t.id), active: t.active }));
+    const tabs = st.tabs.map((t) => ({ group: scope === "tabs" ? "Abas abertas" : "Abas", icon: "tabs", title: t.title || t.url, sub: S.tabWs(t) + " · " + (t.engine === "internal" ? "interno" : t.engine), run: () => A.selectTab(t.id), active: t.active }));
     if (scope === "tabs") return tabs;
     const acts = A.list().map((a) => ({ group: "Ações", icon: a.icon, title: a.label, sub: T.actions.keyLabel(a), run: a.run }));
     const cats = T.settingsPage.categories().map((c) => ({ group: "Configurações", icon: c.icon, title: c.title, sub: "Configurações", run: () => { A.openInternal("tandem://settings", c.id); T.settingsPage.goto(c.id); } }));
@@ -109,7 +109,7 @@
   }
 
   function defaults(all) {
-    return all.filter((r) => r.group === "Abas" || r.group === "Ações")
+    return all.filter((r) => r.group.startsWith("Abas") || r.group === "Ações")
       .map((r) => ({ r, s: recentBonus(r) }))
       .sort((a, b) => b.s - a.s).slice(0, 30).map((x) => x.r);
   }
@@ -187,7 +187,7 @@
     if (el) return close();
     scope = opts && opts.scope;
     T.menus.close();
-    input = h("input", { placeholder: scope === "tabs" ? "Buscar nas abas abertas…" : "Buscar abas, favoritos, histórico, configurações e ações…", "aria-label": "Comandos rápidos", spellcheck: false, autocomplete: "off" });
+    input = h("input", { placeholder: scope === "tabs" ? "Buscar em todas as abas…" : "Buscar abas, favoritos, histórico, configurações e ações…", "aria-label": "Comandos rápidos", spellcheck: false, autocomplete: "off" });
     list = h("div", { class: "pal-list", role: "listbox" });
     const back = h("div", { class: "backdrop dim", onPointerDown: close });
     const box = h("div", { class: "pal", role: "dialog", "aria-label": "Comandos rápidos" },

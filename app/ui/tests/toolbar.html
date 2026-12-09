@@ -29,6 +29,18 @@ T_TEST(async () => {
   d.querySelector('.menu [role=menuitem]').dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
   w.T.menus.close();
 
+  d.querySelector('#tabbar button[aria-label="Todas as abas"]').click();
+  await wait(200);
+  const pin = d.querySelector('.pal-in input');
+  assert(pin && pin.placeholder === 'Buscar em todas as abas…', 'all-tabs search field: ' + (pin && pin.placeholder));
+  assert(d.querySelector('.pal-h').textContent === 'Abas abertas', 'list header: ' + d.querySelector('.pal-h').textContent);
+  const count = d.querySelectorAll('.pal .pi').length;
+  assert(count === T.store.get().tabs.length, 'every open tab is listed: ' + count);
+  pin.value = 'zzzzqq';
+  pin.dispatchEvent(new w.InputEvent('input', { bubbles: true }));
+  assert(d.querySelectorAll('.pal .pi').length === 0, 'typing filters the tabs');
+  T.palette.open();
+
   const before = T.store.ui.panel;
   left.querySelector('button').click();
   assert(T.store.ui.panel !== before, 'panel toggle changes the open panel');
