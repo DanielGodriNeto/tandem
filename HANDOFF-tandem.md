@@ -13,7 +13,6 @@ Fase 3 concluída: interface estilo Vivaldi ligada ao núcleo real, hibernação
 1. Atalhos só funcionam com foco na interface (não dentro da página). Precisa de accelerators no núcleo.
 2. Criar espaço de trabalho não existe no núcleo; espaço vazio some ao fechar.
 3. Painéis web ("+") e indicador de modo leitura: não feitos.
-4. Sem flag "pode voltar"; voltar/avançar sempre ativos.
 5. Segurança (ver `docs/SECURITY-REVIEW.md`): falta CSP no protocolo da UI, checagem de origem no IPC, limites de tamanho nos arquivos salvos, confirmação para baixar executáveis.
 6. Não testado: login real atravessando a troca de motor, acentos em abas Servo, arrastar abas.
 7. Rejeição de grupo sugerido não persiste entre sessões (`group_locked` não vai para a sessão).

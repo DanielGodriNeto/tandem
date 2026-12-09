@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><script src="harness.js"></script>
+<style>iframe{width:1100px;height:700px;border:0}</style></head>
+<body>
+<iframe id="f" src="../index.html"></iframe>
+<script>
+// Toolbar like Vivaldi: panel toggle, back, forward, reload; Home only by option; one main menu.
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+T_TEST(async () => {
+  const f = document.getElementById('f');
+  await wait(1500);
+  const w = f.contentWindow, d = f.contentDocument, T = w.T;
+  const left = d.querySelector('#toolbar .tb-group');
+  const labels = () => [...left.querySelectorAll('button')].filter((b) => b.style.display !== 'none').map((b) => b.getAttribute('aria-label'));
+  assert(JSON.stringify(labels()) === JSON.stringify(['Painel lateral (F4)', 'Voltar (Alt+←)', 'Avançar (Alt+→)', 'Recarregar (F5)']), 'order and labels: ' + labels());
+  assert(T.store.settings().showHomeButton === false, 'Home is off by default');
+
+  T.store.updateSettings((s) => { s.showHomeButton = true; });
+  T.addressbar.render(); await wait(50);
+  assert(labels().length === 5 && labels()[4] === 'Página inicial', 'Home shows after the option: ' + labels());
+  T.store.updateSettings((s) => { s.showHomeButton = false; });
+  T.addressbar.render(); await wait(50);
+  assert(labels().length === 4, 'Home hides again');
+
+  assert(!d.querySelector('#toolbar button[aria-label=Menu]'), 'no second hamburger at the right end');
+  d.querySelector('.logo-btn').click();
+  await wait(300);
+  assert(d.querySelector('.menu [role=menuitem]'), 'logo opens the main menu');
+  d.querySelector('.menu [role=menuitem]').dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  w.T.menus.close();
+
+  d.querySelector('#tabbar button[aria-label="Todas as abas"]').click();
+  await wait(200);
+  const pin = d.querySelector('.pal-in input');
+  assert(pin && pin.placeholder === 'Buscar em todas as abas…', 'all-tabs search field: ' + (pin && pin.placeholder));
+  assert(d.querySelector('.pal-h').textContent === 'Abas abertas', 'list header: ' + d.querySelector('.pal-h').textContent);
+  const count = d.querySelectorAll('.pal .pi').length;
+  assert(count === T.store.get().tabs.length, 'every open tab is listed: ' + count);
+  pin.value = 'zzzzqq';
+  pin.dispatchEvent(new w.InputEvent('input', { bubbles: true }));
+  assert(d.querySelectorAll('.pal .pi').length === 0, 'typing filters the tabs');
+  T.palette.open();
+
+  const before = T.store.ui.panel;
+  left.querySelector('button').click();
+  assert(T.store.ui.panel !== before, 'panel toggle changes the open panel');
+  left.querySelector('button').click();
+});
+</script>
+</body></html>

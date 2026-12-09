@@ -38,7 +38,7 @@
       h("span", { class: "tt" }, t.title || t.url),
       soundButton(t),
       t.agent ? h("span", { class: "ai-badge", title: t.agentWaiting ? "IA aguardando você" : "Aba da IA" }, "IA") : null,
-      h("button", { class: "x", tabindex: -1, "aria-label": "Fechar aba", onClick: (e) => { e.stopPropagation(); T.actions.closeTab(t.id); } }, T.icon("close", 12)));
+      h("button", { class: "x", tabindex: -1, title: "Fechar aba (Ctrl+W)", "aria-label": "Fechar aba", onClick: (e) => { e.stopPropagation(); T.actions.closeTab(t.id); } }, T.icon("close", 12)));
     wireTab(el, t, vertical);
     return el;
   }
@@ -320,10 +320,9 @@
       T.icon("layers", 16), T.icon("chevD", 10));
   }
 
-  /* Tandem logo at the far left; opens the main menu that lives on the toolbar. */
+  /* Tandem logo at the far left; the only way into the main menu. */
   function logoButton() {
-    const open = () => { const menu = document.querySelector("#toolbar button[aria-label=Menu]"); if (menu) menu.click(); };
-    return h("button", { class: "logo-btn", title: "Menu do Tandem", "aria-label": "Menu do Tandem", "aria-haspopup": "menu", onClick: open }, T.icon("tandem", 18));
+    return h("button", { class: "logo-btn", title: "Menu do Tandem", "aria-label": "Menu do Tandem", "aria-haspopup": "menu", onClick: (e) => T.addressbar.mainMenu(e.currentTarget) }, T.icon("tandem", 18));
   }
 
   /* ---------- tab width animation (new tab grows, closing tab shrinks) ---------- */
@@ -379,9 +378,9 @@
     const pins = h("div", { class: "tabs-pins", role: "tablist", "aria-label": "Abas fixadas" }, tabs.filter((t) => t.pinned).map((t) => tabEl(t, false)));
     const scroll = h("div", { class: "tabs-scroll", role: "tablist", "aria-label": "Abas" }, itemNodes(layoutItems(tabs), false));
     const wrap = h("div", { class: "tabs-wrap" },
-      h("button", { class: "ibtn sm scroll-btn l", "aria-label": "Rolar abas para a esquerda", onClick: () => scroll.scrollBy({ left: -260, behavior: "smooth" }) }, T.icon("chevL", 14)),
+      h("button", { class: "ibtn sm scroll-btn l", title: "Rolar abas para a esquerda", "aria-label": "Rolar abas para a esquerda", onClick: () => scroll.scrollBy({ left: -260, behavior: "smooth" }) }, T.icon("chevL", 14)),
       scroll,
-      h("button", { class: "ibtn sm scroll-btn r", "aria-label": "Rolar abas para a direita", onClick: () => scroll.scrollBy({ left: 260, behavior: "smooth" }) }, T.icon("chevR", 14)));
+      h("button", { class: "ibtn sm scroll-btn r", title: "Rolar abas para a direita", "aria-label": "Rolar abas para a direita", onClick: () => scroll.scrollBy({ left: 260, behavior: "smooth" }) }, T.icon("chevR", 14)));
     const spacer = h("div", { class: "tabs-spacer" });
     wireStripDrop(spacer);
     const listBtn = h("button", { class: "ibtn", title: "Todas as abas", "aria-label": "Todas as abas", onClick: () => T.palette.open({ scope: "tabs" }) }, T.icon("chevD", 16));

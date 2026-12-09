@@ -1,0 +1,28 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><script src="harness.js"></script>
+<style>iframe{width:1100px;height:700px;border:0}</style></head>
+<body>
+<iframe id="f" src="../index.html"></iframe>
+<script>
+// Every icon-only button in the shell (toolbar, tab strip, rail, panels, status bar) has a title tooltip.
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+T_TEST(async () => {
+  const f = document.getElementById('f');
+  await wait(1500);
+  const w = f.contentWindow, d = f.contentDocument, T = w.T;
+  const bare = () => [...d.querySelectorAll('button')]
+    .filter((b) => !b.textContent.trim() && !b.title)
+    .map((b) => (b.closest('[id]') ? b.closest('[id]').id : '?') + ':' + (b.getAttribute('aria-label') || b.className));
+  const panelIds = ['bookmarks', 'history', 'downloads', 'notes', 'reading', 'window'];
+  for (const id of [null].concat(panelIds)) {
+    if (id) { T.store.setUi({ panel: id }, 'panel'); T.panels.render(); }
+    T.tabs.render(); T.addressbar.render(); T.statusbar.render();
+    await wait(60);
+    const miss = bare();
+    assert(miss.length === 0, 'icon buttons without title' + (id ? ' (panel ' + id + ')' : '') + ': ' + miss.join(' | '));
+  }
+  assert(d.querySelector('.logo-btn').title === 'Menu do Tandem', 'logo tooltip');
+  assert(d.querySelector('#toolbar [aria-label^="Painel lateral"]').title === 'Painel lateral (F4)', 'panel toggle shows its key');
+});
+</script>
+</body></html>
