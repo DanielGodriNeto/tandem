@@ -1,0 +1,42 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><script src="harness.js"></script>
+<style>iframe{width:1100px;height:700px;border:0}</style></head>
+<body>
+<iframe id="f" src="../index.html"></iframe>
+<script>
+// Chrome icons: all SVG. No emoji or symbol glyph as an icon, every icon name used in code exists.
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const GLYPH = /\p{Extended_Pictographic}|[←-⇿⌀-⏿■-➿⬀-⯿×]/u;
+T_TEST(async () => {
+  const f = document.getElementById('f');
+  await wait(1500);
+  const w = f.contentWindow, d = f.contentDocument, T = w.T;
+  const names = new Set(T.iconNames);
+
+  const files = ['actions', 'addressbar', 'agentbar', 'findbar', 'menus', 'palette', 'panels', 'rail', 'reader', 'settings', 'siteactions', 'startpage', 'startsheet', 'statusbar', 'tabs', 'tiling', 'window', 'capture'];
+  const missing = [];
+  for (const n of files) {
+    const src = await (await fetch('../js/' + n + '.js')).text();
+    for (const m of src.matchAll(/(?:icon\(\s*|icon:\s*|ibtn\(\s*|wgHead\(\s*)"([a-zA-Z]+)"/g)) if (!names.has(m[1])) missing.push(n + ':' + m[1]);
+  }
+  assert(!missing.length, 'undefined icon names: ' + missing.join(', '));
+
+  const bad = [];
+  const scan = () => d.querySelectorAll('button, .ico, .mi, [role=tab]').forEach((n) => {
+    const t = (n.textContent || '').trim();
+    if (GLYPH.test(t) && !n.querySelector('.kbd') && !n.classList.contains('kbd')) bad.push(n.className + ':' + t.slice(0, 20));
+  });
+  scan();
+  for (const sel of ['.logo-btn', '#statusbar button']) {
+    const b = d.querySelector(sel);
+    if (b) { b.click(); await wait(250); scan(); w.T.menus.close(); }
+  }
+  assert(!bad.length, 'glyph icons left: ' + bad.join(' | '));
+
+  const empty = [...d.querySelectorAll('.ico')].filter((i) => !i.querySelector('svg path[d]'));
+  assert(!empty.length, 'icon slots without svg: ' + empty.length);
+  assert(d.querySelectorAll('.ico').length > 15, 'icons rendered');
+  assert(names.has('print') && names.has('textSmaller') && names.has('textLarger'), 'new icons present');
+});
+</script>
+</body></html>
