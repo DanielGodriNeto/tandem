@@ -10,7 +10,7 @@ use webview2_com::Microsoft::Web::WebView2::Win32::{
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST, ICoreWebView2Settings2, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG,
     COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN,
 };
-use webview2_com::{take_pwstr, DOMContentLoadedEventHandler, ExecuteScriptCompletedHandler, NavigationCompletedEventHandler, PrintToPdfCompletedHandler, ContextMenuRequestedEventHandler, CustomItemSelectedEventHandler, NavigationStartingEventHandler, WebResourceRequestedEventHandler, AcceleratorKeyPressedEventHandler, CallDevToolsProtocolMethodCompletedHandler, CapturePreviewCompletedHandler, FocusChangedEventHandler, IsDocumentPlayingAudioChangedEventHandler, WebMessageReceivedEventHandler};
+use webview2_com::{take_pwstr, AddScriptToExecuteOnDocumentCreatedCompletedHandler, DOMContentLoadedEventHandler, ExecuteScriptCompletedHandler, NavigationCompletedEventHandler, PrintToPdfCompletedHandler, ContextMenuRequestedEventHandler, CustomItemSelectedEventHandler, NavigationStartingEventHandler, WebResourceRequestedEventHandler, AcceleratorKeyPressedEventHandler, CallDevToolsProtocolMethodCompletedHandler, CapturePreviewCompletedHandler, FocusChangedEventHandler, IsDocumentPlayingAudioChangedEventHandler, WebMessageReceivedEventHandler};
 use windows::core::{w, Interface, BOOL, HSTRING, PWSTR};
 use windows::Win32::System::Com::{IStream, STATFLAG_NONAME, STATSTG, STREAM_SEEK_SET};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_MENU, VK_SHIFT};
@@ -357,6 +357,66 @@ fn current_uri(core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebVie
     Some(take_pwstr(uri))
 }
 
+/// The one script a view has registered to run when each document is created, and which
+/// navigation it was registered for. WebView2 answers the registration later, so an answer
+/// can arrive after the next navigation has begun; `finish` tells the caller to drop it then.
+#[derive(Default)]
+struct ScriptSlot {
+    navigation: u64,
+    id: Option<String>,
+}
+
+impl ScriptSlot {
+    /// A new navigation starts: the id to unregister, if a script is registered, and the
+    /// number that goes with the new registration.
+    fn begin(&mut self) -> (u64, Option<String>) {
+        self.navigation += 1;
+        (self.navigation, self.id.take())
+    }
+
+    /// WebView2 gave `id` for registration number `navigation`. Returns the id to unregister
+    /// when it is already out of date, otherwise keeps it.
+    fn finish(&mut self, navigation: u64, id: String) -> Option<String> {
+        if navigation != self.navigation {
+            return Some(id);
+        }
+        self.id = Some(id);
+        None
+    }
+}
+
+fn remove_script(core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2, id: &str) {
+    // SAFETY: the id string lives for the call.
+    let _ = unsafe { core.RemoveScriptToExecuteOnDocumentCreated(&HSTRING::from(id)) };
+}
+
+/// Runs the script `script_for(address)` returns before the scripts of each page the view
+/// opens (main frame navigations, redirects included; the script is registered when the
+/// navigation starts, which WebView2 has time to finish before the page's document exists,
+/// but does not promise). Runs on the event-loop thread.
+pub fn on_page_script(view: &wry::WebView, script_for: impl Fn(&str) -> Option<String> + 'static) {
+    let core = view.webview();
+    let slot = std::rc::Rc::new(std::cell::RefCell::new(ScriptSlot::default()));
+    on_navigation_start(view, move |uri| {
+        let (navigation, old) = slot.borrow_mut().begin();
+        if let Some(old) = old {
+            remove_script(&core, &old);
+        }
+        let Some(script) = script_for(uri) else { return };
+        let (page, slot) = (core.clone(), slot.clone());
+        let done = AddScriptToExecuteOnDocumentCreatedCompletedHandler::create(Box::new(move |result, id| {
+            if result.is_ok() {
+                if let Some(stale) = slot.borrow_mut().finish(navigation, id) {
+                    remove_script(&page, &stale);
+                }
+            }
+            Ok(())
+        }));
+        // SAFETY: the script and handler outlive the call; WebView2 keeps its own references.
+        let _ = unsafe { core.AddScriptToExecuteOnDocumentCreated(&HSTRING::from(script), &done) };
+    });
+}
+
 type CssFor = std::rc::Rc<dyn Fn(&str, Option<(&[String], &[String])>) -> Option<String>>;
 
 /// Runs `script` in the page, ignoring its answer.
@@ -686,6 +746,19 @@ mod tests {
         assert_eq!(screenshot_bytes(r#"{"data":"iVBORw0KGgoA"}"#), Some(vec![0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0]));
         assert_eq!(screenshot_bytes(r#"{"data":"AAAA"}"#), None);
         assert_eq!(screenshot_bytes("{}"), None);
+    }
+
+    #[test]
+    fn a_late_registration_answer_is_dropped_once_a_newer_navigation_began() {
+        let mut slot = ScriptSlot::default();
+        let (first, old) = slot.begin();
+        assert_eq!(old, None);
+        let (second, _) = slot.begin();
+        assert_eq!(slot.finish(first, "a".into()), Some("a".to_string()), "the first answer is late");
+        assert_eq!(slot.finish(second, "b".into()), None);
+        let (third, old) = slot.begin();
+        assert_eq!(old.as_deref(), Some("b"), "the next navigation unregisters the kept script");
+        assert_eq!(slot.finish(third, "c".into()), None);
     }
 
     #[test]

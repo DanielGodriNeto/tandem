@@ -88,6 +88,8 @@ fn with_blocking(view: &wry::WebView, role: ViewRole, blocker: Arc<Blocker>, inf
     let notifier = Notifier::new(proxy);
     let cosmetic = blocker.clone();
     crate::webview2_ext::on_cosmetics(view, move |uri, found| cosmetic.cosmetic_css(uri, found));
+    let scriptlets = blocker.clone();
+    crate::webview2_ext::on_page_script(view, move |uri| scriptlets.scriptlet_js(uri));
     crate::webview2_ext::on_requests(view, move |uri, load| {
         let page = info.borrow().url.clone();
         let dropped = guard.should_drop(&blocker, uri, page.as_deref(), load);

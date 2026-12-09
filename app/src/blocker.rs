@@ -227,7 +227,8 @@ impl Blocker {
     /// Script for the page at `url` made of the scriptlets its rules ask for (`site##+js(...)`),
     /// or `None` when nothing applies: not the ads mode, rules not loaded, a site with an
     /// exception, or no usable rule. The script runs in a function of its own, so its helper
-    /// functions never become page globals; it must run before the page's own scripts.
+    /// functions never become page globals, and only in the top frame; it must run before the
+    /// page's own scripts.
     pub fn scriptlet_js(&self, url: &str) -> Option<String> {
         let inner = self.inner.read().ok()?;
         let (built, engine) = inner.engine.as_ref()?;
@@ -243,6 +244,7 @@ impl Blocker {
             return None;
         }
         Some(format!("(function(){{
+if(window!==window.top)return;
 {body}
 }})();"))
     }
@@ -456,6 +458,7 @@ other.example##+js(remove-attr, onclick, a.ad)
     fn a_scriptlet_rule_becomes_a_call_of_our_own_function() {
         let script = scriptlet_blocker(Mode::Ads, &[]).scriptlet_js("https://news.example/story").unwrap();
         assert!(script.starts_with("(function(){") && script.ends_with("})();"));
+        assert!(script.contains("if(window!==window.top)return;"), "top frame only");
         assert!(script.contains("function godriTrap(") && script.contains("function godriSetConstant("));
         assert!(script.contains(r#"godriSetConstant("adsEnabled", "false")"#), "{script}");
         assert!(script.contains(r#"godriAbortOnRead("tracker.start")"#), "{script}");
