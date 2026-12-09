@@ -55,8 +55,19 @@ T_TEST(async () => {
 
   // Zoom "Redefinir": visible only when the zoom is not 100%.
   const reset = d.querySelector('.st-zoom .btn');
-  assert(reset && w.getComputedStyle(reset).visibility === 'hidden', 'Redefinir hidden at 100%');
+  assert(reset && reset.style.visibility === 'hidden', 'Redefinir hidden at 100%');
   assert(reset.title && reset.title.length > 0, 'Redefinir has a tooltip');
+  T.ipc.send('new_tab', { url: 'https://example.com/' });
+  await wait(600);
+  T.actions.setZoom(1.5);
+  await wait(300);
+  T.statusbar.render();
+  assert(reset.style.visibility === 'visible', 'Redefinir shown at 150%: ' + reset.style.visibility);
+  reset.click();
+  await wait(300);
+  T.statusbar.render();
+  assert(reset.style.visibility === 'hidden', 'Redefinir hides again after reset: ' + reset.style.visibility);
+  assert(d.querySelector('.st-zoom .pct').textContent === '100%', 'zoom back to 100%');
 });
 </script>
 </body></html>
