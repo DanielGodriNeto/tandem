@@ -16,6 +16,7 @@ mod download_dir;
 mod downloads;
 mod devtools;
 mod engine;
+mod extensions;
 mod factory;
 mod filter_lists;
 mod find;
@@ -192,7 +193,7 @@ impl Browser {
             .with_inner_size(LogicalSize::new(1400.0, 880.0));
         let window = Rc::new(event_loop.create_window(attrs).expect("main window"));
         let ui_proxy = proxy.clone();
-        let ui = devtools::apply(wry::WebViewBuilder::new())
+        let ui = extensions::enable(devtools::apply(wry::WebViewBuilder::new()))
             .with_custom_protocol(protocol::SCHEME.into(), protocol::handle)
             .with_url(protocol::INDEX_URL)
             .with_bounds(full_rect(&window))
