@@ -200,6 +200,10 @@
       const t = active();
       T.toast.show(t && t.engine === "chromium" ? "PDF salvo em Downloads: " + (t.title || "pagina") + ".pdf" : "Imprimir só funciona em abas Chromium abertas. Troque o motor da aba.");
     },
+    pick_downloads_dir() {
+      S.settings.downloadDir = "D:\\Arquivos\\Baixados";
+      T.toast.show("Downloads agora vão para " + S.settings.downloadDir);
+    },
     capture(m) {
       const t = active();
       if (!t || t.engine !== "chromium") return T.toast.show("A captura só funciona em abas Chromium abertas. Troque o motor da aba.");

@@ -79,6 +79,15 @@
     return wrap;
   }
 
+  /* The folder is chosen only in the system dialog; the page never types a path into the core. */
+  function downloadDirCtl() {
+    const dir = get("downloadDir");
+    const shown = h("span", { class: "num", style: { color: "var(--text-2)", maxWidth: "20rem", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }, title: dir || "" }, dir || "Pasta Downloads do Windows");
+    const pick = h("button", { class: "btn", onClick: () => send("pick_downloads_dir") }, "Escolher pasta");
+    const reset = h("button", { class: "btn", disabled: !dir, onClick: () => set("downloadDir", "") }, "Usar padrão");
+    return h("div", { style: { display: "flex", gap: ".5rem", alignItems: "center", flexWrap: "wrap" } }, shown, pick, reset);
+  }
+
   function scheduleCtl() {
     const time = (path, label) => {
       const i = h("input", { class: "field", type: "time", value: get(path), "aria-label": label, style: { width: "7rem" } });
@@ -275,6 +284,7 @@
       R({ label: "PDF: papel", desc: "Tamanho da folha ao salvar como PDF.", type: "seg", path: "pdfPaper", kw: "pdf imprimir papel a4 carta letter legal oficio", options: [["a4", "A4"], ["letter", "Carta"], ["legal", "Ofício"]] }),
       R({ label: "PDF: cabeçalho e rodapé", desc: "Imprime título, endereço, data e número da página nas bordas.", type: "toggle", path: "pdfHeaderFooter", kw: "pdf imprimir cabecalho rodape header footer" }),
       R({ label: "PDF: imprimir fundos", desc: "Inclui cores e imagens de fundo da página.", type: "toggle", path: "pdfBackgrounds", kw: "pdf imprimir fundo background cores" }),
+      R({ label: "Pasta de downloads", desc: "Onde os arquivos baixados e os PDFs são salvos. Só pastas locais deste computador; se a pasta sumir, o Godri volta para Downloads.", type: "custom", kw: "download baixar pasta folder diretorio salvar pdf", render: downloadDirCtl }),
       R({ label: "Restaurar a sessão anterior", desc: "Reabre as abas da última vez ao iniciar.", type: "toggle", path: "restoreSession" }),
       R({ label: "Página inicial", desc: "Endereço aberto pelo botão de casa. Use tandem://start para a página inicial do Godri.", type: "text", path: "homePage", placeholder: "tandem://start" }),
     ] },
