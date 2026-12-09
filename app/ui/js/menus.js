@@ -8,7 +8,7 @@
   function itemEl(it, ctx) {
     if (it.sep) return h("div", { class: "m-sep" });
     if (it.header) return h("div", { class: "m-head" }, it.header);
-    const lead = it.color ? h("span", { class: "dotc", style: { background: it.color } }) : it.checked != null ? h("span", { class: "chk" }, it.checked ? T.icon("check", 14) : null) : it.icon ? T.icon(it.icon, 16) : null;
+    const lead = it.color ? h("span", { class: "dotc", style: { background: it.color } }) : it.checked != null ? h("span", { class: "chk" }, it.checked ? T.icon("check", 14) : null) : it.icon ? T.icon(it.icon, 16) : h("span", { class: "gut", "aria-hidden": "true" });
     const el = h("button", { class: "mi" + (it.danger ? " danger" : ""), disabled: !!it.disabled, role: "menuitem" },
       lead, h("span", { class: "lbl" }, it.label),
       it.kbd ? h("span", { class: "kbd" }, it.kbd) : null,

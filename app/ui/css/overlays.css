@@ -9,20 +9,23 @@
 @keyframes pop-o{from{opacity:0}}
 :root{--pop:pop-t var(--dur-pop) var(--ease-out),pop-o var(--dur-pop-o) var(--ease-out);--pop-c:pop-t-c var(--dur-pop) var(--ease-out),pop-o var(--dur-pop-o) var(--ease-out)}
 
-.menu{position:fixed;min-width:12.5rem;max-width:20rem;padding:.25rem;background:var(--bg2);border:1px solid var(--line-strong);border-radius:var(--r-md);box-shadow:var(--shadow-pop);animation:var(--pop);max-height:calc(100vh - 1rem);overflow-y:auto;z-index:2}
-.mi{display:flex;align-items:center;gap:.625rem;width:100%;height:1.875rem;padding:0 .5rem;border-radius:var(--r-sm);color:var(--text);text-align:left}
+/* Vivaldi menus (measured on a real Vivaldi 8, 1.5x capture): 28px rows, text 48px from the edge, 13px type, 1px #5e5e5e rule with a 7/9px gap, 8px radius, no border. */
+.menu{position:fixed;min-width:13rem;max-width:22rem;padding:.8125rem 0;background:var(--menu-bg);border:0;border-radius:.5rem;box-shadow:var(--shadow-pop);animation:var(--pop);max-height:calc(100vh - 1rem);overflow-y:auto;z-index:2;font-size:.8125rem}
+.mi{display:flex;align-items:center;gap:1rem;width:calc(100% - .5rem);height:1.75rem;margin:0 .25rem;padding:0 .75rem 0 .75rem;border-radius:var(--r-xs);color:var(--text);text-align:left}
 .mi .ico{color:var(--text-3)}
 .mi .lbl{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.mi .kbd{background:none;border:0;padding:0}
-.mi.hot,.mi:hover{background:var(--bg4)}
+.mi .kbd{background:none;border:0;padding:0;font-family:var(--font-ui);font-size:.8125rem;color:var(--text-3)}
+.mi.hot,.mi:hover{background:var(--menu-hover)}
 .mi.hot .ico,.mi:hover .ico{color:var(--text)}
 .mi.danger{color:var(--danger)}
 .mi.danger .ico{color:var(--danger)}
 .mi[disabled]{opacity:.4;pointer-events:none}
-.mi .chk{width:1rem;color:var(--accent-fg)}
-.mi .dotc{width:.625rem;height:.625rem;border-radius:3px;flex:none}
-.m-sep{height:1px;margin:.25rem .25rem;background:var(--line)}
-.m-head{padding:.375rem .5rem .125rem;font:600 .65625rem var(--font-ui);letter-spacing:.08em;text-transform:uppercase;color:var(--text-3)}
+.mi .gut,.mi .ico,.mi .chk{width:1rem;flex:none}
+.mi .lbl+.ico{width:.875rem;margin-right:-.5rem}
+.mi .chk{color:var(--accent-fg)}
+.mi .dotc{width:.625rem;height:.625rem;margin:0 .1875rem;border-radius:3px;flex:none}
+.m-sep{height:1px;margin:.4375rem 0 .5625rem;background:var(--menu-sep)}
+.m-head{padding:.375rem 1rem .125rem 3rem;font:600 .65625rem var(--font-ui);letter-spacing:.08em;text-transform:uppercase;color:var(--text-3)}
 
 .dlg{position:fixed;left:50%;top:18vh;transform:translateX(-50%);width:min(26rem,calc(100vw - 2rem));background:var(--bg2);border:1px solid var(--line-strong);border-radius:var(--r-lg);box-shadow:var(--shadow-pop);padding:1.125rem 1.25rem 1rem;display:grid;gap:.875rem;animation:var(--pop-c);z-index:2}
 .dlg h3{font:600 1rem var(--font-display)}
@@ -64,3 +67,4 @@
 .cap-frame img{width:100%;height:100%;display:block;pointer-events:none;filter:brightness(.55)}
 .cap-sel{display:none;position:absolute;border:2px solid var(--accent-fg);box-shadow:0 0 0 100vmax rgb(0 0 0/.35);pointer-events:none}
 .cap-hint{position:absolute;left:50%;top:.75rem;transform:translateX(-50%);padding:.375rem .75rem;border-radius:var(--r-md);background:var(--bg2);border:1px solid var(--line-strong);color:var(--text-2);font:.78125rem var(--font-ui);pointer-events:none}
+.menu:focus{outline:0}
