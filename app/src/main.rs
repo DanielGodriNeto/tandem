@@ -32,6 +32,7 @@ mod rules;
 mod saved_sessions;
 mod servo_engine;
 mod servo_menu;
+mod scriptlets;
 mod session;
 mod settings;
 mod shortcut_keys;

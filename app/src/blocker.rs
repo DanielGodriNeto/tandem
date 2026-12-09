@@ -112,7 +112,11 @@ pub fn build_engine(mode: Mode, lists: &Lists) -> Option<Engine> {
             }
         }
     }
-    Some(Engine::new_with_filter_set(set))
+    let mut engine = Engine::new_with_filter_set(set);
+    if mode == Mode::Ads {
+        engine.use_resources(crate::scriptlets::resources());
+    }
+    Some(engine)
 }
 
 struct Inner {
@@ -213,6 +217,34 @@ impl Blocker {
         };
         let css = hiding_css(selectors);
         (!css.is_empty()).then_some(css)
+    }
+}
+
+/// Longest scriptlet script one page gets; our own scriptlets are far smaller.
+const MAX_SCRIPT_LEN: usize = 100_000;
+
+impl Blocker {
+    /// Script for the page at `url` made of the scriptlets its rules ask for (`site##+js(...)`),
+    /// or `None` when nothing applies: not the ads mode, rules not loaded, a site with an
+    /// exception, or no usable rule. The script runs in a function of its own, so its helper
+    /// functions never become page globals; it must run before the page's own scripts.
+    pub fn scriptlet_js(&self, url: &str) -> Option<String> {
+        let inner = self.inner.read().ok()?;
+        let (built, engine) = inner.engine.as_ref()?;
+        if inner.mode != Mode::Ads || *built != Mode::Ads {
+            return None;
+        }
+        let host = host_of(url)?;
+        if is_allowed(&inner.allow, &host) {
+            return None;
+        }
+        let body = engine.url_cosmetic_resources(url).injected_script;
+        if body.trim().is_empty() || body.len() > MAX_SCRIPT_LEN {
+            return None;
+        }
+        Some(format!("(function(){{
+{body}
+}})();"))
     }
 }
 
@@ -402,6 +434,69 @@ mod tests {
         assert!(b.cosmetic_css("https://www.other.example/", None).is_none());
         let css = cosmetic_blocker(Mode::Ads, &[]).cosmetic_css("https://news.example/", Some((&names(&["banner-ad"]), &names(&[]))));
         assert!(css.is_none(), "news.example has #@#.banner-ad");
+    }
+
+    fn scriptlet_blocker(mode: Mode, allow: &[&str]) -> Blocker {
+        let b = Blocker::default();
+        b.configure(mode, allow.iter().map(|h| (*h).to_string()).collect());
+        let text = "news.example##+js(set-constant, adsEnabled, false)
+news.example##+js(aopr, tracker.start)
+news.example##+js(no-such-scriptlet, x)
+other.example##+js(remove-attr, onclick, a.ad)
+||ads.example.com^
+";
+        let lists = Lists { ads: Some(text.into()), privacy: None, fallback: String::new() };
+        if let Some(engine) = build_engine(mode, &lists) {
+            b.install(mode, engine);
+        }
+        b
+    }
+
+    #[test]
+    fn a_scriptlet_rule_becomes_a_call_of_our_own_function() {
+        let script = scriptlet_blocker(Mode::Ads, &[]).scriptlet_js("https://news.example/story").unwrap();
+        assert!(script.starts_with("(function(){") && script.ends_with("})();"));
+        assert!(script.contains("function godriTrap(") && script.contains("function godriSetConstant("));
+        assert!(script.contains(r#"godriSetConstant("adsEnabled", "false")"#), "{script}");
+        assert!(script.contains(r#"godriAbortOnRead("tracker.start")"#), "{script}");
+        assert!(!script.contains("no-such-scriptlet") && !script.contains("godriRemoveAttr"));
+    }
+
+    #[test]
+    fn the_scriptlets_of_another_site_are_not_sent() {
+        let script = scriptlet_blocker(Mode::Ads, &[]).scriptlet_js("https://other.example/").unwrap();
+        assert!(script.contains("godriRemoveAttr(") && script.contains("godriWatch"));
+        assert!(!script.contains("godriSetConstant("));
+        assert_eq!(scriptlet_blocker(Mode::Ads, &[]).scriptlet_js("https://plain.example/"), None);
+    }
+
+    #[test]
+    fn scriptlets_run_only_in_the_ads_mode_and_not_on_exception_sites() {
+        assert_eq!(scriptlet_blocker(Mode::Trackers, &[]).scriptlet_js("https://news.example/"), None);
+        assert_eq!(scriptlet_blocker(Mode::Off, &[]).scriptlet_js("https://news.example/"), None);
+        assert_eq!(scriptlet_blocker(Mode::Ads, &["news.example"]).scriptlet_js("https://www.news.example/"), None);
+        assert_eq!(Blocker::default().scriptlet_js("https://news.example/"), None);
+    }
+
+    #[test]
+    fn only_web_pages_get_scriptlets() {
+        let b = scriptlet_blocker(Mode::Ads, &[]);
+        assert_eq!(b.scriptlet_js("tandem://start"), None);
+        assert_eq!(b.scriptlet_js("not a url"), None);
+    }
+
+    #[test]
+    fn an_argument_cannot_break_out_of_its_string() {
+        let b = Blocker::default();
+        b.configure(Mode::Ads, HashSet::new());
+        let text = "news.example##+js(set-constant, a, x\\\"); alert(1); (\\\")\n";
+        b.install(Mode::Ads, build_engine(Mode::Ads, &Lists { ads: Some(text.into()), privacy: None, fallback: String::new() }).unwrap());
+        let script = b.scriptlet_js("https://news.example/").unwrap_or_default();
+        let call = script.lines().find(|l| l.starts_with("godriSetConstant(")).unwrap_or_default();
+        assert!(!call.is_empty(), "no call in {script}");
+        let inner = call.strip_prefix("godriSetConstant(\"a\", \"").and_then(|c| c.strip_suffix("\")")).unwrap_or("<no call>");
+        let bare_quote = inner.char_indices().any(|(i, c)| c == '"' && !inner[..i].ends_with(char::from(92)));
+        assert!(!bare_quote, "{script}");
     }
 
     #[test]
