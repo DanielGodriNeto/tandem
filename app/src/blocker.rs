@@ -488,6 +488,26 @@ other.example##+js(remove-attr, onclick, a.ad)
     }
 
     #[test]
+    fn the_common_ublock_scriptlets_are_known_by_name_and_alias() {
+        let b = Blocker::default();
+        b.configure(Mode::Ads, HashSet::new());
+        let text = "a.example##+js(acs, document.write, /ads/)
+b.example##+js(abort-current-script, Math.random)
+c.example##+js(nowoif)
+d.example##+js(aeld, click, /pop/)
+e.example##+js(addEventListener-defuser, load)
+";
+        b.install(Mode::Ads, build_engine(Mode::Ads, &Lists { ubo: vec![text.into()], ..Lists::default() }).unwrap());
+        let call = |host: &str, needle: &str| b.scriptlet_js(&format!("https://{host}/")).unwrap_or_default().contains(needle);
+        assert!(call("a.example", "godriAbortCurrentScript(\"document.write\", \"/ads/\")"));
+        assert!(call("b.example", "godriAbortCurrentScript(\"Math.random\")"));
+        assert!(call("c.example", "godriNoWindowOpen()"));
+        assert!(call("d.example", "godriDefuseListener(\"click\", \"/pop/\")"));
+        assert!(call("e.example", "godriDefuseListener(\"load\")"));
+        assert!(call("a.example", "function godriMatcher(") && call("a.example", "function godriTrap("));
+    }
+
+    #[test]
     fn redirect_rules_of_the_ublock_lists_do_not_block() {
         let b = Blocker::default();
         b.configure(Mode::Ads, HashSet::new());

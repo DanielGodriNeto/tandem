@@ -109,6 +109,65 @@ const NO_TIMEOUT: &str = r#"function godriNoTimeout(needle, delay) {
   };
 }"#;
 
+/// Turns a rule argument into a test: `/pattern/flags` is a regular expression, anything else
+/// is a plain piece of text, and a leading `!` flips the answer. Empty means "no condition"
+/// (null); text over 300 characters or a broken pattern never matches, so a bad rule does less
+/// rather than more.
+const MATCHER: &str = r#"function godriMatcher(text) {
+  if (typeof text !== 'string' || text === '') return null;
+  var never = function () { return false; };
+  var negate = text.charAt(0) === '!';
+  if (negate) text = text.slice(1);
+  if (text.length > 300) return never;
+  var test;
+  var m = /^\/(.+)\/([gimsu]*)$/.exec(text);
+  if (m) {
+    try { var re = new RegExp(m[1], m[2].replace('g', '')); test = function (s) { return re.test(s); }; } catch (e) { return never; }
+  } else {
+    test = function (s) { return s.indexOf(text) >= 0; };
+  }
+  return function (s) { return test(String(s)) !== negate; };
+}"#;
+
+/// Throws when `chain` is read or written while a script that matches `needle` (its inline text
+/// or its address; any script when there is no needle) is running.
+const ABORT_CURRENT: &str = r#"function godriAbortCurrentScript(chain, needle) {
+  var matches = godriMatcher(needle);
+  var own = document.currentScript;
+  godriTrap(chain, function (owner, prop) {
+    var held = owner[prop];
+    var check = function () {
+      var now = document.currentScript;
+      if (!now || now === own) return;
+      if (!matches || matches(now.textContent || '') || (now.src && matches(now.src))) throw new ReferenceError('godri');
+    };
+    return { configurable: true, get: function () { check(); return held; }, set: function (v) { check(); held = v; } };
+  });
+}"#;
+
+/// `window.open` calls whose address matches `needle` (any address when empty) do nothing.
+const NO_WINDOW_OPEN: &str = r#"function godriNoWindowOpen(needle) {
+  var matches = godriMatcher(needle);
+  var real = window.open;
+  window.open = function (url) {
+    if (!matches || matches(url === undefined || url === null ? '' : url)) return null;
+    return real.apply(this, arguments);
+  };
+}"#;
+
+/// Listeners of event type `type` whose function text matches `pattern` (either may be empty
+/// for "any") are never added.
+const DEFUSE_LISTENER: &str = r#"function godriDefuseListener(type, pattern) {
+  var kind = godriMatcher(type), body = godriMatcher(pattern);
+  var real = EventTarget.prototype.addEventListener;
+  EventTarget.prototype.addEventListener = function (name, handler) {
+    var text = '';
+    try { text = typeof handler === 'function' ? String(handler) : (handler && typeof handler.handleEvent === 'function' ? String(handler.handleEvent) : ''); } catch (e) {}
+    if ((!kind || kind(name)) && (!body || body(text))) return;
+    return real.apply(this, arguments);
+  };
+}"#;
+
 /// Standard base64, as `Resource` wants its content.
 fn base64(bytes: &[u8]) -> String {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -151,6 +210,10 @@ pub fn resources() -> Vec<Resource> {
         resource("remove-attr.js", &["ra.js"], Script, REMOVE_ATTR, &["godri-watch.fn"]),
         resource("remove-class.js", &["rc.js"], Script, REMOVE_CLASS, &["godri-watch.fn"]),
         resource("no-setTimeout-if.js", &["nostif.js"], Script, NO_TIMEOUT, &[]),
+        resource("godri-match.fn", &[], Helper, MATCHER, &[]),
+        resource("abort-current-script.js", &["acs.js", "abort-current-inline-script.js", "acis.js"], Script, ABORT_CURRENT, &["godri-trap.fn", "godri-match.fn"]),
+        resource("no-window-open-if.js", &["nowoif.js", "window.open-defuser.js"], Script, NO_WINDOW_OPEN, &["godri-match.fn"]),
+        resource("addEventListener-defuser.js", &["aeld.js", "prevent-addEventListener.js"], Script, DEFUSE_LISTENER, &["godri-match.fn"]),
     ]
 }
 
