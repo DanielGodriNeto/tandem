@@ -29,6 +29,7 @@ mod page_menu;
 mod print;
 mod protocol;
 mod reader;
+mod risky_download;
 mod router;
 mod rules;
 mod saved_sessions;

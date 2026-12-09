@@ -43,6 +43,9 @@ fn with_downloads(
             if for_agent && !crate::agent::confirm_download(&url, &name) {
                 return false;
             }
+            if !for_agent && crate::risky_download::is_runnable(&name) && !crate::risky_download::confirm(&url, &name) {
+                return false;
+            }
             let dir = started.borrow().dir(path);
             let Some(target) = started.borrow_mut().start(&url, &dir, &name, claim_fails) else {
                 let _ = started_proxy.send_event(UserEvent::DownloadRefused);
