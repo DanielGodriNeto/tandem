@@ -47,13 +47,22 @@
     render();
   }
 
+  /* "exemplo.com" becomes "https://exemplo.com"; the core still refuses anything that is not http(s). */
+  const withScheme = (url) => (/^[a-z][a-z0-9+.-]*:\/\//i.test(url) ? url : "https://" + url);
+
+  function addWebPanelUrl(url, title) {
+    const clean = url.trim();
+    if (!clean) return false;
+    send("webpanel_add", { url: withScheme(clean), title: title || null });
+    return true;
+  }
+
   async function addWebPanel() {
     const r = await T.dialog.ask({ title: "Novo painel web", fields: [
       { key: "url", label: "Endereço", placeholder: "https://exemplo.com" },
       { key: "title", label: "Nome (opcional)", placeholder: "Ex.: Chat" }], ok: "Adicionar" });
-    if (!r || !r.url) return;
+    if (!r || !addWebPanelUrl(r.url, r.title)) return;
     S.setUi({ panel: "web" }, "panel");
-    send("webpanel_add", { url: r.url.trim(), title: r.title || null });
     render();
   }
 
@@ -135,7 +144,7 @@
       },
     },
     window: {
-      title: "Janela", icon: "window", search: "Buscar abas",
+      title: "Janelas e abas", icon: "window", search: "Buscar abas",
       actions: () => [act("layout", "Salvar layout lado a lado", () => T.tiling.saveLayout()), act("plus", "Salvar todas as abas como sessão", () => saveSession(null))],
       list(q) {
         const out = [];
@@ -342,22 +351,6 @@
     grip.addEventListener("pointerup", up);
   }
 
-  /* ---------- rail ---------- */
-  function renderRail() {
-    const rail = document.getElementById("rail");
-    const shown = S.PANEL_IDS.filter((id) => S.settings().panels.includes(id));
-    const btn = (id) => h("button", { class: "rail-btn" + (S.ui.panel === id ? " on" : ""), title: DEFS[id].title, "aria-label": DEFS[id].title, "aria-pressed": String(S.ui.panel === id), onClick: () => T.actions.togglePanel(id) }, T.icon(DEFS[id].icon, 18));
-    const wp = (p) => {
-      const on = S.ui.panel === "web" && S.get().webPanel === p.id;
-      const unread = (S.get().panelUnread || {})[p.id] || 0;
-      const label = unread ? p.title + " (" + unread + " não lidas)" : p.title;
-      return h("button", { class: "rail-btn" + (on ? " on" : ""), title: label, "aria-label": label, "aria-pressed": String(on), onClick: () => (on ? T.actions.togglePanel("web") : showWebPanel(p.id)) },
-        wpLead(p), unread ? h("span", { class: "rail-badge" }, unread > 99 ? "99+" : String(unread)) : null);
-    };
-    mount(rail, h("div", { class: "mark", title: "Godri" }), shown.map(btn), h("div", { class: "rail-sep" }), btn("web"), S.get().webPanels.map(wp), h("div", { class: "rail-grow" }),
-      h("button", { class: "rail-btn", title: "Configurações", "aria-label": "Configurações", onClick: () => T.actions.openInternal("tandem://settings") }, T.icon("sliders", 18)));
-  }
-
   /* Panel slide: width only. Timing and easing come from tokens.css (--dur-med open, --dur-fast close, --ease-out), read when the animation starts. */
   let slide = null;
   const tokenNum = (name) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0;
@@ -386,7 +379,7 @@
   }
 
   function render() {
-    renderRail();
+    T.rail.render();
     const box = document.getElementById("panel");
     const want = S.ui.panel && DEFS[S.ui.panel] && (S.ui.panel === "web" || S.settings().panels.includes(S.ui.panel)) ? S.ui.panel : null;
     const was = box.classList.contains("on") && !(slide && !cur);
@@ -405,5 +398,6 @@
     T.layout.sync();
   }
 
-  T.panels = { render, clearHistory, renderRail };
+  const info = (id) => ({ title: DEFS[id].title, icon: DEFS[id].icon });
+  T.panels = { render, clearHistory, info, showWebPanel, addWebPanel, addWebPanelUrl, removeWebPanel, webInitial: wpLead };
 })((window.T = window.T || {}));

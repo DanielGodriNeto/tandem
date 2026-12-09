@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><script src="harness.js"></script>
+<style>iframe{width:1200px;height:700px;border:0}</style></head>
+<body>
+<iframe id="f" src="../index.html"></iframe>
+<script>
+// Sidebar: 40px, no logo, fixed order, tooltips with shortcut, "+" adds a web panel, Personalizar toggles.
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+T_TEST(async () => {
+  const f = document.getElementById('f');
+  await wait(1500);
+  const w = f.contentWindow, d = f.contentDocument, T = w.T;
+  const rail = d.getElementById('rail');
+  const titles = () => Array.from(rail.querySelectorAll('.rail-btn')).map((b) => b.title);
+  assert(Math.round(rail.getBoundingClientRect().width) === 40, 'rail is 40px wide: ' + rail.getBoundingClientRect().width);
+  assert(!rail.querySelector('.mark'), 'no logo on top');
+  const btn = rail.querySelector('.rail-btn').getBoundingClientRect();
+  assert(Math.round(btn.height) === 37, 'spacing 37px: ' + btn.height);
+  assert(Math.round(rail.querySelector('.rail-btn .ico').getBoundingClientRect().width) === 16, '16px icons');
+  const t = titles();
+  const order = ['Favoritos', 'Downloads', 'Histórico', 'Notas', 'Lista de leitura', 'Janelas e abas'];
+  order.forEach((n, i) => assert(t[i] && t[i].indexOf(n) === 0, 'order #' + i + ' is ' + n + ', got ' + t[i]));
+  assert(t[0] === 'Favoritos (Ctrl+B)', 'tooltip has name and shortcut: ' + t[0]);
+  assert(t.every((x) => x), 'every button has a tooltip');
+  assert(!t.some((x) => x.indexOf('Memória') === 0), 'memory panel hidden without technical details');
+  const sep = rail.querySelector('.rail-sep');
+  assert(sep && sep.previousElementSibling.title.indexOf('Janelas e abas') === 0, 'separator after the window panel');
+  assert(sep.nextElementSibling.title.indexOf('Chat') === 0, 'web panel after the separator: ' + sep.nextElementSibling.title);
+  const plus = Array.from(rail.querySelectorAll('.rail-btn')).find((b) => b.title === 'Adicionar painel web');
+  assert(plus, 'plus button');
+  T.panels.addWebPanelUrl('exemplo.com');
+  await wait(100); T.panels.render();
+  assert(Array.from(rail.querySelectorAll('.rail-btn')).some((b) => b.title === 'exemplo.com'), 'new web panel in the rail: ' + titles().join('|'));
+  Array.from(rail.querySelectorAll('.rail-btn')).find((b) => b.title === 'Personalizar a barra lateral').click();
+  await wait(200);
+  const rows = Array.from(d.querySelectorAll('.cz-row'));
+  assert(rows.length === 6 + 2, 'rows for 6 panels and 2 web panels: ' + rows.length);
+  rows[0].querySelector('.toggle').click();
+  await wait(100); T.panels.render();
+  assert(titles()[0].indexOf('Favoritos') !== 0, 'toggled-off panel leaves the rail');
+  rows[6].querySelector('.toggle').click();
+  await wait(100); T.panels.render();
+  assert(!titles().some((x) => x.indexOf('Chat') === 0), 'toggled-off web panel leaves the rail');
+});
+</script>
+</body></html>
