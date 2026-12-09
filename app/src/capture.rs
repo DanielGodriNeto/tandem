@@ -118,6 +118,17 @@ pub fn decode_base64(text: &str) -> Option<Vec<u8>> {
     Some(out)
 }
 
+/// A picture an engine read back from its pixels, as the bytes of a PNG file. `None` for an
+/// empty picture or when encoding fails.
+pub fn encode_png(image: &image::RgbaImage) -> Option<Vec<u8>> {
+    if image.width() == 0 || image.height() == 0 {
+        return None;
+    }
+    let mut bytes = Vec::new();
+    image.write_to(&mut std::io::Cursor::new(&mut bytes), image::ImageFormat::Png).ok()?;
+    Some(bytes)
+}
+
 /// True when `bytes` starts like a PNG file.
 pub fn is_png(bytes: &[u8]) -> bool {
     bytes.len() > PNG_MAGIC.len() && bytes[..PNG_MAGIC.len()] == PNG_MAGIC
@@ -198,6 +209,24 @@ fn save_png_in(dir: &Path, bytes: &[u8]) -> Result<PathBuf, &'static str> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_read_back_picture_becomes_a_png_that_decodes_to_the_same_pixels() {
+        let mut picture = image::RgbaImage::new(3, 2);
+        for (x, y, pixel) in picture.enumerate_pixels_mut() {
+            *pixel = image::Rgba([x as u8 * 80, y as u8 * 100, 7, 255 - x as u8]);
+        }
+        let bytes = encode_png(&picture).expect("encodes");
+        assert!(is_png(&bytes));
+        let back = image::load_from_memory_with_format(&bytes, image::ImageFormat::Png).expect("decodes").to_rgba8();
+        assert_eq!(back, picture);
+    }
+
+    #[test]
+    fn an_empty_picture_is_not_encoded() {
+        assert_eq!(encode_png(&image::RgbaImage::new(0, 4)), None);
+        assert_eq!(encode_png(&image::RgbaImage::new(4, 0)), None);
+    }
+
     use super::*;
 
     #[test]

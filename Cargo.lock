@@ -8085,6 +8085,7 @@ dependencies = [
  "adblock",
  "cookie 0.18.3",
  "euclid",
+ "image",
  "keyboard-types",
  "psl",
  "rustls",
