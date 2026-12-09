@@ -321,9 +321,6 @@ pub fn on_navigation_start(view: &wry::WebView, started: impl Fn(&str) + 'static
     let _ = unsafe { view.webview().add_NavigationStarting(&handler, &mut token) };
 }
 
-/// Script that answers with the class names and ids the page uses, as JSON text.
-const COLLECT_SCRIPT: &str = r"JSON.stringify({c:Array.from(new Set(Array.from(document.querySelectorAll('[class]')).flatMap(function(e){return String(e.getAttribute('class')).split(/\s+/)}))).slice(0,5000),i:Array.from(new Set(Array.from(document.querySelectorAll('[id]')).map(function(e){return e.id}))).slice(0,5000)})";
-
 /// What the page-side observer posts when the page changed.
 const DIRTY_MESSAGE: &str = "godri.cosmetic.dirty";
 
@@ -353,34 +350,6 @@ impl Throttle {
     }
 }
 
-/// Longest class or id name taken from a page, and how many of each.
-const MAX_NAME: usize = 200;
-const MAX_NAMES: usize = 5000;
-
-/// Script that puts `css` into the page as a constructed style sheet (a `<style>` element
-/// could be refused by the page's content security policy). `slot` keeps the site's own
-/// rules and the generic rules apart, so each pass replaces only its earlier sheet.
-fn inject_script(slot: u8, css: &str) -> String {
-    let literal = serde_json::to_string(css).unwrap_or_else(|_| "\"\"".into());
-    format!(
-        "(function(){{try{{var k=Symbol.for('godri.cosmetic.{slot}');var d=document;var s=new CSSStyleSheet();s.replaceSync({literal});\
-         var l=Array.from(d.adoptedStyleSheets).filter(function(x){{return x!==d[k]}});l.push(s);d.adoptedStyleSheets=l;d[k]=s;}}catch(e){{}}}})()"
-    )
-}
-
-/// Reads the answer of `COLLECT_SCRIPT`: JSON text inside JSON text. Names that are empty,
-/// too long or contain whitespace are dropped, and the lists are capped.
-fn parse_collected(answer: &str) -> Option<(Vec<String>, Vec<String>)> {
-    let inner: String = serde_json::from_str(answer).ok()?;
-    let value: serde_json::Value = serde_json::from_str(&inner).ok()?;
-    let names = |key: &str| -> Vec<String> {
-        let list = value.get(key).and_then(serde_json::Value::as_array);
-        let all = list.into_iter().flatten().filter_map(serde_json::Value::as_str);
-        all.filter(|n| !n.is_empty() && n.len() <= MAX_NAME && !n.chars().any(char::is_whitespace)).take(MAX_NAMES).map(String::from).collect()
-    };
-    Some((names("c"), names("i")))
-}
-
 fn current_uri(core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebView2) -> Option<String> {
     let mut uri = PWSTR::null();
     // SAFETY: out-parameter read; take_pwstr frees the string.
@@ -404,7 +373,7 @@ fn hide_elements(core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebV
     let Some(uri) = current_uri(core) else { return };
     if site {
         if let Some(css) = css_for(&uri, None) {
-            run_script(core, &inject_script(0, &css));
+            run_script(core, &crate::cosmetic::inject_script(0, &css));
         }
     }
     if site {
@@ -413,14 +382,14 @@ fn hide_elements(core: &webview2_com::Microsoft::Web::WebView2::Win32::ICoreWebV
     let (page, css_for) = (core.clone(), css_for.clone());
     let collected = ExecuteScriptCompletedHandler::create(Box::new(move |result, answer| {
         let same_page = current_uri(&page).is_some_and(|now| now == uri);
-        let Some((classes, ids)) = result.ok().filter(|()| same_page).and_then(|()| parse_collected(&answer)) else { return Ok(()) };
+        let Some((classes, ids)) = result.ok().filter(|()| same_page).and_then(|()| crate::cosmetic::parse_collected(&answer)) else { return Ok(()) };
         if let Some(css) = css_for(&uri, Some((&classes, &ids))) {
-            run_script(&page, &inject_script(1, &css));
+            run_script(&page, &crate::cosmetic::inject_script(1, &css));
         }
         Ok(())
     }));
     // SAFETY: as in `run_script`.
-    let _ = unsafe { core.ExecuteScript(&HSTRING::from(COLLECT_SCRIPT), &collected) };
+    let _ = unsafe { core.ExecuteScript(&HSTRING::from(crate::cosmetic::COLLECT_SCRIPT), &collected) };
 }
 
 /// Hides page elements: `css_for(address, found)` gives the style sheet text for the page (see
@@ -720,14 +689,6 @@ mod tests {
     }
 
     #[test]
-    fn the_style_sheet_script_carries_the_css_as_one_string_literal() {
-        let script = inject_script(1, "a{display:none!important}\nb[x=\"y\"]{display:none!important}");
-        assert!(script.contains(r#"s.replaceSync("a{display:none!important}\nb[x=\"y\"]{display:none!important}")"#), "{script}");
-        assert!(script.contains("godri.cosmetic.1") && script.contains("adoptedStyleSheets"));
-        assert!(!script.contains("<style"));
-    }
-
-    #[test]
     fn throttle_lets_one_pass_per_gap() {
         let start = std::time::Instant::now();
         let mut t = Throttle::new(std::time::Duration::from_secs(1));
@@ -742,16 +703,6 @@ mod tests {
         assert!(OBSERVE_SCRIPT.contains(&format!("postMessage('{DIRTY_MESSAGE}')")));
         assert!(OBSERVE_SCRIPT.contains("n>=40") && OBSERVE_SCRIPT.contains("1500"));
         assert!(OBSERVE_SCRIPT.contains("Symbol.for('godri.cosmetic.watch')"), "installed once per document");
-    }
-
-    #[test]
-    fn the_collected_names_are_read_and_cleaned() {
-        let answer = serde_json::to_string(r#"{"c":["ad","","has space","x"],"i":["top"]}"#).unwrap();
-        assert_eq!(parse_collected(&answer), Some((vec!["ad".to_string(), "x".to_string()], vec!["top".to_string()])));
-        assert_eq!(parse_collected("null"), None);
-        assert_eq!(parse_collected("\"not json\""), None);
-        let long = serde_json::to_string(&format!(r#"{{"c":["{}"],"i":[]}}"#, "a".repeat(MAX_NAME + 1))).unwrap();
-        assert_eq!(parse_collected(&long), Some((vec![], vec![])));
     }
 
     const DESKTOP: &str = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/150.0.0.0 Safari/537.36 Edg/150.0.0.0";

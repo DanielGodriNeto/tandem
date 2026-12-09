@@ -11,6 +11,7 @@ mod clipboard;
 mod closed;
 mod commands;
 mod cookie_transfer;
+mod cosmetic;
 mod downloads;
 mod engine;
 mod factory;
