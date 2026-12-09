@@ -296,6 +296,32 @@ const NO_FETCH: &str = r#"function godriNoFetch(needle, answer) {
   };
 }"#;
 
+/// `XMLHttpRequest`s that match `needle` (see `godriRequestTest`) are never sent: the object
+/// looks finished (status 200, empty answer) and gets its `readystatechange`, `load` and
+/// `loadend` events a moment later.
+const NO_XHR: &str = r#"function godriNoXhr(needle) {
+  var test = godriRequestTest(needle);
+  if (!test || typeof XMLHttpRequest !== 'function') return;
+  var proto = XMLHttpRequest.prototype, realOpen = proto.open, realSend = proto.send;
+  var calls = new WeakMap();
+  var faked = ['readyState', 'status', 'statusText', 'response', 'responseText', 'responseURL'];
+  proto.open = function (method, url) {
+    for (var i = 0; i < faked.length; i++) delete this[faked[i]];
+    try { calls.set(this, { method: String(method).toUpperCase(), url: new URL(String(url), location.href).href }); } catch (e) { calls.delete(this); }
+    return realOpen.apply(this, arguments);
+  };
+  proto.send = function (body) {
+    var call = calls.get(this), xhr = this, hit = false;
+    try { hit = !!call && test({ url: call.url, method: call.method, body: typeof body === 'string' ? body : '' }); } catch (e) {}
+    if (!hit) return realSend.apply(this, arguments);
+    var values = [4, 200, 'OK', '', '', call.url];
+    for (var i = 0; i < faked.length; i++) Object.defineProperty(xhr, faked[i], { configurable: true, value: values[i] });
+    setTimeout(function () {
+      ['readystatechange', 'load', 'loadend'].forEach(function (name) { xhr.dispatchEvent(new Event(name)); });
+    }, 1);
+  };
+}"#;
+
 /// Standard base64, as `Resource` wants its content.
 fn base64(bytes: &[u8]) -> String {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -346,6 +372,7 @@ pub fn resources() -> Vec<Resource> {
         resource("remove-node-text.js", &["rmnt.js"], Script, REMOVE_NODE_TEXT, &["godri-node-text.fn", "godri-match.fn"]),
         resource("godri-request.fn", &[], Helper, REQUEST_TEST, &["godri-match.fn"]),
         resource("no-fetch-if.js", &["prevent-fetch.js"], Script, NO_FETCH, &["godri-request.fn"]),
+        resource("no-xhr-if.js", &["prevent-xhr.js"], Script, NO_XHR, &["godri-request.fn"]),
         resource("replace-node-text.js", &["rpnt.js"], Script, REPLACE_NODE_TEXT, &["godri-node-text.fn", "godri-match.fn"]),
     ]
 }

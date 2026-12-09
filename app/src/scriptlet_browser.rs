@@ -225,4 +225,40 @@ Promise.all([
         let Some(dom) = run_page("fetch-none", rules, "https://news.example/", FETCH_PAGE) else { return };
         assert_eq!(result(&dom), "ad=failed api=failed post=failed req=failed");
     }
+
+    const XHR_PAGE: &str = r#"<pre id="out"></pre><script>
+var out = [], pending = 0;
+var ask = function (label, method, url, body) {
+  pending++;
+  var x = new XMLHttpRequest(), events = '';
+  x.onreadystatechange = function () { if (x.readyState === 4) events += 'r'; };
+  x.onload = function () { events += 'l'; };
+  x.onloadend = function () {
+    out.push(label + '=' + (x.status === 0 ? 'failed' : x.status + ':' + x.responseText + ':' + events + 'e'));
+    done();
+  };
+  x.open(method, url);
+  x.send(body);
+};
+var done = function () { if (--pending === 0) document.getElementById('out').textContent = out.sort().join(' '); };
+ask('ad', 'GET', 'https://ads.example/pixel');
+ask('post', 'POST', 'http://127.0.0.1:1/api', 'track=1');
+ask('get', 'GET', 'http://127.0.0.1:1/api');
+</script>"#;
+
+    #[test]
+    fn no_xhr_if_finishes_a_matching_request_without_sending_it() {
+        let rules = "news.example##+js(no-xhr-if, ads.example)
+";
+        let Some(dom) = run_page("xhr", rules, "https://news.example/", XHR_PAGE) else { return };
+        assert_eq!(result(&dom), "ad=200::rle get=failed post=failed");
+    }
+
+    #[test]
+    fn no_xhr_if_can_match_the_method_and_body() {
+        let rules = "news.example##+js(no-xhr-if, method:POST body:track)
+";
+        let Some(dom) = run_page("xhr-post", rules, "https://news.example/", XHR_PAGE) else { return };
+        assert_eq!(result(&dom), "ad=failed get=failed post=200::rle");
+    }
 }
