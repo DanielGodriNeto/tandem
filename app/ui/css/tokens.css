@@ -21,8 +21,13 @@
   --r-lg:.75rem;
 
   --ease:cubic-bezier(.2,.7,.2,1);
+  --ease-out:ease-out;
   --dur:140ms;
+  --dur-fast:64ms;
+  --dur-med:128ms;
   --dur-slow:200ms;
+  --dur-pop:300ms;
+  --dur-pop-o:150ms;
 
   /* chrome sizes (Vivaldi-feel reference: docs/feel/vivaldi-vs-godri.md) */
   --tabbar-h:2.625rem;
@@ -81,4 +86,7 @@ html{font-size:calc(16px * var(--ui-zoom))}
   --page-bg:#fffdf9;
   --page-ink:#2a241c;
   --page-soft:#e8dfd0;
+}
+@media (prefers-reduced-motion:reduce){
+  :root{--dur:0ms;--dur-fast:0ms;--dur-med:0ms;--dur-slow:0ms;--dur-pop:0ms;--dur-pop-o:0ms}
 }

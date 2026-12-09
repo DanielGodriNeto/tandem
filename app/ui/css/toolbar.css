@@ -33,8 +33,8 @@
 .sg.hot .ico{color:var(--accent-fg)}
 
 /* find bar: height opens 128ms, closes 64ms, ease-out (same numbers as the side panel) */
-#findbar{display:grid;grid-template-rows:0fr;background:var(--bg1);transition:grid-template-rows 64ms ease-out}
-#findbar.open{grid-template-rows:1fr;transition-duration:128ms;border-bottom:1px solid var(--line)}
+#findbar{display:grid;grid-template-rows:0fr;background:var(--bg1);transition:grid-template-rows var(--dur-fast) var(--ease-out)}
+#findbar.open{grid-template-rows:1fr;transition-duration:var(--dur-med);border-bottom:1px solid var(--line)}
 #findbar .fb-in{overflow:hidden;min-height:0}
 .fb-row{display:flex;align-items:center;gap:.375rem;padding:.3125rem .75rem;color:var(--text-2)}
 .fb-input{width:min(22rem,40vw);height:var(--omni-h);padding:0 .625rem;border-radius:var(--r-md);background:var(--bg0);border:1px solid var(--line);color:var(--text);outline:0}
