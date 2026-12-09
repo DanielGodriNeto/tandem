@@ -117,7 +117,7 @@ fn modified(source: Source) -> Option<SystemTime> {
 
 /// Cached lists plus the bundled fallback, for the lists `mode` needs.
 pub fn load_cached() -> Lists {
-    Lists { ads: cached(ADS), privacy: cached(PRIVACY), fallback: FALLBACK.to_string() }
+    Lists { ads: cached(ADS), privacy: cached(PRIVACY), ubo: Vec::new(), fallback: FALLBACK.to_string() }
 }
 
 /// One refresh at a time: two of them would share the same `.part` and `.tmp` files.

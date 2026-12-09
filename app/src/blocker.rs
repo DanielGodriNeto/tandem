@@ -14,6 +14,7 @@ use adblock::lists::{FilterSet, ParseOptions, RuleTypes};
 use adblock::request::Request;
 use adblock::Engine;
 
+use crate::list_rules::{for_ublock, without_scriptlets};
 use crate::UserEvent;
 
 /// What the user chose in Settings.
@@ -88,6 +89,8 @@ pub struct Lists {
     pub ads: Option<String>,
     /// Tracking rules (EasyPrivacy).
     pub privacy: Option<String>,
+    /// uBlock lists: the only ones whose scriptlet rules are used.
+    pub ubo: Vec<String>,
     /// Own small list, used when a downloaded one is missing.
     pub fallback: String,
 }
@@ -99,17 +102,18 @@ pub fn build_engine(mode: Mode, lists: &Lists) -> Option<Engine> {
     // Only the ads mode hides page elements; trackers mode stays network-only.
     let rule_types = if mode == Mode::Ads { RuleTypes::All } else { RuleTypes::NetworkOnly };
     let options = ParseOptions { rule_types, ..ParseOptions::default() };
-    let mut add = |text: &str| {
-        set.add_filter_list(text.to_string(), options.clone());
+    let mut add = |text: String| {
+        set.add_filter_list(text, options.clone());
     };
     match mode {
         Mode::Off => return None,
-        Mode::Trackers => add(lists.privacy.as_deref().unwrap_or(&lists.fallback)),
+        Mode::Trackers => add(lists.privacy.as_deref().unwrap_or(&lists.fallback).to_string()),
         Mode::Ads => {
-            add(lists.ads.as_deref().unwrap_or(&lists.fallback));
+            add(without_scriptlets(lists.ads.as_deref().unwrap_or(&lists.fallback)));
             if let Some(privacy) = lists.privacy.as_deref() {
-                add(privacy);
+                add(without_scriptlets(privacy));
             }
+            lists.ubo.iter().for_each(|text| add(for_ublock(text)));
         }
     }
     let mut engine = Engine::new_with_filter_set(set);
@@ -388,7 +392,7 @@ mod tests {
     const PRIVACY: &str = "||track.example.org^$third-party\n";
 
     fn lists() -> Lists {
-        Lists { ads: Some(ADS.into()), privacy: Some(PRIVACY.into()), fallback: "||fallback.example^\n".into() }
+        Lists { ads: Some(ADS.into()), privacy: Some(PRIVACY.into()), fallback: "||fallback.example^\n".into(), ..Lists::default() }
     }
 
     fn blocker(mode: Mode, allow: &[&str]) -> Blocker {
@@ -402,7 +406,7 @@ mod tests {
         let b = Blocker::default();
         b.configure(mode, allow.iter().map(|h| (*h).to_string()).collect());
         let text = "##.banner-ad\n##div[data-ad=\"1\"]\nnews.example##.promo\nnews.example#@#.banner-ad\n||ads.example.com^\n";
-        let lists = Lists { ads: Some(text.into()), privacy: None, fallback: String::new() };
+        let lists = Lists { ads: Some(text.into()), privacy: None, fallback: String::new(), ..Lists::default() };
         b.install(mode, build_engine(mode, &lists).unwrap());
         b
     }
@@ -447,7 +451,7 @@ news.example##+js(no-such-scriptlet, x)
 other.example##+js(remove-attr, onclick, a.ad)
 ||ads.example.com^
 ";
-        let lists = Lists { ads: Some(text.into()), privacy: None, fallback: String::new() };
+        let lists = Lists { ubo: vec![text.into()], ..Lists::default() };
         if let Some(engine) = build_engine(mode, &lists) {
             b.install(mode, engine);
         }
@@ -463,6 +467,36 @@ other.example##+js(remove-attr, onclick, a.ad)
         assert!(script.contains(r#"godriSetConstant("adsEnabled", "false")"#), "{script}");
         assert!(script.contains(r#"godriAbortOnRead("tracker.start")"#), "{script}");
         assert!(!script.contains("no-such-scriptlet") && !script.contains("godriRemoveAttr"));
+    }
+
+    #[test]
+    fn scriptlets_count_only_from_the_ublock_lists() {
+        let rule = "news.example##+js(set-constant, adsEnabled, false)
+||ads.example.com^
+";
+        let build = |lists: Lists| {
+            let b = Blocker::default();
+            b.configure(Mode::Ads, HashSet::new());
+            b.install(Mode::Ads, build_engine(Mode::Ads, &lists).unwrap());
+            b
+        };
+        let from_easylist = build(Lists { ads: Some(rule.into()), privacy: Some(rule.into()), ..Lists::default() });
+        assert_eq!(from_easylist.scriptlet_js("https://news.example/"), None);
+        assert!(from_easylist.blocks("https://ads.example.com/a.js", "https://news.example/", Kind::Script));
+        let from_ublock = build(Lists { ubo: vec![rule.into()], ..Lists::default() });
+        assert!(from_ublock.scriptlet_js("https://news.example/").is_some());
+    }
+
+    #[test]
+    fn redirect_rules_of_the_ublock_lists_do_not_block() {
+        let b = Blocker::default();
+        b.configure(Mode::Ads, HashSet::new());
+        let text = "||stub.example^$script,redirect=noopjs
+||plain.example^
+";
+        b.install(Mode::Ads, build_engine(Mode::Ads, &Lists { ubo: vec![text.into()], ..Lists::default() }).unwrap());
+        assert!(!b.blocks("https://stub.example/a.js", "https://news.example/", Kind::Script));
+        assert!(b.blocks("https://plain.example/a.js", "https://news.example/", Kind::Script));
     }
 
     #[test]
@@ -493,7 +527,7 @@ other.example##+js(remove-attr, onclick, a.ad)
         let b = Blocker::default();
         b.configure(Mode::Ads, HashSet::new());
         let text = "news.example##+js(set-constant, a, x\\\"); alert(1); (\\\")\n";
-        b.install(Mode::Ads, build_engine(Mode::Ads, &Lists { ads: Some(text.into()), privacy: None, fallback: String::new() }).unwrap());
+        b.install(Mode::Ads, build_engine(Mode::Ads, &Lists { ubo: vec![text.into()], ..Lists::default() }).unwrap());
         let script = b.scriptlet_js("https://news.example/").unwrap_or_default();
         let call = script.lines().find(|l| l.starts_with("godriSetConstant(")).unwrap_or_default();
         assert!(!call.is_empty(), "no call in {script}");

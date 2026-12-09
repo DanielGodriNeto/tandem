@@ -23,6 +23,7 @@ mod gesture;
 mod grouping;
 mod hibernate;
 mod library;
+mod list_rules;
 mod memory;
 mod model;
 mod page_menu;
