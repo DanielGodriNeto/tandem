@@ -4,3 +4,4 @@ build*.log
 .claude/
 .codegraph/
 *.log.out
+bench-out/
