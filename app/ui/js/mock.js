@@ -161,7 +161,18 @@
     if (!U.isInternal(u)) { addHistory(u, t.title); load(t); }
   }
 
+  /* Per-site choices, as the core keeps them (site_prefs.rs): host without "www." to {zoom, images, scripts}. */
+  const sitePrefs = {};
+  const siteKey = (t) => (t && !T.util.isInternal(t.url) ? T.util.host(t.url).replace(/^www\./, "") : null);
+  function siteView(t) {
+    const key = siteKey(t);
+    if (!key) return null;
+    const p = sitePrefs[key] || {};
+    return { host: key, zoom: p.zoom == null ? null : p.zoom, images: p.images !== false, scripts: p.scripts !== false, scriptsSupported: t.engine === "chromium" };
+  }
+
   function recompute() {
+    S.site = siteView(active());
     const live = S.tabs.filter((t) => !t.hibernated && t.engine !== "internal").length;
     const hib = S.tabs.filter((t) => t.hibernated).length;
     S.memory = { appMB: 160 + live * 62 + hib * 4, liveTabs: live, hibernatedTabs: hib };
@@ -288,7 +299,23 @@
     forward() { const t = active(); if (t) load(t); },
     reload() { const t = active(); if (t) load(t); },
     stop() { const t = active(); if (t) t.loading = false; },
-    zoom(m) { const t = active(); if (t) t.zoom = U.clamp(m.level, 0.25, 5); },
+    zoom(m) {
+      const t = active();
+      if (!t) return;
+      t.zoom = U.clamp(m.level, 0.25, 5);
+      const key = siteKey(t);
+      if (key) sitePrefs[key] = Object.assign(sitePrefs[key] || {}, { zoom: Math.abs(t.zoom - 1) < 0.005 ? null : t.zoom });
+    },
+    site_pref(m) {
+      const t = active(), key = siteKey(t);
+      if (!key) return toast("Esta página não tem ações por site.");
+      if (m.scripts === false && t.engine !== "chromium") return toast("Desligar scripts do site só funciona em abas Chromium. Troque o motor da aba.");
+      if (m.reset) { delete sitePrefs[key]; t.zoom = 1; }
+      const p = (sitePrefs[key] = sitePrefs[key] || {});
+      if (m.images != null) p.images = m.images;
+      if (m.scripts != null) p.scripts = m.scripts;
+      load(t);
+    },
     hibernate(m) { const t = find(m.id); if (t && !t.active) { t.hibernated = true; toast("Aba hibernada"); } else toast("A aba ativa não pode hibernar"); },
     settings_set(m) { S.settings = m.settings; },
     bookmark_add(m) { S.bookmarks.unshift(bm(nextId++, m.url, m.title, m.folder || "Favoritos")); toast("Adicionado aos favoritos"); },

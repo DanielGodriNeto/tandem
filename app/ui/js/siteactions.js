@@ -1,0 +1,34 @@
+(function (T) {
+  "use strict";
+  const S = T.store, U = T.util;
+  const send = (c, f) => T.ipc.send(c, f);
+
+  /* What the core says about the active tab's site: {host, zoom, images, scripts, scriptsSupported}. */
+  const site = () => S.get().site || null;
+  const custom = (s) => !!s && (s.zoom != null || !s.images || !s.scripts);
+
+  function paint(btn, internal) {
+    const s = site();
+    btn.style.display = internal || !s ? "none" : "";
+    btn.classList.toggle("on", custom(s));
+    btn.title = s ? (custom(s) ? "Ações de " + s.host + " (com ajustes)" : "Ações de " + s.host) : "Ações deste site";
+  }
+
+  function menu(anchor) {
+    const s = site(), t = S.activeTab();
+    if (!s || !t || U.isInternal(t.url)) return T.toast.show("Esta página não tem ações por site.");
+    const pct = Math.round((t.zoom || 1) * 100);
+    T.menus.showAt(anchor, [
+      { header: s.host },
+      { label: "Zoom do site: " + pct + "%" + (s.zoom != null ? " (lembrado)" : ""), icon: "zoom", disabled: true },
+      { label: "Redefinir zoom (100%)", icon: "zoom", disabled: Math.abs((t.zoom || 1) - 1) < 0.005 && s.zoom == null, onClick: () => T.actions.setZoom(1) },
+      { sep: true },
+      { label: "Carregar imagens", checked: s.images, onClick: () => send("site_pref", { images: !s.images }) },
+      { label: s.scriptsSupported || !s.scripts ? "Executar scripts" : "Executar scripts (só em abas Chromium)", checked: s.scripts, disabled: s.scripts && !s.scriptsSupported, onClick: () => send("site_pref", { scripts: !s.scripts }) },
+      { sep: true },
+      { label: "Redefinir tudo neste site", icon: "undo", disabled: !custom(s), onClick: () => send("site_pref", { reset: true }) },
+    ], "right");
+  }
+
+  T.siteActions = { paint, menu };
+})((window.T = window.T || {}));

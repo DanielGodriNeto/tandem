@@ -191,6 +191,7 @@
     { id: "settings", label: "Abrir configurações", icon: "sliders", kbd: "Ctrl+,", run: () => openInternal("tandem://settings") },
     { id: "start", label: "Abrir página inicial", icon: "home", run: () => openInternal("tandem://start") },
     { id: "status", label: "Mostrar/ocultar barra de status", icon: "layout", run: toggleStatus },
+    { id: "site-actions", label: "Ações deste site (zoom, imagens, scripts)", icon: "sliders", run: () => T.siteActions.menu(document.querySelector(".site-btn")) },
     { id: "zoom-in", label: "Aumentar zoom", icon: "zoom", kbd: "Ctrl++", alt: ["Ctrl+="], run: () => zoomBy(0.1) },
     { id: "zoom-out", label: "Diminuir zoom", icon: "zoom", kbd: "Ctrl+-", run: () => zoomBy(-0.1) },
     { id: "zoom-reset", label: "Zoom padrão", icon: "zoom", kbd: "Ctrl+0", run: () => setZoom(1) },

@@ -42,6 +42,8 @@
 .fb-count{min-width:6.5rem;font-size:.75rem;color:var(--text-3)}
 .fb-count.none{color:var(--danger)}
 .fb-row .ibtn.up svg{transform:rotate(180deg)}
+.site-btn{color:var(--text-2)}
+.site-btn.on{color:var(--accent-fg)}
 .shield{position:relative;color:var(--text-2)}
 .shield.on{color:var(--accent-fg)}
 .shield.off{color:var(--text-3);opacity:.7}

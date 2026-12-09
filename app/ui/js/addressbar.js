@@ -18,11 +18,12 @@
     el.zoom = h("button", { class: "zoom-pill", title: "Redefinir zoom da página", onClick: () => T.actions.setZoom(1) });
     el.badge = h("button", { class: "eng-badge", onClick: () => T.actions.swapEngine() });
     el.shield = h("button", { class: "ibtn sm shield", title: "Bloqueador de anúncios e rastreadores", "aria-label": "Bloqueador de anúncios e rastreadores", onClick: () => shieldMenu() }, T.icon("shield", 16), h("span", { class: "count num" }));
+    el.site = h("button", { class: "ibtn sm site-btn", title: "Ações deste site", "aria-label": "Ações deste site", onClick: () => T.siteActions.menu(el.site) }, T.icon("sliders", 16));
     el.shot = ibtn("camera", "Capturar (Ctrl+Shift+S)", () => shotMenu(), "sm");
     el.reader = ibtn("reader", "Modo leitura (F9)", () => T.reader.toggle(), "sm");
     el.star = ibtn("star", "Adicionar aos favoritos (Ctrl+D)", () => T.actions.toggleBookmark(), "sm");
     el.dd = h("div", { class: "sugg", role: "listbox", onMouseDown: (e) => e.preventDefault() });
-    el.omni = h("div", { class: "omni" }, el.sec, el.view, el.input, h("div", { class: "omni-end" }, el.zoom, el.badge, el.shield, el.shot, el.reader, el.star), el.dd);
+    el.omni = h("div", { class: "omni" }, el.sec, el.view, el.input, h("div", { class: "omni-end" }, el.zoom, el.badge, el.shield, el.site, el.shot, el.reader, el.star), el.dd);
     el.progress = h("div", { class: "progress" }, h("i"));
     el.menu = ibtn("menu", "Menu", () => mainMenu(), "");
     mount(tb, h("div", { class: "tb-group" }, el.back, el.fwd, el.reload, el.home), el.omni, h("div", { class: "tb-group" }, el.menu), el.progress);
@@ -176,6 +177,7 @@
     el.star.title = bm ? "Remover dos favoritos (Ctrl+D)" : "Adicionar aos favoritos (Ctrl+D)";
     el.star.style.display = internal ? "none" : "";
     paintShield(t, internal);
+    T.siteActions.paint(el.site, internal);
     const reading = !!(t && t.reader);
     el.shot.style.display = internal ? "none" : "";
     el.reader.style.display = internal ? "none" : "";
