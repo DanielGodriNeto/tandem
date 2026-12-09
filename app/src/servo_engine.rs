@@ -48,6 +48,8 @@ struct Delegate {
     /// Per-site choices; images off drops the site's image requests.
     sites: Rc<RefCell<SitePrefs>>,
     notifier: Notifier,
+    /// The link under the mouse in each tab, cleaned.
+    hover: RefCell<HashMap<servo::WebViewId, String>>,
     /// Requests dropped on each tab's current page.
     blocked: RefCell<HashMap<servo::WebViewId, u32>>,
     /// The page menu waiting for the user's choice. A new one replaces (and so dismisses) it.
@@ -167,12 +169,27 @@ fn menu_input(menu: &servo::ContextMenu) -> servo_menu::Input {
 }
 
 impl Delegate {
+    fn hover_of(&self, webview: servo::WebViewId) -> Option<String> {
+        self.hover.borrow().get(&webview).cloned()
+    }
+
     fn count(&self, webview: servo::WebViewId) -> u32 {
         self.blocked.borrow().get(&webview).copied().unwrap_or(0)
     }
 }
 
 impl WebViewDelegate for Delegate {
+    fn notify_status_text_changed(&self, webview: WebView, status: Option<String>) {
+        let link = status.as_deref().and_then(crate::hover::clean);
+        let mut hover = self.hover.borrow_mut();
+        match link {
+            Some(link) => hover.insert(webview.id(), link),
+            None => hover.remove(&webview.id()),
+        };
+        drop(hover);
+        let _ = self.proxy.send_event(UserEvent::StateChanged);
+    }
+
     /// Drops the images of sites with images off, and ad and tracker requests; the page's own
     /// load only restarts the count.
     fn load_web_resource(&self, webview: WebView, load: servo::WebResourceLoad) {
@@ -308,7 +325,7 @@ impl ServoHost {
             window,
             servo,
             context,
-            delegate: Rc::new(Delegate { notifier: Notifier::new(proxy.clone()), proxy, blocker, sites, blocked: RefCell::new(HashMap::new()), menu: RefCell::new(None), menu_seq: Cell::new(0) }),
+            delegate: Rc::new(Delegate { notifier: Notifier::new(proxy.clone()), proxy, blocker, sites, blocked: RefCell::new(HashMap::new()), hover: RefCell::new(HashMap::new()), menu: RefCell::new(None), menu_seq: Cell::new(0) }),
             active: RefCell::new(None),
             cursor: Cell::new(PhysicalPosition::new(0.0, 0.0)),
             modifiers: Cell::new(Modifiers::empty()),
@@ -577,6 +594,10 @@ impl Engine for ServoEngine {
 
     fn blocked(&self) -> u32 {
         self.host.delegate.count(self.view.id())
+    }
+
+    fn hover_url(&self) -> Option<String> {
+        self.host.delegate.hover_of(self.view.id())
     }
 
     fn load(&self, url: &str) {

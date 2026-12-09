@@ -4,13 +4,13 @@
 use std::ffi::c_void;
 
 use webview2_com::Microsoft::Web::WebView2::Win32::{
-    ICoreWebView2_11, ICoreWebView2_16, ICoreWebView2Environment6, COREWEBVIEW2_PRINT_ORIENTATION_LANDSCAPE, COREWEBVIEW2_PRINT_ORIENTATION_PORTRAIT, ICoreWebView2_2, ICoreWebView2_7, ICoreWebView2_8, ICoreWebView2PrintSettings, COREWEBVIEW2_PRINT_DIALOG_KIND_BROWSER, ICoreWebView2ContextMenuItem, ICoreWebView2ContextMenuRequestedEventArgs, ICoreWebView2ContextMenuTarget,
+    ICoreWebView2_11, ICoreWebView2_12, ICoreWebView2_16, ICoreWebView2Environment6, COREWEBVIEW2_PRINT_ORIENTATION_LANDSCAPE, COREWEBVIEW2_PRINT_ORIENTATION_PORTRAIT, ICoreWebView2_2, ICoreWebView2_7, ICoreWebView2_8, ICoreWebView2PrintSettings, COREWEBVIEW2_PRINT_DIALOG_KIND_BROWSER, ICoreWebView2ContextMenuItem, ICoreWebView2ContextMenuRequestedEventArgs, ICoreWebView2ContextMenuTarget,
     ICoreWebView2Environment9, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_COMMAND, COREWEBVIEW2_CONTEXT_MENU_ITEM_KIND_SEPARATOR, COREWEBVIEW2_WEB_RESOURCE_CONTEXT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_ALL, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_DOCUMENT,
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FETCH, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_FONT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_IMAGE, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_MEDIA,
     COREWEBVIEW2_WEB_RESOURCE_CONTEXT_SCRIPT, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_STYLESHEET, COREWEBVIEW2_WEB_RESOURCE_CONTEXT_XML_HTTP_REQUEST, ICoreWebView2Settings2, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_JPEG, COREWEBVIEW2_CAPTURE_PREVIEW_IMAGE_FORMAT_PNG,
     COREWEBVIEW2_KEY_EVENT_KIND, COREWEBVIEW2_KEY_EVENT_KIND_KEY_DOWN, COREWEBVIEW2_KEY_EVENT_KIND_SYSTEM_KEY_DOWN,
 };
-use webview2_com::{take_pwstr, AddScriptToExecuteOnDocumentCreatedCompletedHandler, DOMContentLoadedEventHandler, ExecuteScriptCompletedHandler, NavigationCompletedEventHandler, PrintToPdfCompletedHandler, ContextMenuRequestedEventHandler, CustomItemSelectedEventHandler, NavigationStartingEventHandler, WebResourceRequestedEventHandler, AcceleratorKeyPressedEventHandler, CallDevToolsProtocolMethodCompletedHandler, CapturePreviewCompletedHandler, FocusChangedEventHandler, IsDocumentPlayingAudioChangedEventHandler, WebMessageReceivedEventHandler};
+use webview2_com::{take_pwstr, AddScriptToExecuteOnDocumentCreatedCompletedHandler, DOMContentLoadedEventHandler, ExecuteScriptCompletedHandler, NavigationCompletedEventHandler, PrintToPdfCompletedHandler, ContextMenuRequestedEventHandler, CustomItemSelectedEventHandler, NavigationStartingEventHandler, WebResourceRequestedEventHandler, AcceleratorKeyPressedEventHandler, CallDevToolsProtocolMethodCompletedHandler, CapturePreviewCompletedHandler, FocusChangedEventHandler, IsDocumentPlayingAudioChangedEventHandler, StatusBarTextChangedEventHandler, WebMessageReceivedEventHandler};
 use windows::core::{w, Interface, BOOL, HSTRING, PWSTR};
 use windows::Win32::System::Com::{IStream, STATFLAG_NONAME, STATSTG, STREAM_SEEK_SET};
 use windows::Win32::UI::Input::KeyboardAndMouse::{GetKeyState, VIRTUAL_KEY, VK_CONTROL, VK_MENU, VK_SHIFT};
@@ -182,6 +182,23 @@ pub fn set_muted(view: &wry::WebView, muted: bool) {
         // SAFETY: plain property set on a live view.
         let _ = unsafe { core.SetIsMuted(muted) };
     }
+}
+
+/// Calls `changed` with the status text (the link under the mouse; empty when none) every time
+/// it changes.
+pub fn on_status_text(view: &wry::WebView, changed: impl Fn(String) + 'static) {
+    let Ok(core) = view.webview().cast::<ICoreWebView2_12>() else { return };
+    let handler = StatusBarTextChangedEventHandler::create(Box::new(move |sender, _| {
+        let Some(core) = sender.and_then(|s| s.cast::<ICoreWebView2_12>().ok()) else { return Ok(()) };
+        let mut raw = PWSTR::null();
+        // SAFETY: `raw` is a valid out pointer; take_pwstr frees the string WebView2 allocated.
+        let text = unsafe { core.StatusBarText(&mut raw) }.ok().map(|()| take_pwstr(raw)).unwrap_or_default();
+        changed(text);
+        Ok(())
+    }));
+    let mut token = 0i64;
+    // SAFETY: the handler is reference counted by WebView2 for the life of the view.
+    let _ = unsafe { core.add_StatusBarTextChanged(&handler, &mut token) };
 }
 
 /// Calls `changed` whenever the page starts or stops making sound.

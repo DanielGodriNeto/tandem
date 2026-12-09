@@ -1006,6 +1006,7 @@ impl Tabs {
                 agent: t.agent.is_some(),
                 reader: t.reader.is_some(),
                 tiled: tiled.contains(&t.id),
+                hover_url: (i == self.active).then(|| t.engine.as_ref().and_then(|e| e.hover_url())).flatten(),
                 can_back: t.engine.as_ref().is_none_or(|e| e.can_go_back()),
                 can_forward: t.engine.as_ref().is_none_or(|e| e.can_go_forward()),
                 audible: t.engine.as_ref().is_some_and(|e| e.audible()),

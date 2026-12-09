@@ -21,6 +21,7 @@ mod find;
 mod folder_picker;
 mod gesture;
 mod grouping;
+mod hover;
 mod hibernate;
 mod library;
 mod list_rules;

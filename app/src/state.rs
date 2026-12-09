@@ -32,6 +32,8 @@ pub struct TabView {
     pub reader: bool,
     /// Shown side by side with other tabs (tiling).
     pub tiled: bool,
+    /// The link under the mouse; only the active tab has one.
+    pub hover_url: Option<String>,
     /// There is a page to go back to (always true while the tab has no engine).
     pub can_back: bool,
     /// There is a page to go forward to (always true while the tab has no engine).
@@ -180,6 +182,7 @@ mod tests {
             agent: false,
             reader: false,
             tiled: false,
+            hover_url: Some("https://a.example/".into()),
             can_back: false,
             can_forward: true,
             audible: true,
@@ -193,6 +196,7 @@ mod tests {
         assert!(json["group"].is_null());
         assert_eq!(json["engine"], "internal");
         assert_eq!(json["audible"], true);
+        assert_eq!(json["hoverUrl"], "https://a.example/");
         assert_eq!(json["canBack"], false);
         assert_eq!(json["canForward"], true);
         assert_eq!(json["muted"], false);

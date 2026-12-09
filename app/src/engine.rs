@@ -89,6 +89,10 @@ pub trait Engine {
     fn blocked(&self) -> u32 {
         0
     }
+    /// The link under the mouse, cleaned (see `hover::clean`); `None` when there is none.
+    fn hover_url(&self) -> Option<String> {
+        None
+    }
     /// True when there is a page to go back to. Engines that cannot tell say yes.
     fn can_go_back(&self) -> bool {
         true

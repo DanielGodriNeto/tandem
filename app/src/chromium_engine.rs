@@ -27,6 +27,8 @@ struct PageInfo {
     url: Option<String>,
     title: Option<String>,
     loading: bool,
+    /// The link under the mouse, already cleaned.
+    hover: Option<String>,
 }
 
 /// Download handlers that save into the Downloads folder and track progress.
@@ -166,6 +168,11 @@ impl ChromiumEngine {
                 let _ = load_proxy.send_event(UserEvent::PageChanged);
             })
             .build_as_child(window)?;
+        let (hover_info, hover_proxy) = (info.clone(), guard_proxy.clone());
+        crate::webview2_ext::on_status_text(&view, move |text| {
+            hover_info.borrow_mut().hover = crate::hover::clean(&text);
+            let _ = hover_proxy.send_event(UserEvent::StateChanged);
+        });
         crate::webview2_ext::on_audio_change(&view, move || {
             let _ = audio_proxy.send_event(UserEvent::StateChanged);
         });
@@ -307,6 +314,10 @@ impl Engine for ChromiumEngine {
 
     fn blocked(&self) -> u32 {
         self.guard.blocked()
+    }
+
+    fn hover_url(&self) -> Option<String> {
+        self.info.borrow().hover.clone()
     }
 
     fn can_go_back(&self) -> bool {
