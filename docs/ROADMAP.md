@@ -18,9 +18,9 @@ Base: [VIVALDI-GAP.md](VIVALDI-GAP.md). Os números (#1, #2…) apontam para as 
 Uma frente só, porque tudo mexe em `main.rs`.
 
 **Frente 1A (subagente: implementer)**: `main.rs`, `layout.js`, `tabs.js`, `tabs.css`, `icons.js`, `commands.rs`
-- [ ] #1 Escala correta (100/125/150 %), nada cortado
-- [ ] #2 Sem barra de título do Windows; arrastar pela faixa; duplo clique maximiza; bordas redimensionam
-- [ ] #3 Botões minimizar/maximizar/fechar na faixa das abas
+- [x] #1 Escala correta (100/125/150 %), nada cortado
+- [x] #2 Sem barra de título do Windows; arrastar pela faixa; duplo clique maximiza; bordas redimensionam
+- [x] #3 Botões minimizar/maximizar/fechar na faixa das abas
 - [ ] #2 extra: Snap Layouts do Windows 11 no botão maximizar
 
 **Prova da parte:** capturas em 3 escalas, mostrando os botões da janela e a barra de status inteiros.
