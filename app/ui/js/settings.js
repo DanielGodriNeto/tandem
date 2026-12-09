@@ -252,7 +252,7 @@
   function extRow(e) {
     const on = h("input", { type: "checkbox", checked: e.enabled, "aria-label": "Ligar " + e.name, onChange: (ev) => send("ext_set", { id: e.id, enabled: ev.target.checked }) });
     return h("div", { class: "ed eng" }, h("span", null, h("b", null, e.name || e.id), " ", h("span", { class: "mono" }, e.id)), on,
-      h("button", { class: "btn sm", "aria-label": "Remover " + e.name, onClick: () => send("ext_remove", { id: e.id }) }, "Remover"));
+      h("button", { class: "btn sm", style: { justifySelf: "start" }, "aria-label": "Remover " + e.name, onClick: () => send("ext_remove", { id: e.id }) }, "Remover"));
   }
   function extensionsCtl() {
     if (!extAsked) { extAsked = true; send("ext_list"); }

@@ -7,6 +7,10 @@ use webview2_com::{take_pwstr, BrowserExtensionEnableCompletedHandler, BrowserEx
 use windows::core::{Interface, BOOL, HSTRING, PWSTR};
 use wry::WebViewExtWindows;
 
+/// Components of the Edge runtime (clipboard and PDF viewer). They are not the user's, so they are
+/// never listed and cannot be turned off or removed from here.
+const BUILT_IN: &[&str] = &["dgiklkfkllikcanfonkcabmbdfmgleag", "mhjfbmdgcfjbbpaeojofohoefgiehjai"];
+
 /// An installed extension as the UI shows it.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 pub struct Installed {
@@ -56,7 +60,7 @@ fn all(view: &wry::WebView, done: impl FnOnce(Vec<ICoreWebView2BrowserExtension>
 
 /// The installed extensions, as the UI shows them.
 pub fn list(view: &wry::WebView, done: impl FnOnce(Vec<Installed>) + 'static) -> bool {
-    all(view, move |found| done(found.iter().filter_map(describe).collect()))
+    all(view, move |found| done(found.iter().filter_map(describe).filter(|e| !BUILT_IN.contains(&e.id.as_str())).collect()))
 }
 
 /// Installs the unpacked extension in `folder`. `done` gets whether it worked.
@@ -73,7 +77,7 @@ pub fn add(view: &wry::WebView, folder: &std::path::Path, done: impl FnOnce(bool
 
 fn with_extension(view: &wry::WebView, id: &str, act: impl FnOnce(Option<ICoreWebView2BrowserExtension>) + 'static) -> bool {
     let wanted = id.to_string();
-    all(view, move |found| act(found.into_iter().find(|e| describe(e).is_some_and(|i| i.id == wanted))))
+    all(view, move |found| act(found.into_iter().find(|e| describe(e).is_some_and(|i| i.id == wanted && !BUILT_IN.contains(&i.id.as_str())))))
 }
 
 /// Turns extension `id` on or off. `done` gets whether it worked.
