@@ -1,22 +1,28 @@
-#tabbar{display:flex;align-items:center;height:var(--tabbar-h);background:var(--bg0);padding:0 .25rem 0 .375rem;gap:.125rem;min-width:0;max-width:100%;contain:inline-size}
+#tabbar{display:flex;align-items:center;height:var(--tabbar-h);background:var(--bg0);padding:0 .25rem 0 .375rem;gap:.25rem;min-width:0;max-width:100%;contain:inline-size}
 .ws-btn,.logo-btn{align-self:center;display:inline-flex;align-items:center;justify-content:center;gap:.125rem;height:var(--tab-h);border-radius:var(--r-md);color:var(--text-2);flex:none}
 .ws-btn{padding:0 .375rem}
 .logo-btn{width:var(--tab-h);color:var(--accent-fg)}
 .ws-btn:hover,.ws-btn[aria-expanded=true],.logo-btn:hover{background:var(--bg3);color:var(--text)}
 .tabs-pins{display:flex;align-items:center;gap:.125rem;height:100%;flex:none}
 .tabs-wrap{position:relative;flex:0 1 auto;min-width:0;max-width:100%;overflow:hidden;display:flex;align-items:center;height:100%}
-.tabs-scroll{display:flex;align-items:center;gap:.125rem;overflow-x:auto;overflow-y:hidden;height:100%;scrollbar-width:none;flex:0 1 auto;min-width:0}
+.tabs-scroll{display:flex;align-items:center;gap:.25rem;overflow-x:auto;overflow-y:hidden;height:100%;scrollbar-width:none;flex:0 1 auto;min-width:0}
 .tabs-scroll::-webkit-scrollbar{display:none}
 .tabs-scroll .tab:not(.pinned){flex:0 1 var(--tab-w);min-width:var(--tab-min-w);max-width:var(--tab-w)}
 .scroll-btn{align-self:center;display:none}
+.ibtn.tab-search{width:1.25rem;height:1.25rem;border-radius:.3125rem;border:1px solid color-mix(in srgb,var(--text) 38%,transparent);background:color-mix(in srgb,var(--text) 7%,transparent);color:var(--text)}
+.ibtn.tab-search:hover{background:color-mix(in srgb,var(--text) 16%,transparent)}
 .tabs-wrap[data-ovl~=l] .scroll-btn.l,.tabs-wrap[data-ovl~=r] .scroll-btn.r{display:inline-grid}
 .tabs-end{align-self:center;display:flex;gap:.125rem;flex:none;margin-left:.125rem}
 .tabs-spacer{flex:1 1 0;min-width:0}
 
-.tab{position:relative;display:flex;align-items:center;gap:.5rem;height:var(--tab-h);padding:0 .375rem 0 .625rem;border-radius:var(--r-md);font-size:var(--tab-font);font-family:var(--font-ui);color:var(--text-2);cursor:default;min-width:0}
+.tab{position:relative;display:flex;align-items:center;gap:.375rem;height:var(--tab-h);padding:0 .375rem 0 .5rem;border-radius:.375rem;font-size:var(--tab-font);font-family:var(--font-ui);color:var(--text-2);cursor:default;min-width:0}
 .tab:hover{background:var(--bg3);color:var(--text)}
 .tab.anim{overflow:hidden}
 .tab.active{background:var(--bg1);color:var(--text)}
+/* Vivaldi: inactive tabs sit a few percent darker than the strip, the active one clearly lighter (measured on 25-site-carregado.png). */
+[data-style=vivaldi] .tabs-scroll .tab:not(.active):not(:hover):not(.pinned){background:color-mix(in srgb,var(--bg0) 93%,black)}
+[data-style=vivaldi] .tab.active{background:var(--bg4)}
+[data-style=vivaldi] .vt-list .tab.active{background:var(--bg3);box-shadow:none}
 .tab .tt{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;unicode-bidi:plaintext}
 .tab.hib{color:var(--text-3)}
 .tab.hib .fav{opacity:.55}

@@ -383,7 +383,7 @@
       h("button", { class: "ibtn sm scroll-btn r", title: "Rolar abas para a direita", "aria-label": "Rolar abas para a direita", onClick: () => scroll.scrollBy({ left: 260, behavior: "smooth" }) }, T.icon("chevR", 14)));
     const spacer = h("div", { class: "tabs-spacer" });
     wireStripDrop(spacer);
-    const listBtn = h("button", { class: "ibtn", title: "Todas as abas", "aria-label": "Todas as abas", onClick: () => T.palette.open({ scope: "tabs" }) }, T.icon("chevD", 16));
+    const listBtn = h("button", { class: "ibtn tab-search", title: "Todas as abas", "aria-label": "Todas as abas", onClick: () => T.palette.open({ scope: "tabs" }) }, T.icon("chevD", 20));
     renderSubstrip(tabs);
     mount(bar, logoButton(), workspaceButton(), pins, wrap, h("div", { class: "tabs-end" }, newBtn()), spacer, h("div", { class: "tabs-end" }, listBtn));
     scroll.scrollLeft = keep;
