@@ -80,13 +80,11 @@ function insideBar(node, bar) {
 T_TEST(async () => {
   const bar = document.getElementById('tabbar');
   const newBtn = document.getElementById('new-tab');
-  await new Promise((r) => requestAnimationFrame(() => r()));
 
   assert(bar.scrollWidth <= bar.clientWidth, 'tab strip overflows at 100%: ' + bar.scrollWidth + ' > ' + bar.clientWidth);
   assert(insideBar(newBtn, bar), 'new-tab button outside the 900px bar at 100%');
 
   document.documentElement.style.setProperty('--ui-zoom', '2');
-  await new Promise((r) => requestAnimationFrame(() => r()));
 
   assert(bar.scrollWidth <= bar.clientWidth, 'tab strip overflows at 200%: ' + bar.scrollWidth + ' > ' + bar.clientWidth);
   assert(insideBar(newBtn, bar), 'new-tab button outside the 900px bar at 200%');
