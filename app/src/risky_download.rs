@@ -6,6 +6,9 @@ use crate::agent::{log, winsec};
 const RUNNABLE: &[&str] = &[
     "exe", "msi", "msp", "msix", "msixbundle", "appx", "appxbundle", "bat", "cmd", "com", "scr", "pif", "ps1", "psm1", "ps1xml", "vbs", "vbe",
     "js", "jse", "wsf", "wsh", "hta", "cpl", "lnk", "reg", "jar", "dll", "inf", "scf", "url", "gadget", "application", "msc",
+    // Disk images (mounted without the web mark), macro documents, scripts and other openers.
+    "chm", "appinstaller", "xll", "iso", "img", "vhd", "vhdx", "docm", "dotm", "xlsm", "xlam", "pptm", "ppam", "sldm", "settingcontent-ms",
+    "library-ms", "theme", "themepack", "sct", "ws", "wsc", "mht", "mhtml", "py", "pyw", "ps2", "msh", "diagcab", "jnlp", "xbap",
 ];
 
 /// True when the last extension of `name` is one that runs code. Windows ignores trailing
@@ -41,6 +44,17 @@ mod tests {
     #[test]
     fn runnable_extensions_are_found_in_any_case_with_tricks() {
         for name in ["setup.exe", "A.EXE", "x.Msi", "run.bat", "a.cmd", "s.ps1", "x.scr", "v.vbs", "j.js", "l.lnk", "setup.exe.", "setup.exe  ", "report.pdf.exe", ".exe", "a.b.c.hta"] {
+            assert!(is_runnable(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn disk_images_macro_documents_and_other_openers_are_runnable() {
+        for name in [
+            "a.chm", "a.appinstaller", "a.xll", "a.iso", "a.img", "a.vhd", "a.vhdx", "a.docm", "a.xlsm", "a.pptm", "a.settingcontent-ms", "a.library-ms",
+            "a.theme", "a.themepack", "a.sct", "a.ws", "a.mht", "a.py", "a.pyw", "a.ps2", "a.msh", "a.diagcab", "a.jnlp", "a.xbap", "a.dotm", "a.xlam", "a.ppam",
+            "a.sldm", "a.wsc", "a.mhtml",
+        ] {
             assert!(is_runnable(name), "{name}");
         }
     }
