@@ -71,4 +71,6 @@ Applied to `app/ui` in three commits (address bar fix, sizes/type, motion). Meas
 
 Console: no errors, only a 404 for a missing static resource served by `http.server`.
 
+Status (2026-12-09): tab grow and close timing now read `--dur-slow` and `--ease-out` from tokens.css (commit 11c5c00, `app/ui/tests/motion.html`). Not started: panel open/close/resize timing (`panels.js`), menu open (`menus.js`), hover card pop (`hovercard.js`). Still measured with the CSS `pop` token, not the Web Animations API.
+
 Remaining gaps: tab strip with groups still shrinks tabs below 180 at 1400px in the mock. Done since: popup shadow blur lowered (`--shadow-pop` 16px), `.sugg` rows were already 30px with UI-font URLs, the side tab bar rows grow and shrink in height over 200ms; hover card not verified inside the real webview host (`holdWhile` hides the web view if the card overlaps it).
