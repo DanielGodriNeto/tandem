@@ -1,0 +1,33 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><script src="harness.js"></script>
+<style>iframe{width:1200px;height:700px;border:0}</style></head>
+<body>
+<iframe id="f" src="../index.html"></iframe>
+<script>
+// Empty panels show an illustration, a title and one sentence on how to start.
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+T_TEST(async () => {
+  const f = document.getElementById('f');
+  await wait(1500);
+  const w = f.contentWindow, d = f.contentDocument, T = w.T, S = T.store;
+  const raw = JSON.parse(JSON.stringify(S.get()));
+  Object.assign(raw, { bookmarks: [], downloads: [], history: [], notes: [], reading: [] });
+  S.setState(raw);
+  const expect = {
+    bookmarks: 'Ctrl+D', downloads: 'baixar', history: 'visitar', notes: 'Escreva', reading: 'salvar',
+  };
+  for (const id of Object.keys(expect)) {
+    S.setUi({ panel: id }, 'panel');
+    T.panels.render();
+    await wait(50);
+    const box = d.querySelector('#panel .empty');
+    assert(box, id + ': empty state shown');
+    assert(box.querySelector('.empty-art svg'), id + ': illustration');
+    assert(box.querySelector('b').textContent.length > 5, id + ': title');
+    const p = box.querySelector('p');
+    assert(p && p.textContent.indexOf(expect[id]) >= 0, id + ': sentence says how to start: ' + (p && p.textContent));
+    assert(box.querySelectorAll('p').length === 1, id + ': one sentence only');
+  }
+});
+</script>
+</body></html>

@@ -75,9 +75,12 @@ input[type=range]:hover::-webkit-slider-thumb{background:#fff}
 .chip{display:inline-flex;align-items:center;gap:.25rem;height:1.125rem;padding:0 .4375rem;border-radius:1rem;font:500 .6875rem var(--font-mono);letter-spacing:.03em;background:var(--bg3);color:var(--text-2)}
 
 /* empty states */
-.empty{display:grid;justify-items:start;gap:.5rem;padding:1.5rem 1rem;color:var(--text-3)}
+.empty{display:grid;justify-items:center;gap:.5rem;padding:2rem 1rem;color:var(--text-3);text-align:center}
+.empty-art{width:6.25rem;height:6.25rem;border-radius:50%;background:var(--bg3);display:grid;place-items:center;margin-bottom:.75rem}
+.empty-art .ico{color:var(--text-3)}
+.empty-art svg{stroke-width:1}
 .empty .ico{color:var(--text-3);opacity:.7}
-.empty b{color:var(--text-2);font-weight:600}
+.empty b{color:var(--text-2);font-weight:600;font-size:.9375rem}
 .empty p{max-width:24ch;line-height:1.5}
 
 /* dot + favicon */

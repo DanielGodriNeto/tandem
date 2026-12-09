@@ -20,7 +20,7 @@
   }
   const act = (icon, title, fn) => h("button", { class: "ibtn sm", title, "aria-label": title, onClick: (e) => { e.stopPropagation(); fn(e); } }, T.icon(icon, 14));
   const group = (t) => h("div", { class: "p-group" }, t);
-  const empty = (icon, title, text) => h("div", { class: "empty" }, T.icon(icon, 24), h("b", null, title), text ? h("p", null, text) : null);
+  const empty = (icon, title, text) => h("div", { class: "empty" }, h("div", { class: "empty-art" }, T.icon(icon, 40)), h("b", null, title), text ? h("p", null, text) : null);
   const pass = (q, ...fields) => !q || fields.some((f) => U.fuzzy(q, f || "") >= 0);
   const open = (url, e) => T.actions.navigate(url, !!(e && (e.ctrlKey || e.button === 1)));
 
@@ -78,7 +78,7 @@
       actions: () => [act("plus", "Favoritar página atual", () => T.actions.toggleBookmark())],
       list(q) {
         const items = S.get().bookmarks.filter((b) => pass(q, b.title, b.url));
-        if (!items.length) return empty("bookmark", q ? "Nada encontrado" : "Sem favoritos", q ? "Tente outro termo." : "Use Ctrl+D para favoritar a página atual.");
+        if (!items.length) return empty("bookmark", q ? "Nada encontrado" : "Nenhum favorito ainda", q ? "Tente outro termo." : "Aperte Ctrl+D em uma página para guardá-la aqui.");
         const folders = {};
         items.forEach((b) => (folders[b.folder || "Favoritos"] = folders[b.folder || "Favoritos"] || []).push(b));
         return Object.keys(folders).map((f) => [group(f), folders[f].map((b) => li({
@@ -92,7 +92,7 @@
       title: "Downloads", icon: "download", search: "Buscar downloads",
       list(q) {
         const items = S.get().downloads.filter((d) => pass(q, U.baseName(d.file), d.url));
-        if (!items.length) return empty("download", q ? "Nada encontrado" : "Nenhum download", "Os arquivos baixados aparecem aqui.");
+        if (!items.length) return empty("download", q ? "Nada encontrado" : "Sua lista de downloads está vazia", q ? "Tente outro termo." : "Assim que você baixar algo, aparece aqui.");
         const tag = { done: ["ok", "OK"], running: ["run", "BAIXANDO"], failed: ["fail", "FALHOU"] };
         return items.map((d) => li({
           lead: T.icon("file", 16), title: U.baseName(d.file), sub: U.host(d.url) || d.url, tip: d.file,
@@ -107,7 +107,7 @@
       actions: () => [act("trash", "Limpar histórico", () => clearHistory())],
       list(q) {
         const items = S.get().history.filter((x) => pass(q, x.title, x.url));
-        if (!items.length) return empty("history", q ? "Nada encontrado" : "Histórico vazio", q ? "Tente outro termo." : "As páginas que você visitar aparecem aqui.");
+        if (!items.length) return empty("history", q ? "Nada encontrado" : "Seu histórico está vazio", q ? "Tente outro termo." : "As páginas que você visitar aparecem aqui.");
         const out = []; let day = "";
         items.forEach((x) => {
           const d = U.dayLabel(x.time);
@@ -126,7 +126,7 @@
       tools: noteComposer,
       list(q) {
         const items = S.get().notes.filter((n) => pass(q, n.text, n.url));
-        if (!items.length) return empty("note", q ? "Nada encontrado" : "Sem notas", q ? "Tente outro termo." : "Escreva acima para guardar uma ideia.");
+        if (!items.length) return empty("note", q ? "Nada encontrado" : "Nenhuma nota ainda", q ? "Tente outro termo." : "Escreva na caixa acima para guardar uma ideia.");
         return items.map(noteCard);
       },
     },
@@ -135,7 +135,7 @@
       actions: () => [act("plus", "Salvar página atual", () => { const t = S.activeTab(); if (t && !U.isInternal(t.url)) send("reading_add", { url: t.url, title: t.title }); else T.toast.show("Abra uma página para salvar"); })],
       list(q) {
         const items = S.get().reading.filter((r) => pass(q, r.title, r.url));
-        if (!items.length) return empty("reading", q ? "Nada encontrado" : "Nada para ler depois", q ? "Tente outro termo." : "Salve páginas pelo menu para ler mais tarde.");
+        if (!items.length) return empty("reading", q ? "Nada encontrado" : "Sua lista de leitura está vazia", q ? "Tente outro termo." : "Aperte o + acima para salvar a página que você está vendo.");
         return items.map((r) => li({
           lead: T.favicon.make(r.url, r.title, 16), title: r.title, sub: U.host(r.url), tip: r.url,
           onClick: (e) => open(r.url, e), onAux: (e) => open(r.url, e),
