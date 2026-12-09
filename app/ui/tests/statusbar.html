@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8"><script src="harness.js"></script>
+<link rel="stylesheet" href="../css/tokens.css"><link rel="stylesheet" href="../css/statusbar.css">
+</head>
+<body>
+<footer id="statusbar"></footer>
+<script src="../js/dom.js"></script>
+<script src="../js/icons.js"></script>
+<script src="../js/util.js"></script>
+<script src="../js/state.js"></script>
+<script src="../js/statusbar.js"></script>
+<script>
+T_TEST(async () => {
+  const T = window.T;
+  T.store.setState({ tabs: [{ id: 1, active: true, engine: "servo", url: "https://example.com/", title: "Example", loading: true, hoverUrl: "https://example.com/link", zoom: 1 }] });
+  T.statusbar.build();
+  T.statusbar.render();
+  const prog = document.querySelector(".st-progress");
+  const hover = document.querySelector(".st-hover");
+  assert(prog && prog.classList.contains("on"), "progress bar shows while loading");
+  assert(hover && hover.textContent === "https://example.com/link", "hovered URL text shown");
+  assert(hover.classList.contains("on"), "hovered URL visible");
+  const info = document.querySelector(".st-info");
+  assert(info.firstElementChild === hover, "URL is on the left of the status bar");
+  T.store.setState({ tabs: [{ id: 1, active: true, engine: "servo", url: "https://example.com/", title: "Example", loading: false, zoom: 1 }] });
+  T.statusbar.render();
+  assert(!document.querySelector(".st-progress").classList.contains("on"), "progress hidden when not loading");
+  assert(!document.querySelector(".st-hover").classList.contains("on"), "URL hidden without hoverUrl");
+});
+</script>
+</body></html>
