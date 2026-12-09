@@ -9,10 +9,10 @@
 .omni .sec{color:var(--ok);flex:none}
 .omni .sec.warn{color:var(--warn)}
 .omni .sec.int{color:var(--text-3)}
-.omni .view{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:var(--font-mono);font-size:.78125rem;color:var(--text-3);cursor:text;line-height:calc(var(--omni-h) - 2px)}
-.omni .view b{color:var(--text);font-weight:500}
+.omni .view{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-family:var(--font-ui);font-size:.8125rem;color:var(--text-3);cursor:text;line-height:calc(var(--omni-h) - 2px)}
+.omni .view b{color:var(--text);font-weight:400}
 .omni .view .ph{color:var(--text-3);font-family:var(--font-ui);font-size:.8125rem}
-.omni input{display:none;flex:1;min-width:0;background:none;border:0;outline:0;font-family:var(--font-mono);font-size:.78125rem;color:var(--text);height:100%}
+.omni input{display:none;flex:1;min-width:0;background:none;border:0;outline:0;font-family:var(--font-ui);font-size:.8125rem;color:var(--text);height:100%}
 .omni.focus input{display:block}
 .omni.focus .view{display:none}
 .omni-end{display:flex;align-items:center;gap:.125rem;flex:none}
