@@ -201,7 +201,7 @@
   }
 
   function assign(a, c) {
-    const other = T.actions.bindings().get(c);
+    const other = T.shortcuts.conflictOf(c, T.actions.bindings());
     if (!T.shortcuts.valid(c)) return T.toast.show("Use Ctrl, Alt ou uma tecla F no atalho");
     if (other && other !== a.id) {
       const o = T.actions.list().find((x) => x.id === other);
