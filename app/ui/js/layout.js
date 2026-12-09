@@ -1,6 +1,7 @@
 (function (T) {
   "use strict";
-  let el = null, holds = 0, last = "", lastPanel = "", lastOverlay = false, raf = 0;
+  let el = null, holds = 0, last = "", lastPanel = "", lastOverlay = "", raf = 0;
+  const popups = new Set();
 
   function rect() {
     const r = el.getBoundingClientRect();
@@ -25,12 +26,21 @@
     T.ipc.send("panel_layout", r);
   }
 
-  /* While an overlay covers a page view the core hides the views; the rects stay untouched. */
+  /* Rects of the open popups: the core raises this layer above the page, clipped to them. */
+  function popupRects() {
+    return [...popups].filter((n) => n.isConnected).map((n) => {
+      const r = n.getBoundingClientRect();
+      return [Math.round(r.left), Math.round(r.top), Math.round(r.width), Math.round(r.height)];
+    });
+  }
+
+  /* A full overlay (dialog, palette) makes the core hide the page views; popups leave the page visible. */
   function syncOverlay() {
-    const open = holds > 0;
-    if (open === lastOverlay) return;
-    lastOverlay = open;
-    T.ipc.send("overlay", { open });
+    const msg = { open: holds > 0, popups: popupRects() };
+    const key = JSON.stringify(msg);
+    if (key === lastOverlay) return;
+    lastOverlay = key;
+    T.ipc.send("overlay", msg);
   }
 
   function sync() {
@@ -64,12 +74,17 @@
     return () => { if (!done) { done = true; holds--; schedule(); } };
   }
 
-  /* Hold the web view only if the overlay element covers the content rect. */
+  /* A popup over the page: the page stays visible and only the popup rect shows above it. */
   function holdWhile(node) {
     const c = el.getBoundingClientRect(), r = node.getBoundingClientRect();
     const over = (b) => r.left < b.right && r.right > b.left && r.top < b.bottom && r.bottom > b.top;
     const host = panelHost();
-    return over(c) || (host && over(host.getBoundingClientRect())) ? hold() : () => {};
+    if (!(over(c) || (host && over(host.getBoundingClientRect())))) return () => {};
+    popups.add(node);
+    const watch = new ResizeObserver(schedule);
+    watch.observe(node);
+    schedule();
+    return () => { watch.disconnect(); popups.delete(node); schedule(); };
   }
 
   T.layout = { init, sync: schedule, hold, holdWhile, isHeld: () => holds > 0 };

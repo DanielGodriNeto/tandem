@@ -30,6 +30,7 @@ mod memory;
 mod omnibox;
 mod model;
 mod page_menu;
+mod popup_layer;
 mod print;
 mod protocol;
 mod reader;
@@ -91,6 +92,8 @@ pub enum UserEvent {
     /// Servo crashed or showed nothing; the reason is user-facing text.
     ServoFailed(servo::WebViewId, &'static str),
     Ui(String),
+    /// A mouse button went down while popups are open over the page.
+    PopupPress,
     /// A page answered a find-in-page search (JSON text from `find::parse_result`).
     FindResult(String),
     /// Time to take a thumbnail of tab `id`.
@@ -174,6 +177,8 @@ struct Browser {
     window: Rc<Window>,
     ui: wry::WebView,
     ui_hwnd: Option<isize>,
+    /// Popup rects (physical pixels) the raised UI layer is clipped to; empty when it sits below.
+    popup_px: Vec<popup_layer::PxRect>,
     model: Model,
     /// Last session JSON written, to skip identical writes.
     saved_session: String,
@@ -208,16 +213,46 @@ impl Browser {
             .expect("ui webview");
         let ui_hwnd = zorder::first_webview(&window);
         let model = build_model(event_loop, &window, proxy.clone(), agent::start(proxy.clone(), settings::load().agent_mode()));
-        hibernate::spawn_ticker(proxy);
-        let browser = Self { window, ui, ui_hwnd, model, saved_session: String::new(), gestures: gesture::Gate::default() };
+        hibernate::spawn_ticker(proxy.clone());
+        popup_layer::spawn_press_poller(move || {
+            let _ = proxy.send_event(UserEvent::PopupPress);
+        });
+        let mut browser = Self { window, ui, ui_hwnd, popup_px: Vec::new(), model, saved_session: String::new(), gestures: gesture::Gate::default() };
         browser.lower_ui();
         browser
     }
 
-    fn lower_ui(&self) {
-        if let Some(hwnd) = self.ui_hwnd {
-            zorder::send_to_bottom(hwnd);
+    /// UI layer below the pages, or raised and clipped to the open popups so they show above the page.
+    fn lower_ui(&mut self) {
+        let Some(hwnd) = self.ui_hwnd else { return };
+        let scale = self.window.scale_factor();
+        let rects = popup_layer::to_physical(self.model.tabs.raised_popups(), scale);
+        popup_layer::ACTIVE.store(!rects.is_empty(), std::sync::atomic::Ordering::Relaxed);
+        if rects.is_empty() {
+            if !self.popup_px.is_empty() {
+                popup_layer::lower_full(hwnd);
+            } else {
+                zorder::send_to_bottom(hwnd);
+            }
+        } else {
+            let size = self.window.inner_size();
+            let cover = popup_layer::Cover {
+                window: (size.width as i32, size.height as i32),
+                cutouts: popup_layer::to_physical(&self.model.tabs.page_cutouts(), scale),
+                popups: rects.clone(),
+            };
+            popup_layer::raise_clipped(hwnd, &cover);
         }
+        self.popup_px = rects;
+    }
+
+    /// A press while popups are open: when it landed outside them, ask the UI to close them.
+    fn popup_press(&self) {
+        let (Some((x, y)), Ok(origin)) = (popup_layer::cursor(), self.window.inner_position()) else { return };
+        if popup_layer::contains(&self.popup_px, x - origin.x, y - origin.y) {
+            return;
+        }
+        let _ = self.ui.evaluate_script("window.tandem && window.tandem.onPopupDismiss && window.tandem.onPopupDismiss()");
     }
 
     /// Writes the open tabs to disk when they differ from the last write.
@@ -374,6 +409,7 @@ impl Browser {
         }
         let silent = cmd.is_silent();
         let toast = self.model.dispatch(cmd, unix_now());
+        self.lower_ui();
         if silent {
             return;
         }
@@ -386,6 +422,7 @@ impl Browser {
     fn on_resize(&mut self) {
         let _ = self.ui.set_bounds(full_rect(&self.window));
         self.model.tabs.reapply_layout();
+        self.lower_ui();
         self.push_window_state();
     }
 }
@@ -479,6 +516,7 @@ impl ApplicationHandler<UserEvent> for App {
                     event_loop.exit();
                 }
             }
+            UserEvent::PopupPress => b.popup_press(),
             UserEvent::FindResult(json) => b.find_result(&json),
             UserEvent::Suggestions(seq, list) => b.suggestions(seq, &list),
             UserEvent::CaptureDue(id) => b.model.tabs.capture_thumb(id),
