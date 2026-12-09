@@ -1,6 +1,7 @@
 (function (T) {
   "use strict";
   const KEY = "godri.themes";
+  const ACTIVE_KEY = "godri.themes.active";
   const HEX = /^#[0-9a-f]{6}$/i;
   const NAME_MAX = 40;
   const RADIUS = { min: 0, max: 24, fallback: 8 };
@@ -94,8 +95,27 @@
 
   function clearPreview() {
     const style = document.documentElement.style;
+    pinned = null;
     for (const f of FIELDS) for (const name of Object.keys(f.vars(FALLBACK[f.key]))) style.removeProperty(name);
     T.theme.apply(T.store.settings());
+  }
+
+  /* Keeps the pinned tokens on top: T.theme.apply (startup, 60 s tick, system change) resets --accent and friends. */
+  function enforcePin() {
+    if (!pinned) return;
+    if (document.documentElement.style.getPropertyValue("--accent") !== pinned.accent) applyPreview(pinned);
+  }
+
+  function setPinned(tokens) {
+    pinned = tokens;
+    applyPreview(tokens);
+  }
+
+  function applySaved() {
+    const name = localStorage.getItem(ACTIVE_KEY);
+    const theme = readThemes().find((t) => t.name === name);
+    if (theme) setPinned(theme.tokens);
+    return Boolean(theme);
   }
 
   function downloadJson(theme) {
@@ -111,6 +131,8 @@
   }
 
   let ui = null;
+  let pinned = null;
+  new MutationObserver(enforcePin).observe(document.documentElement, { attributes: true, attributeFilter: ["style"] });
 
   function readEditor() {
     const out = {};
@@ -126,7 +148,7 @@
   function loadIntoEditor(theme) {
     for (const f of FIELDS) ui.inputs[f.key].value = String(theme.tokens[f.key]);
     ui.name.value = theme.name;
-    applyPreview(theme.tokens);
+    setPinned(theme.tokens);
   }
 
   function refreshList() {
@@ -146,6 +168,7 @@
     list.push({ name, tokens });
     if (!writeThemes(list)) return setStatus("Não foi possível salvar (armazenamento indisponível).", true);
     ui.saved = true;
+    try { localStorage.setItem(ACTIVE_KEY, name); } catch (e) { /* private mode */ }
     refreshList();
     setStatus(`Tema "${name}" salvo.`, false);
   }
@@ -212,7 +235,7 @@
   }
 
   function onEdit() {
-    try { applyPreview(readEditor()); setStatus("", false); } catch (e) { setStatus(e.message, true); }
+    try { setPinned(readEditor()); setStatus("", false); } catch (e) { setStatus(e.message, true); }
   }
 
   function buildFields(tokens) {
@@ -258,5 +281,5 @@
     ui.name.focus();
   }
 
-  T.themeEditor = { open, close, parseThemeText, checkTokens, readThemes };
+  T.themeEditor = { open, close, applySaved, parseThemeText, checkTokens, readThemes };
 })((window.T = window.T || {}));

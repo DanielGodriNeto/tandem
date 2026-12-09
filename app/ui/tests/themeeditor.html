@@ -1,0 +1,114 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<script src="harness.js"></script>
+<link rel="stylesheet" href="../css/tokens.css">
+<link rel="stylesheet" href="../css/themeeditor.css">
+</head>
+<body>
+<div id="app"></div>
+<script>
+  window.T = window.T || {};
+  var settings = { theme: "dark", accent: "#e8743b", uiZoom: 1, density: "comfortable", tabPosition: "top", panelSide: "left", showStatusBar: true };
+  T.store = { settings: function () { return settings; } };
+  localStorage.removeItem("godri.themes");
+  localStorage.removeItem("godri.themes.active");
+</script>
+<script src="../js/dom.js"></script>
+<script src="../js/theme.js"></script>
+<script src="../js/themeeditor.js"></script>
+<script>
+  var css = function (name) { return document.documentElement.style.getPropertyValue(name); };
+  var computed = function (name) { return getComputedStyle(document.documentElement).getPropertyValue(name).trim(); };
+  var wait = function (ms) { return new Promise(function (r) { setTimeout(r, ms); }); };
+  var row = function (label) {
+    var rows = Array.prototype.slice.call(document.querySelectorAll('.te-row'));
+    return rows.find(function (r) { return r.firstChild && r.firstChild.textContent === label; });
+  };
+  var colour = function (label) { return row(label).querySelector('input[type=color]'); };
+  var button = function (text) {
+    return Array.prototype.slice.call(document.querySelectorAll('.te-actions button')).find(function (b) { return b.textContent === text; });
+  };
+  var statusEl = function () { return document.querySelector('.te-status'); };
+  var setColour = function (label, hex) {
+    var input = colour(label);
+    input.value = hex;
+    input.dispatchEvent(new Event('input'));
+  };
+  var importText = async function (text) {
+    statusEl().textContent = ''; statusEl().dataset.state = '';
+    var input = document.querySelector('.te-actions input[type=file]');
+    var dt = new DataTransfer();
+    dt.items.add(new File([text], 'theme.json', { type: 'application/json' }));
+    input.files = dt.files;
+    input.dispatchEvent(new Event('change'));
+    for (var i = 0; i < 50 && statusEl().textContent === ''; i++) await wait(10);
+    await wait(20);
+  };
+
+  T_TEST(async () => {
+    // Dark palette: open, edit, live preview.
+    T.theme.apply(settings);
+    assert(document.documentElement.dataset.theme === 'dark', 'dark theme applied');
+    T.themeEditor.open();
+    assert(colour('Fundo').value === '#1a1612', 'dark background read from tokens');
+    setColour('Fundo', '#123456');
+    assert(css('--bg1') === '#123456', 'live preview sets --bg1');
+    assert(computed('--bg1') === '#123456', 'computed --bg1 follows preview');
+
+    // The 60 s tick and system changes call T.theme.apply; the open preview must survive it.
+    settings.accent = '#00ff00';
+    T.theme.apply(settings);
+    await wait(30);
+    assert(css('--accent') === '#e8743b', 'pinned accent restored after theme.apply');
+    assert(css('--bg1') === '#123456', 'preview survives theme.apply');
+    settings.accent = '#e8743b';
+
+    // Save as a named theme and mark it active.
+    document.querySelector('.te-panel input[type=text]').value = 'Teste';
+    button('Salvar').click();
+    var saved = JSON.parse(localStorage.getItem('godri.themes'));
+    assert(saved.length === 1 && saved[0].name === 'Teste', 'theme saved under godri.themes');
+    assert(saved[0].tokens.background === '#123456', 'saved tokens hold the edited colour');
+    assert(localStorage.getItem('godri.themes.active') === 'Teste', 'active theme recorded');
+
+    // Import valid JSON (colour and radius, mixed case, radius over range).
+    await importText('{"name":"Imp","tokens":{"accent":"#ABCDEF","radius":99}}');
+    assert(statusEl().dataset.state === 'ok', 'valid import accepted: ' + statusEl().textContent);
+    assert(colour('Destaque').value === '#abcdef', 'imported accent loaded');
+    assert(css('--accent') === '#abcdef', 'imported accent previewed');
+    assert(css('--r-md') === '24px', 'radius clamped to 24');
+
+    // Import invalid JSON: each must fail with a message.
+    var bad = ['{nope', '{"tokens":{"accent":"red"}}', '{"tokens":{"evil":"#000000"}}', '{"tokens":{"panel":"#abc"}}', '{"extra":1}'];
+    for (var i = 0; i < bad.length; i++) {
+      await importText(bad[i]);
+      assert(statusEl().dataset.state === 'error', 'invalid import rejected: ' + bad[i]);
+    }
+
+    // Close after save keeps the theme; then startup path applies it.
+    T.themeEditor.close();
+    assert(css('--bg1') === '#123456', 'saved preview kept after close');
+    document.documentElement.style.removeProperty('--bg1');
+    document.documentElement.style.removeProperty('--accent');
+    assert(T.themeEditor.applySaved() === true, 'applySaved finds active theme');
+    assert(css('--bg1') === '#123456', 'applySaved sets --bg1 at startup');
+
+    // Light palette: unsaved preview is reverted and the light defaults are read.
+    T.themeEditor.open();
+    T.themeEditor.close();
+    settings.theme = 'light';
+    T.theme.apply(settings);
+    assert(document.documentElement.dataset.theme === 'light', 'light theme applied');
+    assert(css('--bg1') === '', 'pinned state cleared on close');
+    localStorage.removeItem('godri.themes.active');
+    T.themeEditor.open();
+    assert(colour('Fundo').value === '#f3eee6', 'light background read: ' + colour('Fundo').value);
+    assert(colour('Texto').value === '#2a241c', 'light foreground read');
+    setColour('Texto', '#010203');
+    assert(computed('--text') === '#010203', 'light preview sets --text');
+    T.themeEditor.close();
+    assert(computed('--text') === '#2a241c', 'light --text restored after close');
+    document.querySelectorAll('.te-overlay').forEach(function (n) { n.remove(); });
+  });
+</script>
+</body></html>
