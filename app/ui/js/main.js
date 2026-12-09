@@ -25,6 +25,7 @@
     window.tandem = {
       onState: (s) => S.setState(s),
       onToast: (t) => T.toast.show(String(t)),
+      onExtensions: (list) => T.settingsPage.setExtensions(Array.isArray(list) ? list : []),
       onFind: (r) => T.findbar.onFind(r),
       onThumb: (id, url) => T.thumbs.onThumb(id, url),
       onReader: (id, article) => T.reader.onReader(id, article),

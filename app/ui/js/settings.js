@@ -246,6 +246,25 @@
       h("button", { class: "btn sm", "aria-label": "Revogar scripts da IA em " + host, onClick: () => { S.updateSettings((s) => { s.agentEvalHosts = (s.agentEvalHosts || []).filter((x) => x !== host); }); lastKey = keyOf(); renderMain(true); } }, "Revogar"))));
   }
 
+  /* Extensions: the list comes from the core (WebView2 profile); every action asks it again. */
+  let extList = null;
+  let extAsked = false;
+  function extRow(e) {
+    const on = h("input", { type: "checkbox", checked: e.enabled, "aria-label": "Ligar " + e.name, onChange: (ev) => send("ext_set", { id: e.id, enabled: ev.target.checked }) });
+    return h("div", { class: "ed eng" }, h("span", null, h("b", null, e.name || e.id), " ", h("span", { class: "mono" }, e.id)), on,
+      h("button", { class: "btn sm", "aria-label": "Remover " + e.name, onClick: () => send("ext_remove", { id: e.id }) }, "Remover"));
+  }
+  function extensionsCtl() {
+    if (!extAsked) { extAsked = true; send("ext_list"); }
+    const input = h("input", { class: "field mono", placeholder: "ID ou link da Chrome Web Store", "aria-label": "ID ou link da extensão", spellcheck: false });
+    const install = () => { if (input.value.trim()) { send("ext_install", { text: input.value.trim() }); input.value = ""; } };
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter") install(); });
+    const rows = extList === null ? [h("div", { class: "mono-note" }, "Carregando...")] : extList.length ? extList.map(extRow) : [h("div", { class: "mono-note" }, "Nenhuma extensão instalada.")];
+    return h("div", { class: "list-ed" }, rows, h("div", { class: "ed" }, input, h("button", { class: "btn", onClick: install }, T.icon("plus", 14), "Instalar"),
+      h("button", { class: "btn", onClick: () => send("ext_install_folder") }, "Pasta...")));
+  }
+  function setExtensions(list) { extList = list; if (root) update(true); }
+
   const searchOptions = () => Object.entries(U.ENGINES).map(([k, e]) => [k, e.name]).concat(U.customEngines(S.settings()).map((e) => ["custom:" + e.nick, e.name + " (" + e.nick + ")"]));
 
   /* Sites where the blocker is off. Matches the host and its subdomains. */
@@ -348,6 +367,10 @@
       R({ label: "Máximo de abas da IA", desc: "Acima disso a IA recebe o erro too_many_tabs.", type: "slider", path: "agentMaxTabs", min: 1, max: 16, step: 1, fmt: (v) => String(v), to: (v) => (v == null ? 8 : v), kw: "limite abas agente" }),
       R({ label: "Sites com scripts liberados", desc: "Sites onde você deixou a IA executar scripts (eval). Revogue para voltar a perguntar.", type: "custom", col: true, kw: "eval scripts revogar sites ia", render: evalHostsCtl }),
     ] },
+    { id: "extensoes", title: "Extensões", icon: "puzzle", lead: "Extensões do Chromium (uBlock Origin Lite, Dark Reader e outras). Só funcionam em abas Chromium.", rows: [
+      R({ label: "Extensões instaladas", desc: "Ligue, desligue ou remova.", type: "custom", col: true, kw: "extensão extensões extension addon complemento", render: extensionsCtl }),
+      R({ label: "Aviso", desc: "Extensão é código de terceiros e pode ler e alterar as páginas que você abre. Antes de instalar, o Godri confere a assinatura do pacote e mostra as permissões. Instale só o que você conhece. Algumas funções de extensões do Chrome (como o painel lateral) ainda não existem aqui.", type: "info" }),
+    ] },
     { id: "atalhos", title: "Atalhos", icon: "keyboard", lead: "Funcionam enquanto o foco está na interface do Godri.", rows: [
       R({ label: "Atalhos de teclado", type: "custom", col: true, kw: "teclado keyboard shortcut", render: shortcutsCtl }),
     ] },
@@ -415,5 +438,5 @@
 
   function goto(cat) { S.ui.settingsCat = cat; query = ""; if (search) search.value = ""; update(true); }
 
-  T.settingsPage = { build, update, render: (force) => update(force), goto, categories: () => CATS.map((c) => ({ id: c.id, title: c.title, icon: c.icon })) };
+  T.settingsPage = { setExtensions, build, update, render: (force) => update(force), goto, categories: () => CATS.map((c) => ({ id: c.id, title: c.title, icon: c.icon })) };
 })((window.T = window.T || {}));
