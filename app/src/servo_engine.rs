@@ -73,6 +73,38 @@ fn selection_of(result: &Result<JSValue, servo::JavaScriptEvaluationError>) -> O
     }
 }
 
+/// The class names and ids out of the answer of `cosmetic::COLLECT_SCRIPT`.
+fn names_of(result: &Result<JSValue, servo::JavaScriptEvaluationError>) -> Option<(Vec<String>, Vec<String>)> {
+    match result {
+        Ok(JSValue::String(json)) => crate::cosmetic::parse_names(json),
+        _ => None,
+    }
+}
+
+/// Hides ad elements on the page showing now (ads mode only): the site's own rules when `site`
+/// is set, then the generic rules for the classes and ids the page uses. Main document only.
+/// A pass whose page has been left by the time the page answers is dropped. Servo has no page
+/// observer here, so elements added after the load event are caught only by a later pass.
+fn hide_elements(webview: &WebView, blocker: &Arc<Blocker>, site: bool) {
+    if blocker.mode() != blocker::Mode::Ads {
+        return;
+    }
+    let Some(uri) = webview.url().map(|u| u.to_string()) else { return };
+    if site {
+        if let Some(css) = blocker.cosmetic_css(&uri, None) {
+            webview.evaluate_javascript(crate::cosmetic::inject_script(0, &css), |_| {});
+        }
+    }
+    let (view, blocker) = (webview.clone(), blocker.clone());
+    webview.evaluate_javascript(crate::cosmetic::COLLECT_SCRIPT, move |result| {
+        let same_page = view.url().is_some_and(|u| u.as_str() == uri);
+        let Some((classes, ids)) = names_of(&result).filter(|_| same_page) else { return };
+        if let Some(css) = blocker.cosmetic_css(&uri, Some((&classes, &ids))) {
+            view.evaluate_javascript(crate::cosmetic::inject_script(1, &css), |_| {});
+        }
+    });
+}
+
 fn native_of(action: servo::ContextMenuAction) -> Option<Native> {
     use servo::ContextMenuAction as A;
     Some(match action {
@@ -185,9 +217,14 @@ impl WebViewDelegate for Delegate {
 
     fn notify_load_status_changed(&self, webview: WebView, status: LoadStatus) {
         let _ = self.proxy.send_event(UserEvent::PageChanged);
+        if status == LoadStatus::HeadParsed {
+            hide_elements(&webview, &self.blocker, true);
+        }
         if status != LoadStatus::Complete {
             return;
         }
+        // The head pass can fail while the document is still changing, so the site rules go again.
+        hide_elements(&webview, &self.blocker, true);
         let proxy = self.proxy.clone();
         let id = webview.id();
         webview.evaluate_javascript(BLANK_CHECK, move |result| {
@@ -605,6 +642,15 @@ mod tests {
         assert_eq!(logical_key(&WKey::Named(WNamed::F5)), Some(Key::Named(NamedKey::F5)));
         assert_eq!(logical_key(&WKey::Character("á".into())), Some(Key::Character("á".into())));
         assert_eq!(logical_key(&WKey::Named(WNamed::Space)), Some(Key::Character(" ".into())));
+    }
+
+    #[test]
+    fn collected_names_come_from_a_string_answer_only() {
+        let answer = Ok(JSValue::String(r#"{"c":["ad"],"i":["top"]}"#.to_string()));
+        assert_eq!(names_of(&answer), Some((vec!["ad".to_string()], vec!["top".to_string()])));
+        assert_eq!(names_of(&Ok(JSValue::Number(1.0))), None);
+        assert_eq!(names_of(&Ok(JSValue::String("not json".into()))), None);
+        assert_eq!(names_of(&Err(servo::JavaScriptEvaluationError::WebViewNotReady)), None);
     }
 
     #[test]
