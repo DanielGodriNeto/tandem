@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><script src="harness.js"></script>
+<link rel="stylesheet" href="../css/tokens.css">
+</head>
+<body>
+<script>
+// WCAG 2.x contrast of the token pairs fixed for audit findings 3, 6 and 7.
+// Colours are read from the browser's computed styles, so the real tokens are tested.
+const THEMES = ['dark', 'light'];
+const PAIRS = [
+  // [label, text token, background token, minimum ratio]
+  ['muted sound on hover bg (text)', '--text-3', '--bg4', 4.5],
+  ['AI badge white on --agent (text)', '#ffffff', '--agent', 4.5],
+  ['primary button ink on accent (text)', '--accent-ink', '--accent', 4.5],
+  ['active icon accent-fg on bg2 (text)', '--accent-fg', '--bg2', 4.5],
+  ['active tab line accent on bg0 (non-text)', '--accent', '--bg0', 3],
+  ['focus ring accent on bg1 (non-text)', '--accent', '--bg1', 3],
+];
+
+// Canvas normalises any CSS colour (rgb, color-mix, color(srgb ...)) to 8-bit sRGB.
+function channels(css) {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 1;
+  const ctx = canvas.getContext('2d');
+  ctx.fillStyle = '#000';
+  ctx.fillStyle = css;
+  ctx.fillRect(0, 0, 1, 1);
+  const d = ctx.getImageData(0, 0, 1, 1).data;
+  return [d[0], d[1], d[2]];
+}
+
+function luminance([r, g, b]) {
+  const lin = (c) => { const s = c / 255; return s <= 0.03928 ? s / 12.92 : Math.pow((s + 0.055) / 1.055, 2.4); };
+  return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b);
+}
+
+function ratio(a, b) {
+  const x = luminance(a), y = luminance(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
+function measure(theme, fg, bg) {
+  const wrap = document.createElement('div');
+  wrap.dataset.theme = theme;
+  const el = document.createElement('span');
+  el.textContent = 'Aa';
+  el.style.color = fg.startsWith('--') ? 'var(' + fg + ')' : fg;
+  el.style.backgroundColor = 'var(' + bg + ')';
+  wrap.appendChild(el);
+  document.body.appendChild(wrap);
+  const cs = getComputedStyle(el);
+  const value = ratio(channels(cs.color), channels(cs.backgroundColor));
+  wrap.remove();
+  return value;
+}
+
+T_TEST(async () => {
+  const report = [];
+  for (const theme of THEMES) {
+    for (const [label, fg, bg, min] of PAIRS) {
+      const value = measure(theme, fg, bg);
+      report.push(theme + ' ' + label + ' ' + value.toFixed(2));
+      assert(value >= min, theme + ' ' + label + ' is ' + value.toFixed(2) + ', needs ' + min);
+    }
+  }
+  assert(report.length === THEMES.length * PAIRS.length, 'all pairs measured');
+});
+</script>
+</body></html>
