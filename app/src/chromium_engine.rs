@@ -151,7 +151,7 @@ impl ChromiumEngine {
         let gesture_proxy = proxy.clone();
         let guard_proxy = proxy.clone();
         let view_id = crate::gesture::new_view_id();
-        let builder = with_downloads(wry::WebViewBuilder::new(), downloads, proxy, for_agent);
+        let builder = with_downloads(crate::devtools::apply(wry::WebViewBuilder::new()), downloads, proxy, for_agent);
         let view = with_gestures(builder, role, view_id, gesture_proxy)
             .with_navigation_handler(move |next| !for_agent || crate::agent::rules::allows_navigation(&next))
             .with_url(first_url)
