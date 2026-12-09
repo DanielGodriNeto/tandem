@@ -29,9 +29,14 @@ fn is_bidi_mark(c: char) -> bool {
     matches!(c, '\u{200e}' | '\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
 }
 
+/// A file name as a dialog may show it: no control or direction characters, at most 120.
+pub fn display_name(name: &str) -> String {
+    name.chars().filter(|c| !c.is_control() && !is_bidi_mark(*c)).take(120).collect()
+}
+
 /// The question text: the file name (cleaned, cut) and the site it comes from.
 pub fn question(url: &str, name: &str) -> String {
-    let name: String = name.chars().filter(|c| !c.is_control() && !is_bidi_mark(*c)).take(120).collect();
+    let name = display_name(name);
     format!("\"{name}\" de {} pode executar código no seu computador.\n\nBaixar mesmo assim?", log::host_of(url))
 }
 

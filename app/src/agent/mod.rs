@@ -76,13 +76,19 @@ pub fn start(proxy: EventLoopProxy<UserEvent>, enabled: bool) -> Option<Arc<Gate
     Some(gateway)
 }
 
+/// The question for a download an agent tab asked for. The file name comes from the site, so it
+/// loses control and direction characters (`fdp.exe` must not read as `exe.pdf`).
+fn download_question(url: &str, file_name: &str) -> String {
+    format!(
+        "A IA quer baixar \"{}\" de {}.\n\nPermitir o download?",
+        crate::risky_download::display_name(file_name),
+        log::host_of(url)
+    )
+}
+
 /// Downloads from agent tabs need the human's yes.
 pub fn confirm_download(url: &str, file_name: &str) -> bool {
-    let name: String = file_name.chars().filter(|c| !c.is_control()).take(120).collect();
-    let text = format!("A IA quer baixar \"{name}\" de {}.
-
-Permitir o download?", log::host_of(url));
-    winsec::confirm("Godri: download pedido pela IA", &text)
+    winsec::confirm("Godri: download pedido pela IA", &download_question(url, file_name))
 }
 
 fn unix_now() -> i64 {
@@ -365,4 +371,21 @@ fn resolves_inside_the_network(host: &str) -> bool {
 
 fn is_ready(data: Option<&Value>) -> bool {
     data.and_then(|d| d.get("ready")).and_then(Value::as_bool) == Some(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::download_question;
+
+    #[test]
+    fn the_download_question_hides_direction_overrides_and_control_characters() {
+        let text = download_question("https://dl.example.com/x", "cod\u{202e}fdp.exe\nnote");
+        assert!(text.contains("dl.example.com") && text.contains("codfdp.exenote"));
+        assert!(!text.contains('\u{202e}') && !text.contains("exe\nnote"));
+    }
+
+    #[test]
+    fn a_long_download_name_is_cut() {
+        assert!(download_question("https://a.b/", &"x".repeat(500)).len() < 300);
+    }
 }
