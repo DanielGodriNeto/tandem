@@ -207,17 +207,24 @@
     render();
   }
 
+  /* Side bar: a name chip heads the stack. Top strip: the stack is one tab slot under a colour line; the
+     active tab shows its title, the others shrink to their icon. Rename, collapse and ungroup live in the tab menu. */
   function stackEl(g, vertical) {
     if (twoLevel() && !vertical) return stackHead(g);
     const color = S.groupInfo(g.name).color;
     const collapsed = stackCollapsed(g, vertical);
+    const tabs = h("div", { class: "stack-tabs" }, g.tabs.map((t) => tabEl(t, vertical)));
+    const box = h("div", { class: "stack" + (collapsed ? " collapsed" : "") + (hasActive(g) ? " has-active" : ""), style: { "--gc": color }, title: vertical ? null : "Grupo: " + g.name, dataset: { group: g.name } });
+    if (!vertical) {
+      box.addEventListener("contextmenu", (e) => { if (e.target === box) { e.preventDefault(); groupMenu(g.name, e.clientX, e.clientY); } });
+      return mount(box, tabs);
+    }
     const chip = h("button", { class: "gchip", "aria-expanded": String(!collapsed), title: "Grupo: " + g.name + " · clique para " + (collapsed ? "expandir" : "recolher"),
       onClick: () => toggleStack(g, vertical),
       onContextMenu: (e) => { e.preventDefault(); groupMenu(g.name, e.clientX, e.clientY); } },
       h("span", { class: "ellipsis" }, g.name), collapsed ? h("span", { class: "n" }, g.tabs.length) : null);
     wireChipDrop(chip, g.name);
-    return h("div", { class: "stack" + (collapsed ? " collapsed" : ""), style: { "--gc": color }, dataset: { group: g.name } },
-      chip, h("div", { class: "stack-tabs" }, g.tabs.map((t) => tabEl(t, vertical))));
+    return mount(box, chip, tabs);
   }
 
   /* Two-level bar, level 1: one tab stands for the whole stack; its tabs show in the second row. */
@@ -275,6 +282,18 @@
 
   const itemNodes = (items, v) => items.map((it) => (it.group ? stackEl(it.group, v) : tabEl(it.tab, v)));
 
+  /* Stack actions for a tab inside a stack (the strip shows no name chip, so they live here). */
+  function stackItems(t) {
+    if (!t.group) return [];
+    const name = t.group, collapsed = S.ui.collapsed.has(name);
+    const items = [
+      { label: "Renomear pilha…", icon: "edit", onClick: () => T.actions.renameGroup(name) },
+      { label: "Desfazer pilha", icon: "close", onClick: () => T.actions.ungroup(name) },
+    ];
+    if (!twoLevel() && !isVertical()) items.unshift({ label: collapsed ? "Expandir pilha" : "Recolher pilha", icon: collapsed ? "chevD" : "chevR", onClick: () => toggleStack({ name }, false) });
+    return items;
+  }
+
   /* ---------- context menu ---------- */
   function tabMenu(t, x, y) {
     const st = S.get(), ws = S.allWorkspaces();
@@ -292,6 +311,7 @@
       { label: "Trocar para " + (t.engine === "servo" ? "Chromium" : "Servo"), icon: "swap", disabled: internal, onClick: () => T.actions.swapEngine(t.id) },
       { sep: true },
       { label: "Mover para grupo", icon: "tabs", sub: groupSub },
+      ...stackItems(t),
       { label: "Mover para espaço", icon: "layers", sub: wsSub.length ? wsSub : [{ label: "Nenhum outro espaço", disabled: true }] },
       { label: "Copiar endereço", icon: "copy", disabled: internal, onClick: () => U.copyText(t.url).then(() => T.toast.show("Endereço copiado"), () => T.toast.show("Não foi possível copiar")) },
       { label: "Duplicar aba", icon: "copy", disabled: internal, onClick: () => T.actions.duplicateTab(t.id) },
@@ -317,12 +337,37 @@
   function workspaceButton() {
     const ws = S.ui.workspace || "Geral";
     return h("button", { class: "ws-btn" + (ws === "Agentes" ? " agent" : ""), title: "Espaço de trabalho: " + ws, "aria-label": "Espaços de trabalho, atual " + ws, "aria-haspopup": "menu", onClick: (e) => workspaceMenu(e.currentTarget) },
-      T.icon("layers", 16), T.icon("chevD", 10));
+      T.icon("layers", 18), h("span", { class: "ws-name" }, ws), T.icon("chevD", 10));
   }
 
   /* Tandem logo at the far left; the only way into the main menu. */
   function logoButton() {
-    return h("button", { class: "logo-btn", title: "Menu do Tandem", "aria-label": "Menu do Tandem", "aria-haspopup": "menu", onClick: (e) => T.addressbar.mainMenu(e.currentTarget) }, T.icon("tandem", 18));
+    return h("button", { class: "logo-btn", title: "Menu do Tandem", "aria-label": "Menu do Tandem", "aria-haspopup": "menu", onClick: (e) => T.addressbar.mainMenu(e.currentTarget) }, T.icon("tandem", 18), T.icon("chevD", 10));
+  }
+
+  /* ---------- group suggestion: a dot beside the tab list, a menu with accept / decline per group ---------- */
+  function suggestions(tabs) {
+    const by = new Map();
+    tabs.filter((t) => t.group && t.groupSuggested).forEach((t) => by.set(t.group, (by.get(t.group) || []).concat(t)));
+    return by;
+  }
+
+  function suggestMenu(btn, by) {
+    const items = [{ header: "Sugestão de grupos" }];
+    by.forEach((list, name) => {
+      const n = list.length + (list.length === 1 ? " aba" : " abas");
+      items.push({ label: "Agrupar em “" + name + "” (" + n + ")", icon: "check", onClick: () => list.forEach((t) => send("set_group", { id: t.id, group: name })) });
+      items.push({ label: "Não agrupar", icon: "close", onClick: () => list.forEach((t) => send("set_group", { id: t.id, group: null })) });
+    });
+    T.menus.showAt(btn, items);
+  }
+
+  function suggestNote(tabs) {
+    const by = suggestions(tabs);
+    if (!by.size) return null;
+    const total = [...by.values()].reduce((n, l) => n + l.length, 0);
+    const label = "Sugestão de grupo para " + total + (total === 1 ? " aba" : " abas");
+    return h("button", { class: "ibtn grp-note", title: label, "aria-label": label, "aria-haspopup": "menu", onClick: (e) => suggestMenu(e.currentTarget, by) }, T.icon("tabs", 16), h("i", { class: "dot-note" }));
   }
 
   /* ---------- tab width animation (new tab grows, closing tab shrinks) ---------- */
@@ -385,7 +430,7 @@
     wireStripDrop(spacer);
     const listBtn = h("button", { class: "ibtn tab-search", title: "Todas as abas", "aria-label": "Todas as abas", onClick: () => T.palette.open({ scope: "tabs" }) }, T.icon("chevD", 20));
     renderSubstrip(tabs);
-    mount(bar, logoButton(), workspaceButton(), pins, wrap, h("div", { class: "tabs-end" }, newBtn()), spacer, h("div", { class: "tabs-end" }, listBtn));
+    mount(bar, logoButton(), workspaceButton(), pins, wrap, h("div", { class: "tabs-end" }, newBtn()), spacer, h("div", { class: "tabs-end" }, suggestNote(tabs), listBtn));
     scroll.scrollLeft = keep;
     scroll.addEventListener("scroll", () => updateOverflow(wrap, scroll), { passive: true });
     scroll.addEventListener("wheel", (e) => { if (e.deltaY && !e.shiftKey) { scroll.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false });
