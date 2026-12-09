@@ -12,3 +12,4 @@ Ordem combinada com o dono (2026-12-09). Cada fase só começa quando a anterior
 - 2026-12-09: Partes 3 e 4B no main (439 testes). Começou a fase 1: agentes A (segurança da Parte 3), B (ícones SVG) e C (medição de performance, só leitura).
 - 2026-12-09: Ícones (setas, imprimir, tamanho de texto) e segurança da Parte 3 (aviso do agente, limite de 200 MB ao extrair) no main. 442 testes. Rodando: Parte 4A (abas) e medição de performance.
 - 2026-12-09: Parte 4A no main (abas limpas, pilha numa aba, aviso discreto de grupo, ícones 20px traço 1.3). Próximo: menus, painel lateral e configurações iguais ao Vivaldi.
+- 2026-12-09: Medição no main (docs/PERFORMANCE.md). 5 abas: Tandem 424-553 MB, Chrome 400, Vivaldi 604. Abertura do Tandem ~5 s contra 0,6 s: prioridade 1. Servo gasta mais que o Chromium em site de notícia.
