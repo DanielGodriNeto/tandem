@@ -67,17 +67,17 @@ Status: done / partial / missing. Effort: S (under a day), M (1-3 days), L (a we
 
 | Feature | Godri | Effort | Core | Notes |
 |---|---|---|---|---|
-| Ad and tracker blocker | partial | | yes | Off / trackers only / trackers and ads in Settings > Privacidade, per-site exceptions, shield with the blocked count in the address bar. Network rules (EasyList, EasyPrivacy through the `adblock` crate, downloaded on first enable and weekly, small bundled fallback) plus cosmetic filtering in Chromium tabs in ads mode (injected CSS at DOMContentLoaded and load, then again, at most every 1.5 s and 40 times per page, when a page observer sees added nodes or class and id changes). Chromium (`WebResourceRequested`) and Servo (`load_web_resource`, subresources only). Servo tabs hide elements once the head is parsed and at the end of load (main document only, no observer). Scriptlets exist (Godri's own `set-constant`, `abort-on-property-read` and `-write`, `remove-attr`, `remove-class`, `no-setTimeout-if`) but the two lists have no `##+js()` rules, so they stay idle until a list with them is added; agent tabs and web panels are not filtered. |
+| Ad and tracker blocker | partial | | yes | Off / trackers only / trackers and ads in Settings > Privacidade, per-site exceptions, shield with the blocked count in the address bar. Network rules (EasyList, EasyPrivacy through the `adblock` crate, downloaded on first enable and weekly, small bundled fallback) plus cosmetic filtering in Chromium tabs in ads mode (injected CSS at DOMContentLoaded and load, then again, at most every 1.5 s and 40 times per page, when a page observer sees added nodes or class and id changes). Chromium (`WebResourceRequested`) and Servo (`load_web_resource`, subresources only). Servo tabs hide elements once the head is parsed and at the end of load (main document only, no observer). In ads mode it also downloads uBlock filters and Quick fixes (uBlock Origin, GPL-3, runtime download only, credited in Settings and the README). Only those two lists may inject scriptlets, run by Godri's own code: `set-constant`, `abort-on-property-read` and `-write`, `abort-current-script`, `remove-attr`, `remove-class`, `no-setTimeout-if`, `no-window-open-if`, `addEventListener-defuser`; the other uBlock scriptlets (about half of the rules: `rmnt`, `no-fetch-if`, `rpnt`, `no-xhr-if` and more) are ignored, and `redirect` rules are dropped; agent tabs and web panels are not filtered. |
 | Reader view | done | | yes | F9 or the toolbar button. Own extraction script (not Readability), Godri typography, A-/A+ and serif/sans. Chromium only; text drawn with `textContent`, https images only. |
 | Capture (page/area screenshot) | partial | | yes | Toolbar button, Ctrl+Shift+S (page) and Ctrl+Shift+A (area), both in the palette and rebindable. Saved as PNG in `Pictures\Godri`. Chromium tabs only; Servo capture needs a PNG encoder dependency (skipped). Full-page capture (DevTools protocol, capped at 8000 x 16000 CSS px and 32M pixels) and copy to clipboard (visible or full page) in the capture menu and palette. Annotation missing. |
 | Translate page | missing | L | yes | Own model or API; privacy decision. |
 | Notes on pages | partial | S | no | Notes panel done, no page-linked highlights. |
 | Page context menu | partial | | yes | Chromium tabs: open link in new tab / background / stack, copy link, save image (native entry kept), search selection, inspect, plus the native editing, back/forward/reload and print entries. Native spell-check suggestions are kept (matched by name; not seen on a real misspelled word yet). Servo tabs get a smaller menu (back, forward, reload, link, image and search-selection entries, editing, select all) drawn by Godri; the selection is read with a script and is always searched, never opened as an address. servo 0.8 has no inspector. |
-| Find in page (Ctrl+F) | partial | S | yes | Find bar with counts, Enter/Shift+Enter, Esc. Chromium tabs only (script via `Engine::eval`); Servo missing: servo 0.8 has no find API, so Servo tabs keep the hint to switch engine. |
+| Find in page (Ctrl+F) | partial | S | yes | Find bar with counts, Enter/Shift+Enter, Esc. Chromium uses `window.find`; Servo has no find API, so its tabs run a text walker that wraps matches in `<mark>` (current match in orange, scrolled into view; matches that cross element boundaries are missed). Checked in the running app. |
 | Print / save as PDF | partial | | yes | Ctrl+P (print dialog), menu and palette entries, "Salvar como PDF" to Downloads without overwriting. Chromium tabs only. Orientation, margins, backgrounds, paper size (A4, Carta, Ofício) and header and footer are settings. |
 | Status bar | done | | no | Zoom, memory, clock. |
 | Context menus (tabs, groups) | done | | no | |
-| Downloads | done | | yes | |
+| Downloads | done | | yes | Folder setting with a native picker; Chromium asks Sim/Não (default Não) before saving a file that can run code. |
 | Sync | missing | L | yes | Out of scope. |
 | Mail client, calendar, feed reader | missing | L | yes | Out of scope. |
 
@@ -101,11 +101,13 @@ Batch 7 (core and UI; `cargo test` 294 passed): five low review items closed (cu
 
 Batch 9 (core and UI; `cargo test` 330 passed; checked in the running app over CDP and the UI headless against the mock): cosmetic filtering in Servo tabs, scriptlets with Godri's own scripts, per-site page actions (zoom, images, JavaScript) with a menu, and a downloads folder setting with a native folder picker. In the real app: JavaScript off and images off applied on the first load of a local page, reset brought both back, a download landed in the chosen folder, and a UNC or `..` path in the settings was dropped by the core. Not checked in the real app: Servo hiding, scriptlets, and the folder picker dialog itself (no way to click it hidden). Zoom is now per site, a behaviour change.
 
+Batch 10 (core and UI; `cargo test` 341 passed; checked in the running app over CDP): confirmation before saving a runnable file, correct back and forward state for both engines (buttons grey out), find in page for Servo, uBlock lists with scriptlets and three more scriptlets. In the real app: the four lists downloaded and the engine was ready, Servo find counted the matches, and `canBack` and `canForward` followed back and forward in Servo and Chromium. Not checked in the real app: the executable dialog (it blocks on a native box, no hidden way to click it), scriptlet effects on real sites, and Chromium find (unchanged path). The feel items (item 4) were left to the other writer who was changing `app/ui` css and js at the same time.
+
 ## Next batch
 
-1. Find in page for Servo tabs once Servo ships a find API (M, core).
-2. Servo capture and gestures (needs a PNG encoder and script injection in Servo).
-3. Capture annotation (draw, text, blur) (M).
-4. A list source with `##+js()` rules so scriptlets do something (needs a license and behaviour check), and custom user filters.
-5. Confirmation before downloading an executable, back and forward availability flags.
-6. Servo scripts off per site once Servo can turn JavaScript off per view.
+1. Servo capture and gestures (needs a PNG encoder and script injection in Servo).
+2. Capture annotation (draw, text, blur) (M).
+3. More uBlock scriptlets (`rmnt`, `no-fetch-if`, `rpnt`, `no-xhr-if`) and redirect stand-ins, then the dropped `redirect` rules can return; custom user filters.
+4. Servo scripts off per site once Servo can turn JavaScript off per view.
+5. Per-site permissions and cookies in the page actions menu.
+6. The remaining feel items from `metrics.json` and `vivaldi-vs-godri` (see the table).
