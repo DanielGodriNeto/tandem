@@ -358,8 +358,10 @@
       h("button", { class: "rail-btn", title: "Configurações", "aria-label": "Configurações", onClick: () => T.actions.openInternal("tandem://settings") }, T.icon("sliders", 18)));
   }
 
-  /* Panel slide: width only. Opens in 128ms, closes in 64ms, both ease-out. */
+  /* Panel slide: width only. Timing and easing come from tokens.css (--dur-med open, --dur-fast close, --ease-out), read when the animation starts. */
   let slide = null;
+  const tokenNum = (name) => parseFloat(getComputedStyle(document.documentElement).getPropertyValue(name)) || 0;
+  const tokenText = (name) => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 
   function slideWidth(box, opening) {
     if (slide) slide.cancel();
@@ -368,7 +370,8 @@
     box.classList.add("sliding");
     box.style.setProperty("--pw", w + "px");
     const frames = opening ? [{ width: "0px" }, { width: w + "px" }] : [{ width: w + "px" }, { width: "0px" }];
-    const a = box.animate(frames, { duration: opening ? 128 : 64, easing: "ease-out", fill: opening ? "none" : "forwards" });
+    const duration = tokenNum(opening ? "--dur-med" : "--dur-fast");
+    const a = box.animate(frames, { duration, easing: tokenText("--ease-out"), fill: opening ? "none" : "forwards" });
     const end = () => { if (slide === a) slide = null; box.classList.remove("sliding"); if (!opening) { finishClose(box); a.cancel(); } };
     a.onfinish = end;
     a.oncancel = () => box.classList.remove("sliding");
