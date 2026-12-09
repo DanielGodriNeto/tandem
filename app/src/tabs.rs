@@ -917,15 +917,9 @@ impl Tabs {
     pub fn set_group(&mut self, id: u32, group: Option<String>) {
         let group = group.filter(|g| !g.trim().is_empty());
         let Some(tab) = self.tabs.iter_mut().find(|t| t.id == id) else { return };
-        if tab.group_suggested {
-            if let Some(prev) = tab.group.as_deref() {
-                self.model.unlearn(&tab.url, &tab.title, prev);
-            }
-        }
-        if let Some(g) = group.as_deref() {
-            if !is_internal(&tab.url) {
-                self.model.learn(&tab.url, &tab.title, g);
-            }
+        if !is_internal(&tab.url) {
+            let from = tab.group.as_deref().filter(|_| tab.group_suggested);
+            self.model.relocate(&tab.url, &tab.title, from, group.as_deref());
         }
         tab.group = group;
         tab.group_suggested = false;
@@ -1064,6 +1058,7 @@ impl Tabs {
                 pinned: t.pinned,
                 group: t.group.clone(),
                 group_suggested: t.group_suggested,
+                group_locked: t.group_locked,
                 workspace: t.workspace.clone(),
             })
             .collect();
@@ -1105,6 +1100,7 @@ impl Tabs {
             tab.pinned = saved.pinned;
             tab.group = saved.group.clone();
             tab.group_suggested = saved.group_suggested;
+            tab.group_locked = saved.group_locked;
         }
     }
 }

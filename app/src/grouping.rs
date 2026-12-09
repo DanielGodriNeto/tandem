@@ -162,6 +162,19 @@ impl GroupModel {
         }
     }
 
+    /// The user moved a tab: forgets the automatic group `from` and learns the chosen `to`.
+    pub fn relocate(&mut self, url: &str, title: &str, from: Option<&str>, to: Option<&str>) {
+        if from == to {
+            return;
+        }
+        if let Some(prev) = from {
+            self.unlearn(url, title, prev);
+        }
+        if let Some(next) = to {
+            self.learn(url, title, next);
+        }
+    }
+
     /// Renames a group, merging counts when `to` already exists.
     pub fn rename_group(&mut self, from: &str, to: &str) {
         if from == to {
@@ -342,6 +355,33 @@ mod tests {
         m.unlearn(url, title, "Trabalho");
         m.unlearn(url, title, "Trabalho");
         assert_eq!(m.predict(url, title), None);
+    }
+
+    #[test]
+    fn moving_out_of_an_auto_group_teaches_the_model() {
+        let mut m = GroupModel::with_seeds();
+        let (url, title) = ("https://www.youtube.com/watch?v=1", "Cool clip");
+        assert_eq!(group_of(&m, url, title).as_deref(), Some("Lazer"));
+        m.relocate(url, title, Some("Lazer"), Some("Dev"));
+        m.relocate(url, title, None, Some("Dev"));
+        assert_eq!(group_of(&m, url, title).as_deref(), Some("Dev"));
+    }
+
+    #[test]
+    fn leaving_a_group_alone_lowers_its_confidence() {
+        let mut m = GroupModel::with_seeds();
+        let (url, title) = ("https://acme.com/rh", "Inicio");
+        m.learn(url, title, "Trabalho");
+        m.relocate(url, title, Some("Trabalho"), None);
+        assert_eq!(m.predict(url, title), None);
+    }
+
+    #[test]
+    fn relocate_to_same_group_changes_nothing() {
+        let mut m = GroupModel::with_seeds();
+        let before = m.to_json();
+        m.relocate("https://github.com/", "x", Some("Dev"), Some("Dev"));
+        assert_eq!(m.to_json(), before);
     }
 
     #[test]

@@ -135,7 +135,7 @@ mod tests {
     use super::*;
 
     fn tab(url: &str, workspace: &str) -> SessionTab {
-        SessionTab { url: url.into(), title: url.into(), pinned: false, group: None, group_suggested: false, workspace: workspace.into() }
+        SessionTab { url: url.into(), title: url.into(), pinned: false, group: None, group_suggested: false, group_locked: false, workspace: workspace.into() }
     }
 
     fn session(tabs: Vec<SessionTab>, active: usize) -> Session {

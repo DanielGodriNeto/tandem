@@ -16,6 +16,9 @@ pub struct SessionTab {
     pub group: Option<String>,
     #[serde(default)]
     pub group_suggested: bool,
+    /// The user chose this tab's group (or left it ungrouped), so suggestions skip it.
+    #[serde(default)]
+    pub group_locked: bool,
     pub workspace: String,
 }
 
@@ -50,13 +53,14 @@ mod tests {
                 pinned: true,
                 group: Some("Trabalho".into()),
                 group_suggested: true,
+                group_locked: true,
                 workspace: "Geral".into(),
             }],
             active: 0,
             workspaces: vec!["Geral".into()],
         };
         let json = serde_json::to_string(&session).unwrap();
-        assert!(json.contains("groupSuggested"));
+        assert!(json.contains("groupSuggested") && json.contains("groupLocked"));
         assert_eq!(serde_json::from_str::<Session>(&json).unwrap(), session);
     }
 
@@ -65,6 +69,7 @@ mod tests {
         let json = r#"{"tabs":[{"url":"u","title":"t","pinned":false,"group":null,"workspace":"Geral"}],"active":0}"#;
         let session: Session = serde_json::from_str(json).unwrap();
         assert!(!session.tabs[0].group_suggested);
+        assert!(!session.tabs[0].group_locked);
         assert!(session.workspaces.is_empty());
     }
 }
