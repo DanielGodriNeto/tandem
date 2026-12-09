@@ -78,10 +78,26 @@
     if (e.key === "ArrowDown") move(1);
     else if (e.key === "ArrowUp") move(-1);
     else if (e.key === "Enter" && i >= 0) els[i].click();
-    else if (e.key === "ArrowRight" && i >= 0 && els[i].querySelector(".ico:last-child") && els[i].dataset.sub) els[i].click();
+    else if (e.key === "ArrowRight" && i >= 0 && els[i].dataset.sub) enterSub(els[i]);
     else if (e.key === "ArrowLeft" && open.menus.length > 1) removeLast();
     else return;
     e.preventDefault(); e.stopPropagation();
+  }
+
+  // Opens the submenu of a row and puts the first entry under the keyboard cursor.
+  function enterSub(el) {
+    el.click();
+    const sub = open.menus[open.menus.length - 1];
+    const first = sub.querySelector(".mi:not([disabled])");
+    if (first) first.classList.add("hot");
+  }
+
+  // Esc: closes the innermost submenu, or the whole menu when none is open. True when a menu was open.
+  function closeLevel() {
+    if (!open) return false;
+    if (open.menus.length > 1) removeLast();
+    else close();
+    return true;
   }
 
   function close() {
@@ -101,5 +117,5 @@
     if (align === "right") { const m = open.menus[0]; m.style.left = Math.max(4, r.right - m.offsetWidth) + "px"; }
   }
 
-  T.menus = { show, showAt, close, isOpen: () => !!open };
+  T.menus = { show, showAt, close, closeLevel, isOpen: () => !!open };
 })((window.T = window.T || {}));
