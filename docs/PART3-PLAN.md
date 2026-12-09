@@ -22,11 +22,12 @@ Rota R4. Sem crates novos. Commits atômicos, um por entrega.
 |---|---|
 | Extensão é código de terceiros com acesso às páginas | Confirmação nativa com as permissões antes de instalar; nada instala sem clique |
 | CRX adulterado ou de outro ID | Cabeçalho CRX3 conferido; ID calculado da chave pública (SHA-256, 16 bytes, a-p) precisa bater com o pedido e com o `crx_id` assinado |
-| Zip malicioso (zip-slip, arquivo enorme) | Nomes validados antes de extrair; limite de tamanho do download (64 MB); preparo numa pasta nova e vazia; nunca executa nada |
+| Zip malicioso (zip-slip, arquivo enorme) | Nomes validados antes de extrair; limite de tamanho do download (64 MB); vigia que mede a pasta durante a extração e mata o `tar` acima de 200 MB (apaga a pasta); preparo numa pasta nova e vazia; nunca executa nada |
 | ID digitado vira URL ou caminho | ID aceito só como 32 letras a-p; link da loja reduzido ao ID |
 | Senha no log | Nenhum log novo; o Tandem nunca lê nem guarda senha, quem guarda é o Chromium (DPAPI) |
 | Comando da UI com caminho | A pasta vem de um seletor nativo no núcleo, nunca de texto da UI para o disco |
 | Preencher em frame de terceiro | Comportamento nativo do Chromium (preenche por origem); fora do nosso controle |
+| Extensão roda também nas abas do agente (o WebView2 não tem chave por view) | O texto da confirmação avisa quando o modo agente está ligado; sem isolamento por aba |
 | Assinatura RSA do CRX | Ver "Limites" abaixo |
 
 ## Limites conhecidos
