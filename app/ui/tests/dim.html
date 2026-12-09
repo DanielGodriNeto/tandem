@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="pt-BR" data-theme="dark"><head><meta charset="utf-8">
+<script src="harness.js"></script>
+<link rel="stylesheet" href="../css/tokens.css">
+<link rel="stylesheet" href="../css/base.css">
+<link rel="stylesheet" href="../css/tabs.css">
+<link rel="stylesheet" href="../css/toolbar.css">
+</head>
+<body>
+<div id="tabbar" style="width:900px">
+  <div class="tab servo hib" role="tab" tabindex="0"><span class="fav"></span><span class="eng servo"></span><span class="tt">Aba hibernada</span></div>
+</div>
+<div id="toolbar" style="width:900px"><span class="shield off" id="shield">S</span></div>
+<script>
+// WCAG 2.x contrast ratio from computed rgb() strings.
+function lum(rgb) {
+  const v = rgb.match(/\d+(\.\d+)?/g).slice(0, 3).map((x) => {
+    const c = Number(x) / 255;
+    return c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4);
+  });
+  return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
+}
+function ratio(fg, bg) {
+  const a = lum(fg), b = lum(bg);
+  return (Math.max(a, b) + 0.05) / (Math.min(a, b) + 0.05);
+}
+T_TEST(async () => {
+  const tab = document.querySelector('.tab.hib');
+  const text = getComputedStyle(document.querySelector('.tab.hib .tt')).color;
+  const bar = getComputedStyle(document.getElementById('tabbar')).backgroundColor;
+  assert(getComputedStyle(tab).opacity === '1', 'hibernated tab still uses opacity');
+  const tabRatio = ratio(text, bar);
+  assert(tabRatio >= 4.5, 'hibernated tab text contrast ' + tabRatio.toFixed(2) + ' < 4.5');
+  const shield = document.getElementById('shield');
+  assert(getComputedStyle(shield).opacity === '1', 'off shield still uses opacity');
+  const shieldRatio = ratio(getComputedStyle(shield).color, getComputedStyle(document.getElementById('toolbar')).backgroundColor);
+  assert(shieldRatio >= 4.5, 'off shield contrast ' + shieldRatio.toFixed(2) + ' < 4.5');
+});
+</script>
+</body></html>
