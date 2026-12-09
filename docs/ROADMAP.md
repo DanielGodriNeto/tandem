@@ -63,7 +63,9 @@ Uma frente só, porque tudo mexe em `main.rs`.
 - [x] #8 Tela de extensões: listar, ligar, remover; mostrar permissões antes de instalar
 - [ ] #8 Ícones na barra + popup em WebView flutuante (`toolbar.js`, depois da Parte 2C)
 - [ ] #8 Router manda a aba para o Chromium quando uma extensão precisa
-- [ ] Revisão de segurança (subagente reviewer) aprovada
+- [x] Revisão de segurança (subagente reviewer) aprovada
+- [ ] Aviso no pedido de instalação: extensões também rodam nas abas do agente
+- [ ] Limite de tamanho durante a extração do pacote (zip bomb)
 
 ## Parte 4: visual
 
