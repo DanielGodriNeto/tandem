@@ -7,6 +7,8 @@
 .progress.on{opacity:1}
 .progress i{display:block;width:40%;height:100%;background:var(--accent);animation:slide 1.1s var(--ease) infinite}
 .omni{position:relative;flex:1 1 auto;min-width:0;height:var(--omni-h);display:flex;align-items:center;gap:.5rem;padding:0 .25rem 0 .625rem;border-radius:var(--r-md);background:var(--bg0);border:1px solid var(--line)}
+/* Vivaldi: the address field is inset darker than the bar, otherwise it vanishes on the flat toolbar. */
+[data-style=vivaldi] .omni{background:var(--bg2)}
 .omni:hover{border-color:var(--line-strong)}
 .omni.focus{border-color:var(--accent-line);background:var(--bg2);box-shadow:0 0 0 3px var(--accent-soft)}
 .omni .sec{color:var(--ok);flex:none}
