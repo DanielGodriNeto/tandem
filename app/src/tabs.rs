@@ -337,7 +337,12 @@ impl Tabs {
         if tab.engine.is_some() || is_internal(&tab.url) {
             return;
         }
-        let kind = pick_engine(&tab.url, &self.rules, settings.engine_policy());
+        // Agent tabs always run on Chromium: Servo views get no agent role, so no agent guards.
+        let kind = if tab.agent.is_some() {
+            EngineKind::Chromium
+        } else {
+            pick_engine(&tab.url, &self.rules, settings.engine_policy())
+        };
         self.spawn_engine(index, kind, &[]);
     }
 
