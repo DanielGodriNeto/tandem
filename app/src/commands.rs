@@ -70,6 +70,8 @@ pub enum UiCommand {
     Print,
     /// Saves the active page as a PDF in Downloads, never over an existing file.
     SavePdf,
+    /// Opens the system folder picker; the choice arrives later as `UserEvent::DownloadDirPicked`.
+    PickDownloadsDir,
     /// The user chose line `index` of the waiting Servo page menu.
     PageMenuPick { index: usize },
     /// The UI closed the Servo page menu without a choice.
@@ -146,6 +148,7 @@ impl Model {
             C::Capture { area, full, copy } => return self.capture(full.unwrap_or(false), area.unwrap_or(false), copy.unwrap_or(false)),
             C::Print => return self.print(),
             C::SavePdf => return self.save_pdf(),
+            C::PickDownloadsDir => return self.pick_downloads_dir(),
             C::PageMenuPick { index } => return self.page_menu_pick(index),
             C::PageMenuClose => self.tabs.servo_host().menu_close(),
             C::CaptureSave { png } => return Some(saved_capture_message(crate::capture::save_user_capture(&png))),
@@ -272,6 +275,29 @@ impl Model {
             Err(crate::print::Refusal::Engine) => Some(UNPRINTABLE.into()),
             Err(crate::print::Refusal::Folder) => Some("Não foi possível criar o PDF na pasta Downloads.".into()),
         }
+    }
+
+    /// Opens the folder picker. The UI never sends a path: only the dialog can choose one.
+    fn pick_downloads_dir(&mut self) -> Option<String> {
+        let proxy = self.proxy.clone();
+        let opened = crate::folder_picker::pick(move |chosen| {
+            if let Some(path) = chosen {
+                let _ = proxy.send_event(crate::UserEvent::DownloadDirPicked(path));
+            }
+        });
+        (!opened).then(|| "O seletor de pasta já está aberto.".to_string())
+    }
+
+    /// Uses the folder the dialog returned, after checking it again as text and on disk.
+    pub fn use_picked_downloads_dir(&mut self, path: &std::path::Path) -> String {
+        let text = path.to_string_lossy();
+        let Ok(dir) = crate::download_dir::resolve(&text) else {
+            return "Pasta inválida: use uma pasta local deste computador.".to_string();
+        };
+        self.settings.set_download_dir(Some(&dir.to_string_lossy()));
+        self.sync_download_dir();
+        settings::save(&self.settings);
+        format!("Downloads agora vão para {}", dir.display())
     }
 
     fn add_webpanel(&mut self, url: &str, title: &str) -> Option<String> {
@@ -465,6 +491,7 @@ mod tests {
         assert!(parse(r#"{"cmd":"site_pref","images":"no"}"#).is_none());
         assert!(matches!(parse(r#"{"cmd":"print"}"#), Some(UiCommand::Print)));
         assert!(matches!(parse(r#"{"cmd":"save_pdf"}"#), Some(UiCommand::SavePdf)));
+        assert!(matches!(parse(r#"{"cmd":"pick_downloads_dir"}"#), Some(UiCommand::PickDownloadsDir)));
         assert!(matches!(parse(r#"{"cmd":"page_menu_pick","index":3}"#), Some(UiCommand::PageMenuPick { index: 3 })));
         assert!(parse(r#"{"cmd":"page_menu_pick"}"#).is_none());
         assert!(matches!(parse(r#"{"cmd":"page_menu_close"}"#), Some(UiCommand::PageMenuClose)));

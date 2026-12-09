@@ -18,6 +18,7 @@ mod engine;
 mod factory;
 mod filter_lists;
 mod find;
+mod folder_picker;
 mod gesture;
 mod grouping;
 mod hibernate;
@@ -107,6 +108,8 @@ pub enum UserEvent {
     PdfSaved(Option<std::path::PathBuf>),
     /// A download was cancelled because no free file name was left in Downloads.
     DownloadRefused,
+    /// The folder picker returned a folder for downloads; it still has to be validated.
+    DownloadDirPicked(std::path::PathBuf),
 }
 
 fn window_bounds(window: &Window) -> Bounds {
@@ -424,6 +427,11 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::ServoMenu { seq, selection } => b.show_servo_menu(seq, selection),
             UserEvent::PageMenuOpen(view_id, placement, goal) => b.page_menu_open(view_id, placement, &goal),
             UserEvent::DownloadRefused => b.toast("Download cancelado: não há nome livre na pasta Downloads."),
+            UserEvent::DownloadDirPicked(path) => {
+                let message = b.model.use_picked_downloads_dir(&path);
+                b.push_state();
+                b.toast(&message);
+            }
             UserEvent::PdfSaved(path) => b.toast(&path.map_or_else(|| "Não foi possível salvar o PDF.".to_string(), |p| print::saved_message(&p))),
             UserEvent::Agent(job) => {
                 let effects = agent::execute(&mut b.model.tabs, &mut b.model.settings, job, unix_now());
