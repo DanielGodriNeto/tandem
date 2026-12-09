@@ -1,0 +1,96 @@
+<!DOCTYPE html>
+<html lang="pt-BR"><head><meta charset="utf-8">
+<script src="harness.js"></script>
+<link rel="stylesheet" href="../css/tokens.css">
+<link rel="stylesheet" href="../css/base.css">
+<link rel="stylesheet" href="../css/tabs.css">
+<link rel="stylesheet" href="../css/toolbar.css">
+</head>
+<body>
+<!-- Same grid as #app (css/app.css): one implicit auto column, so the bar sizes to its content. -->
+<div id="shell" style="display:grid;grid-template-rows:auto;width:900px">
+  <div id="tabbar"></div>
+</div>
+<script>
+// Builds the tab strip with the same class structure as renderTop() in js/tabs.js.
+function el(tag, cls, children) {
+  const n = document.createElement(tag);
+  if (cls) n.className = cls;
+  (children || []).forEach((c) => n.appendChild(typeof c === 'string' ? document.createTextNode(c) : c));
+  return n;
+}
+function iconBtn(cls, label, text) {
+  const b = el('button', cls, [text || '•']);
+  b.setAttribute('aria-label', label);
+  return b;
+}
+// Long title: mixed Arabic, emoji and Portuguese, 300 code points.
+function longTitle(n) {
+  const seed = 'مرحبا 😀 notícia ';
+  const chars = Array.from(seed);
+  let out = '';
+  for (let i = 0; out.length < n; i++) out += chars[i % chars.length];
+  return Array.from(out).slice(0, n).join('');
+}
+function tabEl(title) {
+  const t = el('div', 'tab servo active', [
+    el('span', 'eng servo'),
+    el('span', 'tt', [title]),
+    el('button', 'snd', ['♪']),
+    iconBtn('x', 'Fechar aba', '×'),
+  ]);
+  t.setAttribute('role', 'tab');
+  t.setAttribute('tabindex', '0');
+  return t;
+}
+function buildStrip() {
+  const bar = document.getElementById('tabbar');
+  const ws = el('button', 'ws-btn', [el('span', 'ws-tile', ['T']), el('span', 'ws-name', ['Trabalho longo com nome muito grande'])]);
+  const suggested = tabEl(longTitle(300));
+  suggested.classList.add('suggested');
+  suggested.append(el('span', 'sug', [iconBtn('yes', 'Aceitar grupo sugerido', '✓'), iconBtn('no', 'Recusar grupo sugerido', '×')]));
+  const stack = el('div', 'stack suggested', [el('span', 'gchip', ['Pesquisa']), el('div', 'stack-tabs', [suggested])]);
+  stack.style.setProperty('--gc', '#7aa2f7');
+  const scroll = el('div', 'tabs-scroll', [stack, tabEl('Aba curta'), tabEl('Outra aba')]);
+  const wrap = el('div', 'tabs-wrap', [
+    iconBtn('ibtn sm scroll-btn l', 'Rolar abas para a esquerda', '‹'),
+    scroll,
+    iconBtn('ibtn sm scroll-btn r', 'Rolar abas para a direita', '›'),
+  ]);
+  const newBtn = iconBtn('ibtn', 'Nova aba', '+');
+  newBtn.id = 'new-tab';
+  const listBtn = iconBtn('ibtn', 'Todas as abas', '⌄');
+  bar.append(
+    ws,
+    el('div', 'tabs-pins'),
+    wrap,
+    el('div', 'tabs-end', [newBtn]),
+    el('div', 'tabs-spacer'),
+    el('div', 'tabs-end', [listBtn]),
+  );
+}
+buildStrip();
+
+function insideBar(node, bar) {
+  const r = node.getBoundingClientRect();
+  const b = bar.getBoundingClientRect();
+  return r.left >= b.left && r.right <= b.right && r.width > 0;
+}
+
+T_TEST(async () => {
+  const bar = document.getElementById('tabbar');
+  const newBtn = document.getElementById('new-tab');
+  await new Promise((r) => requestAnimationFrame(() => r()));
+
+  assert(bar.scrollWidth <= bar.clientWidth, 'tab strip overflows at 100%: ' + bar.scrollWidth + ' > ' + bar.clientWidth);
+  assert(insideBar(newBtn, bar), 'new-tab button outside the 900px bar at 100%');
+
+  document.documentElement.style.setProperty('--ui-zoom', '2');
+  await new Promise((r) => requestAnimationFrame(() => r()));
+
+  assert(bar.scrollWidth <= bar.clientWidth, 'tab strip overflows at 200%: ' + bar.scrollWidth + ' > ' + bar.clientWidth);
+  assert(insideBar(newBtn, bar), 'new-tab button outside the 900px bar at 200%');
+  assert(bar.clientWidth === 900, 'bar width is not 900px');
+});
+</script>
+</body></html>
