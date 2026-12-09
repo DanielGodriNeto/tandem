@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><script src="harness.js"></script>
+<style>iframe{width:1400px;height:700px;border:0}</style></head>
+<body>
+<iframe id="f" src="../index.html"></iframe>
+<script>
+// Vivaldi-style strip: a stack is one tab slot under a colour line (no name chip), the group suggestion is a
+// discreet notice with accept / decline, the tab-list chevron sits in a box, workspace name beside the menu button.
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+T_TEST(async () => {
+  const f = document.getElementById('f');
+  await wait(1500);
+  const w = f.contentWindow, d = f.contentDocument, T = w.T;
+  const bar = d.getElementById('tabbar');
+
+  assert(!bar.querySelector('.gchip'), 'no stack name chip in the top strip');
+  const stack = bar.querySelector('.stack');
+  assert(stack, 'a stack is rendered');
+  const line = w.getComputedStyle(stack, '::before');
+  assert(parseFloat(line.height) === 2 && line.backgroundColor !== 'rgba(0, 0, 0, 0)', 'stack line: ' + line.height + ' ' + line.backgroundColor);
+  const others = [...stack.querySelectorAll('.tab:not(.active)')];
+  assert(others.length && others.every((t) => t.getBoundingClientRect().width <= 40), 'inactive stack tabs shrink to the icon');
+  assert(others.every((t) => t.getAttribute('aria-label')), 'compact tabs keep their aria-label');
+
+  const tab = bar.querySelector('.tabs-scroll .tab:not(.pinned):not(.active)');
+  const radius = parseFloat(w.getComputedStyle(tab).borderTopLeftRadius);
+  assert(radius >= 5 && radius <= 7, 'tab radius ~6px: ' + radius);
+
+  const box = bar.querySelector('button.tab-search');
+  const r = box.getBoundingClientRect();
+  assert(box.getAttribute('aria-label') === 'Todas as abas' && Math.round(r.width) === 20 && Math.round(r.height) === 20, 'tab-search box 20x20: ' + r.width + 'x' + r.height);
+  assert(parseFloat(w.getComputedStyle(box).borderTopWidth) >= 1, 'tab-search box has a border');
+
+  assert(bar.querySelector('.logo-btn .ico + .ico'), 'menu button carries its chevron');
+  assert(bar.querySelector('.ws-btn .ws-name').textContent === (T.store.ui.workspace || 'Geral'), 'workspace name shown');
+  assert(bar.querySelector('.ws-btn').getAttribute('aria-label').startsWith('Espaços de trabalho'), 'workspace aria-label kept');
+
+  // suggestion notice
+  const note = bar.querySelector('.grp-note');
+  assert(note && /Sugestão de grupo/.test(note.getAttribute('aria-label')), 'suggestion notice present');
+  const sent = [];
+  const orig = T.ipc.send;
+  T.ipc.send = (c, p) => { sent.push([c, p]); };
+  note.click();
+  await wait(200);
+  const items = [...d.querySelectorAll('.menu [role=menuitem]')].map((n) => n.textContent);
+  assert(items.some((t) => t.includes('Agrupar em')) && items.some((t) => t.includes('Não agrupar')), 'menu offers accept and decline: ' + items);
+  d.querySelector('.menu [role=menuitem]').click();
+  T.ipc.send = orig;
+  assert(sent.length && sent.every(([c, p]) => c === 'set_group' && p.group === 'Estudos'), 'accept keeps the group: ' + JSON.stringify(sent));
+
+  // tab menu carries the stack actions now that the chip is gone
+  const inStack = stack.querySelector('.tab');
+  inStack.dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, clientX: 50, clientY: 50 }));
+  await wait(200);
+  const labels = [...d.querySelectorAll('.menu [role=menuitem]')].map((n) => n.textContent);
+  assert(labels.some((t) => t.includes('Renomear pilha')) && labels.some((t) => t.includes('Desfazer pilha')), 'stack actions in the tab menu: ' + labels);
+  T.menus.close();
+});
+</script>
+</body></html>

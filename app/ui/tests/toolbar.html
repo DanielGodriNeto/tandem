@@ -22,6 +22,14 @@ T_TEST(async () => {
   T.addressbar.render(); await wait(50);
   assert(labels().length === 4, 'Home hides again');
 
+  // Vivaldi metrics measured on docs/vivaldi-vault/img/25: 20px glyphs, ~1.3px strokes, buttons 37px apart.
+  const back = left.querySelector('button[aria-label^=Voltar]');
+  assert(Math.round(back.querySelector('.ico').getBoundingClientRect().width) === 20, 'toolbar glyph is 20px');
+  const stroke = parseFloat(w.getComputedStyle(back.querySelector('svg')).strokeWidth);
+  assert(stroke > 1.1 && stroke < 1.45, 'thin stroke: ' + stroke);
+  const [b1, b2] = [left.children[1].getBoundingClientRect(), left.children[2].getBoundingClientRect()];
+  assert(Math.abs(b2.left - b1.left - 37) <= 1, 'button pitch 37px: ' + (b2.left - b1.left));
+
   assert(!d.querySelector('#toolbar button[aria-label=Menu]'), 'no second hamburger at the right end');
   d.querySelector('.logo-btn').click();
   await wait(300);

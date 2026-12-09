@@ -19,7 +19,8 @@ input,textarea{user-select:text}
 
 /* icons */
 .ico{display:inline-grid;place-items:center;flex:none;line-height:0}
-.ico svg{fill:none;stroke:currentColor;stroke-width:1.5;stroke-linecap:round;stroke-linejoin:round}
+.ico svg{fill:none;stroke:currentColor;stroke-width:calc(1.3px*var(--ui-zoom));stroke-linecap:round;stroke-linejoin:round}
+.ico svg *{vector-effect:non-scaling-stroke}
 .ico.filled svg{fill:currentColor}
 
 /* icon button */
