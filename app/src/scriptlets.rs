@@ -112,8 +112,17 @@ const NO_TIMEOUT: &str = r#"function godriNoTimeout(needle, delay) {
 /// Turns a rule argument into a test: `/pattern/flags` is a regular expression, anything else
 /// is a plain piece of text, and a leading `!` flips the answer. Empty means "no condition"
 /// (null); text over 300 characters or a broken pattern never matches, so a bad rule does less
-/// rather than more.
-const MATCHER: &str = r#"function godriMatcher(text) {
+/// rather than more. A list is data from the network, so a pattern that can take exponential
+/// time on a crafted input is refused too (see `godriSafePattern`), and a pattern is only
+/// tried on the first 20000 characters of its input.
+const MATCHER: &str = r#"function godriSafePattern(source) {
+  if (source.length > 200) return false;
+  if (/\\[1-9k]/.test(source)) return false;
+  var group = /\((?:[^()\\]|\\.)*\)[*+{]/g, found;
+  while ((found = group.exec(source)) !== null) if (/[*+{|]/.test(found[0].slice(0, -1))) return false;
+  return true;
+}
+function godriMatcher(text) {
   if (typeof text !== 'string' || text === '') return null;
   var never = function () { return false; };
   var negate = text.charAt(0) === '!';
@@ -122,7 +131,8 @@ const MATCHER: &str = r#"function godriMatcher(text) {
   var test;
   var m = /^\/(.+)\/([gimsu]*)$/.exec(text);
   if (m) {
-    try { var re = new RegExp(m[1], m[2].replace('g', '')); test = function (s) { return re.test(s); }; } catch (e) { return never; }
+    if (!godriSafePattern(m[1])) return never;
+    try { var re = new RegExp(m[1], m[2].replace('g', '')); test = function (s) { return re.test(s.slice(0, 20000)); }; } catch (e) { return never; }
   } else {
     test = function (s) { return s.indexOf(text) >= 0; };
   }

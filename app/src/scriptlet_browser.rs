@@ -31,7 +31,8 @@ pub fn run_page(name: &str, rules: &str, url: &str, body: &str) -> Option<String
     std::fs::create_dir_all(&dir).ok()?;
     let page = dir.join("page.html");
     std::fs::write(&page, format!("<!DOCTYPE html><html><head><meta charset=\"utf-8\"><script>{script}</script></head><body>{body}</body></html>")).ok()?;
-    let output = Command::new(chrome)
+    let out_file = dir.join("dom.html");
+    let mut child = Command::new(chrome)
         .arg("--headless=new")
         .arg("--disable-gpu")
         .arg("--no-first-run")
@@ -41,10 +42,28 @@ pub fn run_page(name: &str, rules: &str, url: &str, body: &str) -> Option<String
         .arg("--dump-dom")
         .arg(format!("file:///{}", page.display().to_string().replace('\\', "/")))
         .creation_flags(CREATE_NO_WINDOW)
-        .output()
+        .stdout(std::fs::File::create(&out_file).ok()?)
+        .spawn()
         .ok()?;
+    let dom = wait_for_dom(&mut child, &out_file);
     let _ = std::fs::remove_dir_all(&dir);
-    Some(String::from_utf8_lossy(&output.stdout).into_owned())
+    Some(dom)
+}
+
+/// A page that hangs (a runaway pattern) must fail the test, not freeze it: Chrome is stopped
+/// after `LIMIT` and whatever it wrote is returned.
+fn wait_for_dom(child: &mut std::process::Child, out_file: &std::path::Path) -> String {
+    const LIMIT: std::time::Duration = std::time::Duration::from_secs(25);
+    let started = std::time::Instant::now();
+    while child.try_wait().ok().flatten().is_none() {
+        if started.elapsed() > LIMIT {
+            let _ = child.kill();
+            let _ = child.wait();
+            return "TIMEOUT".to_string();
+        }
+        std::thread::sleep(std::time::Duration::from_millis(50));
+    }
+    std::fs::read_to_string(out_file).unwrap_or_default()
 }
 
 /// The text of `<pre id="out">` in a dumped page.
@@ -65,6 +84,35 @@ mod tests {
         let rules = "news.example##+js(set-constant, adsEnabled, false)\n";
         let Some(dom) = run_page("set", rules, "https://news.example/", PAGE) else { return };
         assert_eq!(result(&dom), "adsEnabled=false");
+    }
+
+    #[test]
+    fn a_runaway_pattern_from_a_list_is_refused_and_the_page_keeps_running() {
+        let rules = "news.example##+js(aeld, click, /(a+)+$/)
+";
+        let body = r#"<pre id="out"></pre><script>
+var t = performance.now(), fired = 0;
+document.addEventListener('click', function () { var s = 'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa!'; fired = 1; });
+document.dispatchEvent(new Event('click'));
+document.getElementById('out').textContent = 'fired=' + fired + ' fast=' + (performance.now() - t < 2000);
+</script>"#;
+        let Some(dom) = run_page("evil", rules, "https://news.example/", body) else { return };
+        assert_eq!(result(&dom), "fired=1 fast=true");
+    }
+
+    #[test]
+    fn a_plain_pattern_still_defuses_the_listener() {
+        let rules = "news.example##+js(aeld, click, /sec+ret/)
+";
+        let body = r#"<pre id="out"></pre><script>
+var fired = '';
+document.addEventListener('click', function () { var s = 'secret'; fired += 'a'; });
+document.addEventListener('click', function () { fired += 'b'; });
+document.dispatchEvent(new Event('click'));
+document.getElementById('out').textContent = 'fired=' + fired;
+</script>"#;
+        let Some(dom) = run_page("plain", rules, "https://news.example/", body) else { return };
+        assert_eq!(result(&dom), "fired=b");
     }
 
     #[test]
