@@ -46,13 +46,13 @@ Uma frente só, porque tudo mexe em `main.rs`.
 - [x] #4 Completar dentro do campo, com Backspace/Esc corretos
 
 **Frente 2B (implementer, depois da 2A)**: novo `suggest.rs`, `settings.rs`
-- [ ] #5 Sugestões do Google/DDG pelo núcleo, com debounce e cancelamento
-- [ ] #5 Opção para desligar; desligado em janela privada
-- [ ] Aprovar a dependência HTTP (`ureq`) antes de adicionar
+- [x] #5 Sugestões do Google/DDG pelo núcleo, com debounce e cancelamento
+- [x] #5 Opção para desligar; desligado em janela privada
+- [x] Sem dependência nova (WinHTTP do crate windows) HTTP (`ureq`) antes de adicionar
 
 **Frente 2C (haiku-worker)**: `overlays.css`, `toolbar.css`
-- [ ] #6 Visual da lista (linha azul, selo "Favorito", URL azul)
-- [ ] #12 Fonte normal na barra, host realçado
+- [x] #6 Visual da lista (linha azul, selo "Favorito", URL azul)
+- [x] #12 Fonte normal na barra, host realçado
 
 ## Parte 3: senhas e extensões (paralela à Parte 2, **R4**)
 
