@@ -1,6 +1,8 @@
 //! Bookmarks, history, notes and the reading list: pure data plus a thin
 //! load/save edge. Never holds cookies or page content.
 
+use std::collections::HashMap;
+
 use serde::{Deserialize, Serialize};
 
 use crate::store;
@@ -9,6 +11,20 @@ const HISTORY_CAP: usize = 5000;
 /// How many history entries the UI state carries.
 pub const HISTORY_SENT: usize = 300;
 const DEFAULT_FOLDER: &str = "Favoritos";
+const DAY: i64 = 86_400;
+const TYPED_BONUS: u32 = 40;
+const BOOKMARK_BONUS: u32 = 150;
+
+/// Points of one visit by age: 4 days 100, 14 days 70, 31 days 50, 90 days 30, older 10.
+fn visit_weight(age_secs: i64) -> u32 {
+    match age_secs.max(0) / DAY {
+        0..=4 => 100,
+        5..=14 => 70,
+        15..=31 => 50,
+        32..=90 => 30,
+        _ => 10,
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 pub struct Bookmark {
@@ -24,6 +40,9 @@ pub struct HistoryEntry {
     pub url: String,
     pub title: String,
     pub time: i64,
+    /// Times the user picked this address from the address bar (old files have none).
+    #[serde(default)]
+    pub typed_count: u32,
 }
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
@@ -155,7 +174,7 @@ impl Library {
             return retitled;
         }
         let id = self.take_id();
-        self.history.insert(0, HistoryEntry { id, url: url.into(), title: title.into(), time: now });
+        self.history.insert(0, HistoryEntry { id, url: url.into(), title: title.into(), time: now, typed_count: 0 });
         self.history.truncate(HISTORY_CAP);
         true
     }
@@ -180,6 +199,27 @@ impl Library {
 
     pub fn remove_history(&mut self, id: u64) -> bool {
         remove_by(&mut self.history, |h| h.id == id)
+    }
+
+    /// Counts one pick of `url` from the address bar on its newest history entry.
+    pub fn bump_typed(&mut self, url: &str) -> bool {
+        let Some(entry) = self.history.iter_mut().find(|h| h.url == url) else { return false };
+        entry.typed_count = entry.typed_count.saturating_add(1);
+        true
+    }
+
+    /// Frecency of every known address: each visit counts by how recent it is, picks from the
+    /// address bar and bookmarks add a bonus. `now` is Unix seconds.
+    pub fn frecency_scores(&self, now: i64) -> HashMap<&str, u32> {
+        let mut scores: HashMap<&str, u32> = HashMap::new();
+        for h in &self.history {
+            let points = visit_weight(now - h.time) + h.typed_count.saturating_mul(TYPED_BONUS);
+            *scores.entry(h.url.as_str()).or_default() += points;
+        }
+        for b in &self.bookmarks {
+            *scores.entry(b.url.as_str()).or_default() += BOOKMARK_BONUS;
+        }
+        scores
     }
 
     /// Newest entries first, at most `HISTORY_SENT`.
@@ -273,6 +313,58 @@ mod tests {
         assert!(!lib.remove_history(id));
         assert!(lib.clear_history());
         assert!(!lib.clear_history());
+    }
+
+    const NOW: i64 = 100 * DAY;
+
+    fn visit_at(lib: &mut Library, url: &str, days_ago: i64) {
+        lib.record_visit(url, "t", NOW - days_ago * DAY);
+    }
+
+    #[test]
+    fn visit_weight_steps_down_with_age() {
+        let weights: Vec<u32> = [0, 4, 5, 14, 15, 31, 32, 90, 91, 400].iter().map(|d| visit_weight(d * DAY)).collect();
+        assert_eq!(weights, [100, 100, 70, 70, 50, 50, 30, 30, 10, 10]);
+        assert_eq!(visit_weight(-5), 100);
+    }
+
+    #[test]
+    fn frecency_adds_every_visit_by_age() {
+        let mut lib = Library::default();
+        visit_at(&mut lib, "https://a.com/", 60);
+        visit_at(&mut lib, "https://b.com/", 1);
+        visit_at(&mut lib, "https://a.com/", 20);
+        let scores = lib.frecency_scores(NOW);
+        assert_eq!(scores["https://a.com/"], 30 + 50);
+        assert_eq!(scores["https://b.com/"], 100);
+    }
+
+    #[test]
+    fn typed_picks_and_bookmarks_add_a_bonus() {
+        let mut lib = Library::default();
+        visit_at(&mut lib, "https://a.com/", 200);
+        visit_at(&mut lib, "https://b.com/", 200);
+        assert!(lib.bump_typed("https://a.com/"));
+        assert!(lib.bump_typed("https://a.com/"));
+        assert!(!lib.bump_typed("https://zzz.com/"));
+        lib.add_bookmark("https://b.com/", "B", None);
+        lib.add_bookmark("https://only-bookmark.com/", "O", None);
+        let scores = lib.frecency_scores(NOW);
+        assert_eq!(scores["https://a.com/"], 10 + 2 * TYPED_BONUS);
+        assert_eq!(scores["https://b.com/"], 10 + BOOKMARK_BONUS);
+        assert_eq!(scores["https://only-bookmark.com/"], BOOKMARK_BONUS);
+    }
+
+    #[test]
+    fn typed_count_survives_a_new_visit_and_old_files_load() {
+        let mut lib = Library::default();
+        visit_at(&mut lib, "https://a.com/", 1);
+        lib.bump_typed("https://a.com/");
+        visit_at(&mut lib, "https://b.com/", 0);
+        visit_at(&mut lib, "https://a.com/", 0);
+        assert_eq!(lib.frecency_scores(NOW)["https://a.com/"], 100 + 100 + TYPED_BONUS);
+        let old: Vec<HistoryEntry> = serde_json::from_str(r#"[{"id":1,"url":"https://a.com/","title":"A","time":5}]"#).unwrap();
+        assert_eq!(old[0].typed_count, 0);
     }
 
     #[test]

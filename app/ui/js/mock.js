@@ -243,6 +243,15 @@
       while (q && (i = hay.indexOf(q, i)) >= 0) { n++; i += q.length; }
       setTimeout(() => window.tandem.onFind({ n, ok: n > 0 }), 30);
     },
+    omnibox_typed() {},
+    omnibox_query(m) {
+      const q = m.text.trim().toLowerCase();
+      const known = S.bookmarks.map((b) => ({ url: b.url, title: b.title, bookmark: true, historyId: null })).concat(S.history.map((h) => ({ url: h.url, title: h.title, bookmark: false, historyId: h.id })));
+      const items = q ? known.filter((k) => (k.title + " " + k.url).toLowerCase().includes(q)).slice(0, 6) : [];
+      const host = (known.map((k) => U.host(k.url)).find((x) => x.startsWith(q)) || "");
+      const inline = q && !/[\s/]/.test(q) && host.length > q.length ? m.text + host.slice(q.length) : null;
+      setTimeout(() => window.tandem.onOmnibox(m.seq, { inline, items }), 5);
+    },
     layout(m) { T.content && T.content.onLayout(m); },
     navigate(m) { const t = active(); t ? openIn(t, m.text) : newTab(resolve(m.text)); },
     new_tab(m) { newTab(m.url); },

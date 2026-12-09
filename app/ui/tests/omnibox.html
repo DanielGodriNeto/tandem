@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><script src="harness.js"></script>
+<style>iframe{width:900px;height:600px;border:0}</style></head>
+<body>
+<iframe id="f" src="../index.html"></iframe>
+<script>
+// Inline completion in the address bar against the mock core: "yo" -> "yo|utube.com".
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+T_TEST(async () => {
+  const f = document.getElementById('f');
+  await wait(1500);
+  const w = f.contentWindow, d = f.contentDocument, T = w.T;
+  const input = d.querySelector('input[aria-label="Endereço ou pesquisa"]');
+  T.addressbar.focus();
+  const type = async (text, inputType) => {
+    input.value = text;
+    input.setSelectionRange(text.length, text.length);
+    input.dispatchEvent(new w.InputEvent('input', { inputType: inputType || 'insertText', bubbles: true }));
+    await wait(150);
+  };
+  const key = (k) => input.dispatchEvent(new w.KeyboardEvent('keydown', { key: k, bubbles: true, cancelable: true }));
+  const sel = () => [input.value, input.selectionStart, input.selectionEnd].join('|');
+
+  await type('yo');
+  assert(sel() === 'youtube.com|2|11', 'completes and selects the rest: ' + sel());
+  assert(d.querySelector('.sg.hot').textContent.includes('youtube.com'), 'first row is the completed host');
+
+  await type('yo', 'deleteContentBackward');
+  assert(sel() === 'yo|2|2', 'Backspace does not complete again: ' + sel());
+
+  await type('yo u');
+  assert(sel() === 'yo u|4|4', 'no completion with a space: ' + sel());
+
+  await type('yo');
+  key('Escape');
+  assert(sel() === 'yo|2|2', 'Esc drops the completion: ' + sel());
+
+  await type('yo');
+  key('ArrowDown');
+  assert(sel() === 'yo|2|2', 'arrow drops the completion: ' + sel());
+
+  await type('github.com/');
+  assert(input.value === 'github.com/', 'nothing after a path: ' + input.value);
+});
+</script>
+</body></html>

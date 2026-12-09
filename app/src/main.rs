@@ -27,6 +27,7 @@ mod hibernate;
 mod library;
 mod list_rules;
 mod memory;
+mod omnibox;
 mod model;
 mod page_menu;
 mod print;
@@ -353,6 +354,10 @@ impl Browser {
 
     fn on_model_command(&mut self, body: &str) {
         let Some(cmd) = UiCommand::parse(body) else { return };
+        if let UiCommand::OmniboxQuery { text, seq } = &cmd {
+            let _ = self.ui.evaluate_script(&self.model.omnibox_script(text, *seq, unix_now()));
+            return;
+        }
         let silent = cmd.is_silent();
         let toast = self.model.dispatch(cmd, unix_now());
         if silent {

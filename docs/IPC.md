@@ -72,6 +72,8 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
 | `reading_remove` | `id` | |
 | `history_clear` | | |
 | `history_remove` | `id` | |
+| `omnibox_typed` | `url` | the user picked this address from the address bar; adds one to the `typedCount` of its newest history entry (frecency bonus) |
+| `omnibox_query` | `text, seq` | silent (no state push). The core answers at once with `onOmnibox(seq, answer)`, from the bookmarks and the history, ranked by frecency (see below) |
 | `download_open` | `id` | open the file's folder |
 | `group_rename` | `from, to` | |
 
@@ -94,6 +96,7 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
 - `window.tandem.onKey({key, ctrlKey, shiftKey, altKey})` — a shortcut the user pressed while a Chromium page had the keyboard. The core keeps only Godri-owned combinations (`shortcut_keys.rs`), moves focus to the UI and sends them here; the UI replays them as a `keydown` on the window.
 - `window.tandem.onCapture(dataUrl, mode)` — PNG data URL of the page; `mode` is `"crop"` (answer to `area`) or `"copy"` (answer to `copy`).
 - `window.tandem.onPageMenu({items:[{label,enabled,sep?}], x, y})` — page menu of a Servo tab (the core builds the entries from what Servo reports). The UI draws it and answers with `page_menu_pick{index}`; the selected text is read first, so the menu appears a moment after the click; the UI sends `page_menu_close` when the menu closes.
+- `window.tandem.onOmnibox(seq, {inline, items})` — answer to `omnibox_query`; `seq` is the number the UI sent, so it can drop late answers. `items` has at most 6 rows `{url, title, bookmark, historyId}` (every word of `text` found in the title or the address; `historyId` is null for a bookmark never visited, and is what `history_remove` takes). `inline` is `text` plus the rest of the best host (`yo` gives `youtube.com`), or null; it only completes up to the end of the host, and never for text with a space, a path (`/ ? # @ :`) or a scheme other than http(s). Empty `text` gives no rows. Frecency per address: each visit counts 100 (up to 4 days old), 70 (14), 50 (31), 30 (90) or 10, plus 40 per `omnibox_typed` and 150 for a bookmark; a host adds the scores of its addresses.
 - `window.tandem.onFind({n, ok})` — answer to `find`: `n` matches in the page text, `ok` true when one was selected.
 - `window.tandem.onReader(id, article)` — article for the reader view of tab `id`: `{title, byline, site, lang, minutes, blocks}`, blocks being `{t:"h2"|"h3"|"p"|"li"|"quote"|"pre", x}` or `{t:"img", src, alt}` (https only). Without an article the core sends a toast and no `onReader`. The UI draws it with `textContent` only.
 
@@ -121,7 +124,7 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
   "workspaces": ["Geral", "Trabalho"],
   "groups": [{ "name": "Trabalho", "color": "#4fa3a5" }],
   "bookmarks": [{ "id": 1, "url": "", "title": "", "folder": "Favoritos" }],
-  "history": [{ "id": 1, "url": "", "title": "", "time": 1765100000 }],   // newest first, max 300
+  "history": [{ "id": 1, "url": "", "title": "", "time": 1765100000, "typed_count": 0 }],   // newest first, max 300
   "notes": [{ "id": 1, "text": "", "url": null, "time": 0 }],
   "reading": [{ "id": 1, "url": "", "title": "", "time": 0 }],
   "sessions": [{ "id": 1, "name": "Pesquisa", "time": 1765100000, "tabs": 6, "workspaces": ["Geral"] }],   // named sessions, newest first

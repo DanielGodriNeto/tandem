@@ -137,6 +137,13 @@ impl Model {
         });
     }
 
+    /// The `onOmnibox` call that answers an `omnibox_query`.
+    pub fn omnibox_script(&self, text: &str, seq: u64, now: i64) -> String {
+        let answer = crate::omnibox::query(&self.library, text, now);
+        let json = serde_json::to_string(&answer).unwrap_or_else(|_| "null".into());
+        format!("window.tandem && window.tandem.onOmnibox && window.tandem.onOmnibox({seq},{json})")
+    }
+
     /// The full state as the JSON the UI expects.
     pub fn state_json(&self) -> String {
         let downloads = self.downloads.borrow();
