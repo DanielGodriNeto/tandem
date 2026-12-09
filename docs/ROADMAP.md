@@ -100,6 +100,36 @@ Três frentes paralelas, em arquivos separados:
 
 ---
 
+## Parte 7: fase 3, configurar e melhorar a IA
+
+Detalhes, arquivos, riscos e testes de cada item em [PROPOSALS.md](PROPOSALS.md). Lista em ordem de execução: primeiro o que mede, depois o que muda comportamento. Esforço S/M/L entre parênteses.
+
+1. [ ] P1 Achar a causa dos ~4,8 s antes do `main()` com rastro (WPR ou Process Monitor); exclusão do Defender só com autorização (S)
+2. [ ] P2 Perfil de release: `strip`, `lto`, `codegen-units`, uma mudança por commit com exe e bench medidos; `panic=abort` só se não houver `catch_unwind` (S)
+3. [ ] M1 Fixture rotulada de abas + teste de precisão e recall do agrupamento, com portões (S)
+4. [ ] M2 Hibernação por uso: proteções (som, formulário sujo, download) e teto de memória primeiro (S), depois probabilidade de volta por host e replay offline (M)
+5. [ ] P4.1 Matriz de compatibilidade Servo x Chromium (`scripts/compat.ps1`, `docs/COMPAT-SERVO.md`) (M)
+6. [ ] P4.2 Queda automática do Servo para o Chromium por sinais de falha (M)
+7. [ ] S2 Privacidade: limpar ao fechar, permissões por site, só HTTPS (L; **confirmar antes de apagar dados**)
+8. [ ] S1 Comportamento das abas: posição da aba nova, aba ativa ao fechar, Ctrl+Tab (M)
+9. [ ] P3 Build leve sem Servo por feature do Cargo (M); DLL sob demanda só depois dos números de P1 e P2 (L)
+10. [ ] P4 (cache) Motor do bloqueador serializado, carregado na partida (S)
+11. [ ] P5 Restaurar sessão só com a aba ativa viva (S)
+12. [ ] M1b Melhorias do agrupamento julgadas pela fixture: peso de host, sinal de aceite, decaimento, co-abertura (M)
+13. [ ] M3 Explicar e desfazer grupo sugerido ("Sugerido por: ...") (S)
+14. [ ] S3 Páginas da web: zoom padrão, fonte mínima, imagens (M)
+15. [ ] S5 Categoria "Desempenho" nas Configurações (S)
+16. [ ] S4 Downloads: perguntar onde salvar, abrir ao terminar (S)
+17. [ ] P6 `MemoryUsageTargetLevel=Low` em abas fora de vista (S)
+18. [ ] P7 Teto de memória por aba Servo com troca para o Chromium (M)
+19. [ ] P8 Portão curto de regressão do bench (S)
+20. [ ] S6 Rede: proxy e DoH (M; **aviso de privacidade**)
+21. [ ] S7 Gestos e atalhos configuráveis (M)
+22. [ ] S8 Acabamentos: restaurar padrões, exportar e importar configurações, "Tornar padrão" (S)
+23. [ ] P4.3 Lista `CHROMIUM_HOSTS` justificada pela matriz; GitHub só leitura no Servo se der verde (S)
+
+Fora da fase 3: S9 sincronização (#20) e Servo em processo separado (P3, caminho 3).
+
 ## Ordem e paralelismo
 
 ```
