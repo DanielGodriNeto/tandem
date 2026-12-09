@@ -13,7 +13,7 @@
 .tabs-end{align-self:center;display:flex;gap:.125rem;flex:none;margin-left:.125rem}
 .tabs-spacer{flex:1 1 0;min-width:0}
 
-.tab{position:relative;display:flex;align-items:center;gap:.5rem;height:var(--tab-h);padding:0 .375rem 0 .625rem;border-radius:var(--r-md);font-size:var(--tab-font);font-family:"Segoe UI",var(--font-ui);color:var(--text-2);cursor:default;min-width:0}
+.tab{position:relative;display:flex;align-items:center;gap:.5rem;height:var(--tab-h);padding:0 .375rem 0 .625rem;border-radius:var(--r-md);font-size:var(--tab-font);font-family:var(--font-ui);color:var(--text-2);cursor:default;min-width:0}
 .tab:hover{background:var(--bg3);color:var(--text)}
 .tab.anim{overflow:hidden}
 .tab.active{background:var(--bg1);color:var(--text);box-shadow:var(--tab-shadow)}
