@@ -12,7 +12,7 @@
     tabs: [
       tab(1, "https://www.rust-lang.org/", "Rust Programming Language", "servo", { group: "Rust" }),
       tab(2, "https://doc.rust-lang.org/book/", "The Rust Programming Language - Book", "servo", { group: "Rust" }),
-      tab(3, "https://github.com/servo/servo", "servo/servo: The Servo Browser Engine", "chromium", { group: "Rust", active: true, audible: true, blocked: 17 }),
+      tab(3, "https://github.com/servo/servo", "servo/servo: The Servo Browser Engine", "chromium", { group: "Rust", active: true, audible: true }),
       tab(4, "https://news.ycombinator.com/", "Hacker News", "servo", { pinned: true }),
       tab(5, "https://mail.google.com/", "Caixa de entrada (12) - Gmail", "chromium", { pinned: true, audible: true, muted: true }),
       tab(6, "https://www.youtube.com/watch?v=abc", "Lo-fi Rust coding mix - YouTube", "chromium", { hibernated: true }),
@@ -34,6 +34,10 @@
     workspaces: ["Geral", "Trabalho", "Agentes"],
     agent: { enabled: true, active: true },
     blocker: { mode: "ads", ready: true },
+    webPanels: [{ id: 1, title: "Chat", url: "https://chat.example.com/", zoom: 1, mobile: false }],
+    webPanel: null,
+    panelUnread: { 1: 3 },
+    tileLayouts: [],
     groups: [
       { name: "Rust", color: "#4fa3a5" }, { name: "Estudos", color: "#8fb36a" },
       { name: "Mercado", color: "#d9a441" }, { name: "Design", color: "#c9788a" },
@@ -60,14 +64,15 @@
       { id: 1, name: "Pesquisa da faculdade", time: now - 90000, tabs: 6, workspaces: ["Geral", "Estudos"] },
     ],
     downloads: [
-      { id: 1, url: "https://example.com/tandem-0.3.zip", file: "C:\\Users\\voce\\Downloads\\tandem-0.3.zip", state: "done" },
-      { id: 2, url: "https://example.com/video-grande.mp4", file: "C:\\Users\\voce\\Downloads\\video-grande-com-nome-longo.mp4", state: "running" },
-      { id: 3, url: "https://example.com/relatorio.pdf", file: "C:\\Users\\voce\\Downloads\\relatorio.pdf", state: "failed" },
-      { id: 4, url: "https://example.com/fonte.ttf", file: "C:\\Users\\voce\\Downloads\\fonte.ttf", state: "done" },
+      { id: 1, url: "https://example.com/tandem-0.3.zip", file: "C:\\Users\\exemplo\\Downloads\\tandem-0.3.zip", state: "done" },
+      { id: 2, url: "https://example.com/video-grande.mp4", file: "C:\\Users\\exemplo\\Downloads\\video-grande-com-nome-longo.mp4", state: "running" },
+      { id: 3, url: "https://example.com/relatorio.pdf", file: "C:\\Users\\exemplo\\Downloads\\relatorio.pdf", state: "failed" },
+      { id: 4, url: "https://example.com/fonte.ttf", file: "C:\\Users\\exemplo\\Downloads\\fonte.ttf", state: "done" },
     ],
     memory: { appMB: 0, liveTabs: 0, hibernatedTabs: 0 },
     settings: {
       theme: "dark", adblock: "ads", adblockAllow: ["example.org"], accent: "#e8743b", density: "comfortable", tabPosition: "top", panelSide: "left", showStatusBar: true,
+      downloadDir: "C:\\Users\\exemplo\\Downloads", pdfOrientation: "portrait", pdfMargins: "normal", pdfPaper: "a4", pdfHeaderFooter: false, pdfBackgrounds: false,
       searchEngine: "duckduckgo", enginePolicy: "auto", hibernateMinutes: 15, autoGroup: true, gestures: true, restoreSession: true,
       startPage: {
         speedDial: [
@@ -91,9 +96,19 @@
   ].map((r, i) => ({ id: i + 1, url: r[0], title: r[1], time: now - i * 2400 - (i > 7 ? 86400 : 0) }));
 
   function tab(id, url, title, engine, o) {
-    return Object.assign({ id, url, title, engine, active: false, pinned: false, hibernated: false, loading: false, group: null, groupSuggested: false, workspace: "Geral", zoom: 1, reader: false, canBack: true, canForward: false, audible: false, muted: false }, o);
+    return Object.assign({ id, url, title, engine, active: false, pinned: false, hibernated: false, loading: false, group: null, groupSuggested: false, workspace: "Geral", zoom: 1, reader: false, canBack: true, canForward: false, audible: false, muted: false, blocked: 0 }, o);
   }
   function bm(id, url, title, folder) { return { id, url, title, folder }; }
+
+  /* The core's blocker: unknown modes mean off (settings.rs). Allowed hosts and subdomains count nothing. */
+  function blockerMode(v) { return v === "trackers" || v === "ads" ? v : "off"; }
+  function blockedFor(t) {
+    const host = U.isInternal(t.url) ? "" : U.host(t.url);
+    const mode = S.blocker.mode;
+    if (mode === "off" || !host) return 0;
+    if ((S.settings.adblockAllow || []).some((a) => host === a || host.endsWith("." + a))) return 0;
+    return (mode === "ads" ? 12 : 5) + ((host.length * 7) % 30);
+  }
 
   const find = (id) => S.tabs.find((t) => t.id === id);
   const active = () => S.tabs.find((t) => t.active);
@@ -177,6 +192,8 @@
     const hib = S.tabs.filter((t) => t.hibernated).length;
     S.memory = { appMB: 160 + live * 62 + hib * 4, liveTabs: live, hibernatedTabs: hib };
     S.closedCount = closed.length;
+    S.blocker.mode = blockerMode(S.settings.adblock);
+    S.tabs.forEach((t) => { t.blocked = blockedFor(t); });
     const on = active();
     S.tile = tileSet && on && tileSet.ids.includes(on.id) ? tileSet : null;
     const names = new Set(S.workspaces);
@@ -201,7 +218,7 @@
       T.toast.show(t && t.engine === "chromium" ? "PDF salvo em Downloads: " + (t.title || "pagina") + ".pdf" : "Imprimir só funciona em abas Chromium abertas. Troque o motor da aba.");
     },
     pick_downloads_dir() {
-      S.settings.downloadDir = "D:\\Arquivos\\Baixados";
+      S.settings.downloadDir = "C:\\Users\\exemplo\\Documentos\\Godri";
       T.toast.show("Downloads agora vão para " + S.settings.downloadDir);
     },
     capture(m) {
@@ -214,12 +231,13 @@
       g.fillStyle = "#fff"; g.font = "64px sans-serif"; g.fillText(T.util.host(t.url), 60, 400);
       if (m.copy) window.tandem.onCapture(c.toDataURL("image/png"), "copy");
       else if (m.area && !m.full) window.tandem.onCapture(c.toDataURL("image/png"), "crop");
-      else T.toast.show("Captura salva em Imagens\Godri: Godri (mock).png");
+      else T.toast.show("Captura salva em Imagens\\Godri: Godri (mock).png");
     },
-    capture_save() { T.toast.show("Captura salva em Imagens\Godri: Godri (mock).png"); },
+    capture_save() { T.toast.show("Captura salva em Imagens\\Godri: Godri (mock).png"); },
     find(m) {
       const t = active();
-      if (!t || t.engine !== "chromium" || m.clear) return;
+      if (!t || m.clear) return;
+      if (t.engine !== "chromium") return T.toast.show("A busca na página só funciona em abas Chromium. Troque o motor da aba.");
       const hay = (t.title + " " + t.url).toLowerCase(), q = m.text.toLowerCase();
       let n = 0, i = 0;
       while (q && (i = hay.indexOf(q, i)) >= 0) { n++; i += q.length; }
@@ -289,8 +307,13 @@
     untile() { S.tabs.forEach((t) => { t.tiled = false; }); tileSet = null; },
     mute(m) {
       const t = find(m.id);
-      if (t) t.muted = !!m.muted;
+      if (!t) return;
+      if (t.engine !== "chromium") return toast("Silenciar só funciona em abas Chromium. Troque o motor da aba.");
+      t.muted = !!m.muted;
     },
+    /* The core builds the Servo page menu; the mock never opens one, so these only accept the UI's replies. */
+    page_menu_close() {},
+    page_menu_pick() {},
     reader(m) {
       const t = active();
       const want = m.on == null ? !(t && t.reader) : m.on;
@@ -371,11 +394,14 @@
     T.thumbs.onThumb(t.id, c.toDataURL("image/jpeg", 0.8));
   }
 
+  /* Commands the core answers without a state push (IPC.md). */
+  const SILENT = new Set(["layout", "panel_layout", "tile_resize", "page_menu_close"]);
+
   function handle(msg) {
     const fn = H[msg.cmd];
     if (!fn) return;
     fn(msg);
-    if (msg.cmd !== "layout" && msg.cmd !== "panel_layout" && msg.cmd !== "tile_resize") emit();
+    if (!SILENT.has(msg.cmd)) emit();
     if (msg.cmd === "select" || msg.cmd === "new_tab") setTimeout(fakeThumb, 30);
   }
 
