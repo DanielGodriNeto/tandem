@@ -41,6 +41,7 @@
   function update() {
     if (!root) return;
     root.dataset.bg = sp().background || "default";
+    applyBg();
     patch("hello", new Date().getHours() + "|" + new Date().toDateString(), hello);
     slots.eng.textContent = U.engineName(S.settings());
     patch("dial", JSON.stringify([sp().groups, sp().speedDial, S.ui.startGroup]), dial);
@@ -308,6 +309,80 @@
     return { data: f.current, place: p.name + (p.country ? ", " + p.country : "") };
   }
 
+  /* ---------- custom background image (kept in localStorage, never in settings) ---------- */
+  const BG_KEY = "godri.startBg";
+  const BG_TYPES = ["image/png", "image/jpeg", "image/webp"];
+  const BG_WIDTH = 1920;
+  const BG_QUALITY = 0.85;
+  const BG_MAX_BYTES = 2.5 * 1024 * 1024;
+
+  function loadImage(src) {
+    return new Promise((ok, fail) => {
+      const im = new Image();
+      im.onload = () => ok(im);
+      im.onerror = () => fail(new Error("Não consegui ler essa imagem."));
+      im.src = src;
+    });
+  }
+
+  /* Draws the image at most BG_WIDTH wide and returns a JPEG dataURL. Throws when it is over maxBytes. */
+  function bgDataUrl(img, maxBytes) {
+    const scale = Math.min(1, BG_WIDTH / img.naturalWidth);
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(img.naturalWidth * scale);
+    canvas.height = Math.round(img.naturalHeight * scale);
+    canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+    const url = canvas.toDataURL("image/jpeg", BG_QUALITY);
+    if (url.length > maxBytes) throw new Error("Imagem grande demais, mesmo reduzida (limite 2,5 MB).");
+    return url;
+  }
+
+  async function pickBg(file) {
+    if (!BG_TYPES.includes(file.type)) throw new Error("Use uma imagem PNG, JPEG ou WebP.");
+    const src = URL.createObjectURL(file);
+    try { return bgDataUrl(await loadImage(src), BG_MAX_BYTES); } finally { URL.revokeObjectURL(src); }
+  }
+
+  function applyBg() {
+    const url = sp().background === "custom" ? localStorage.getItem(BG_KEY) : null;
+    root.classList.toggle("has-img", Boolean(url));
+    if (url) root.style.setProperty("--start-img", 'url("' + url + '")');
+    else root.style.removeProperty("--start-img");
+  }
+
+  function setBg(value) {
+    S.updateSettings((s) => { s.startPage.background = value; });
+  }
+
+  async function chooseBg() {
+    const input = h("input", { type: "file", accept: BG_TYPES.join(",") });
+    input.addEventListener("change", async () => {
+      const file = input.files && input.files[0];
+      if (!file) return;
+      try {
+        const url = await pickBg(file);
+        localStorage.setItem(BG_KEY, url);
+        setBg("custom");
+      } catch (e) {
+        T.toast.show(e.message || "Não consegui usar essa imagem.");
+      }
+    });
+    input.click();
+  }
+
+  function removeBg() {
+    localStorage.removeItem(BG_KEY);
+    setBg("default");
+  }
+
+  function bgMenu(e) {
+    const cur = sp().background || "default";
+    const presets = BGS.map((b) => ({ label: b[1], checked: cur === b[0], onClick: () => setBg(b[0]) }));
+    const own = [{ label: "Imagem própria…", checked: cur === "custom", onClick: chooseBg }];
+    if (localStorage.getItem(BG_KEY)) own.push({ label: "Remover imagem", icon: "trash", danger: true, onClick: removeBg });
+    T.menus.showAt(e.currentTarget, [{ header: "Fundo" }].concat(presets, own));
+  }
+
   /* ---------- footer buttons ---------- */
   function foot() {
     const p = sp();
@@ -318,9 +393,9 @@
         { label: "Favoritos", checked: p.showBookmarks, onClick: () => S.updateSettings((s) => { s.startPage.showBookmarks = !s.startPage.showBookmarks; }) },
         { label: "Recentes", checked: p.showHistory, onClick: () => S.updateSettings((s) => { s.startPage.showHistory = !s.startPage.showHistory; }) },
         { label: "Estatísticas do Godri", checked: p.showStats, onClick: () => S.updateSettings((s) => { s.startPage.showStats = !s.startPage.showStats; }) }]) }, T.icon("plus", 14), "Widget"),
-      h("button", { class: "btn", onClick: (e) => T.menus.showAt(e.currentTarget, [{ header: "Fundo" }].concat(BGS.map((b) => ({ label: b[1], checked: (p.background || "default") === b[0], onClick: () => S.updateSettings((s) => { s.startPage.background = b[0]; }) })))) }, T.icon("paint", 14), "Fundo"),
+      h("button", { class: "btn", onClick: bgMenu }, T.icon("paint", 14), "Fundo"),
     ];
   }
 
-  T.startpage = { build, update, BGS };
+  T.startpage = { build, update, BGS, pickBg, bgDataUrl, removeBg, BG_KEY };
 })((window.T = window.T || {}));

@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><script src="harness.js"></script></head>
+<body>
+<script src="../js/dom.js"></script>
+<script src="../js/util.js"></script>
+<script>
+window.T = window.T || {};
+T.store = {
+  settings: () => ({ startPage: { background: "custom" } }),
+  updateSettings(fn) { fn(this.settings()); },
+};
+</script>
+<script src="../js/startpage.js"></script>
+<script>
+function makeImage(w, h) {
+  const c = document.createElement("canvas");
+  c.width = w; c.height = h;
+  const g = c.getContext("2d");
+  g.fillStyle = "#c06030"; g.fillRect(0, 0, w, h);
+  g.fillStyle = "#2050a0"; g.fillRect(0, 0, w / 2, h / 2);
+  return c;
+}
+function loadUrl(url) {
+  return new Promise((ok, fail) => {
+    const im = new Image();
+    im.onload = () => ok(im);
+    im.onerror = () => fail(new Error("dataURL did not decode"));
+    im.src = url;
+  });
+}
+T_TEST(async () => {
+  const SP = T.startpage;
+  const canvas = makeImage(3000, 1500);
+  const png = await new Promise((ok) => canvas.toBlob(ok, "image/png"));
+
+  const sized = await SP.pickBg(new File([png], "a.png", { type: "image/png" }));
+  assert(sized.startsWith("data:image/jpeg;base64,"), "result is a JPEG dataURL");
+  const out = await loadUrl(sized);
+  assert(out.naturalWidth === 1920, "downscaled to 1920px wide, got " + out.naturalWidth);
+  assert(out.naturalHeight === 960, "aspect ratio kept, got " + out.naturalHeight);
+
+  const smallImg = await loadUrl(makeImage(800, 400).toDataURL("image/png"));
+  const kept = await loadUrl(SP.bgDataUrl(smallImg, 2.5 * 1024 * 1024));
+  assert(kept.naturalWidth === 800, "smaller images are not upscaled");
+
+  const big = await loadUrl(canvas.toDataURL("image/png"));
+  let threw = false;
+  try { SP.bgDataUrl(big, 100); } catch (e) { threw = /2,5 MB/.test(e.message); }
+  assert(threw, "size cap rejects an oversized result with the pt-BR error");
+
+  let typeRejected = false;
+  try { await SP.pickBg(new File(["x"], "a.gif", { type: "image/gif" })); } catch (e) { typeRejected = true; }
+  assert(typeRejected, "gif is rejected");
+
+  localStorage.setItem(SP.BG_KEY, sized);
+  SP.removeBg();
+  assert(localStorage.getItem(SP.BG_KEY) === null, "remove clears the stored image");
+
+});
+</script>
+</body></html>

@@ -4,6 +4,7 @@
 .start[data-bg=mar]{background:radial-gradient(60rem 28rem at 100% 0%,color-mix(in srgb,var(--chromium) 14%,transparent),transparent 70%),var(--bg1)}
 .start[data-bg=grade]{background-color:var(--bg1);background-image:linear-gradient(var(--line) 1px,transparent 1px),linear-gradient(90deg,var(--line) 1px,transparent 1px);background-size:2rem 2rem;background-position:-1px -1px}
 .start[data-bg=duo]{background:linear-gradient(115deg,color-mix(in srgb,var(--servo) 9%,transparent),transparent 40%,transparent 60%,color-mix(in srgb,var(--chromium) 9%,transparent)),var(--bg1)}
+.start.has-img{background-color:var(--bg1);background-image:linear-gradient(color-mix(in srgb,var(--bg1) 55%,transparent),color-mix(in srgb,var(--bg1) 55%,transparent)),var(--start-img);background-size:cover;background-position:center}
 .st-top{display:flex;align-items:flex-end;gap:1rem;flex-wrap:wrap}
 .st-hello{flex:1;min-width:14rem}
 .st-hello h1{font:600 1.75rem/1.1 var(--font-display);letter-spacing:-.015em}
