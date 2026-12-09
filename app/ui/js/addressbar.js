@@ -28,6 +28,7 @@
     el.progress = h("div", { class: "progress" }, h("i"));
     el.menu = ibtn("menu", "Menu", () => mainMenu(), "");
     mount(tb, h("div", { class: "tb-group" }, el.back, el.fwd, el.reload, el.home), el.omni, h("div", { class: "tb-group" }, el.menu), el.progress);
+    T.suggest.setOnChange(repaintSuggestions);
     wire();
   }
 
@@ -99,7 +100,7 @@
     return items.filter((i) => i.url !== first.url).map((i) => ({ head: i.bookmark ? "Favoritos" : "Histórico", icon: i.bookmark ? "star" : "history", title: i.title, sub: i.url, url: i.url, site: true }));
   }
 
-  const buildRows = (q, inline) => { const first = firstRow(q, inline); return [first].concat(tabRows(q), siteRows(coreItems, first)); };
+  const buildRows = (q, inline) => { const first = firstRow(q, inline); return [first].concat(tabRows(q), T.suggest.rows(q, first), siteRows(coreItems, first)); };
 
   /* Counts the pick for the core's ranking: the row's address, or the site the completed host belongs to. */
   function reportTyped(row) {
@@ -124,8 +125,9 @@
     typed = el.input.value;
     inlined = false;
     const q = typed.trim();
-    if (!q) { coreItems = []; rows = recent(); sel = -1; return rows.length ? paintDD() : closeDD(); }
+    if (!q) { coreItems = []; T.suggest.cancel(); rows = recent(); sel = -1; return rows.length ? paintDD() : closeDD(); }
     send("omnibox_query", { text: typed, seq: ++seq });
+    T.suggest.ask(typed);
     rows = buildRows(q, null);
     sel = 0;
     paintDD();
@@ -146,6 +148,14 @@
     }
   }
 
+  /* Search suggestions arrived: show them without moving the selection. */
+  function repaintSuggestions() {
+    if (document.activeElement !== el.input || !typed.trim()) return;
+    rows = buildRows(typed.trim(), inlined ? el.input.value : null);
+    sel = Math.min(sel, rows.length - 1);
+    paintDD();
+  }
+
   /* Esc or an arrow key gives up the completion: only the typed text stays. */
   function dropInline() {
     if (!inlined) return;
@@ -156,10 +166,10 @@
 
   function paintDD() {
     let last = "";
-    mount(el.dd, rows.map((r, i) => {
+    mount(el.dd, [rows.map((r, i) => {
       const head = r.head && r.head !== last ? h("div", { class: "sg-h" }, (last = r.head)) : null;
       return [head, h("div", { class: "sg" + (i === sel ? " hot" : ""), role: "option", onClick: () => { sel = i; commit(false); } }, T.icon(r.icon, 16), h("span", { class: "sg-t ellipsis" }, r.title), h("span", { class: "sg-u ellipsis" }, r.sub))];
-    }));
+    }), T.suggest.card(typed)]);
     if (!el.dd.classList.contains("on")) {
       el.dd.classList.add("on");
       release = T.layout.holdWhile(el.dd);
@@ -172,6 +182,7 @@
 
   function closeDD() {
     rows = [];
+    T.suggest.cancel();
     el.dd.classList.remove("on");
     if (release) { release(); release = null; }
   }

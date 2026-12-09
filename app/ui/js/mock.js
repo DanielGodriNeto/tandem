@@ -243,6 +243,10 @@
       while (q && (i = hay.indexOf(q, i)) >= 0) { n++; i += q.length; }
       setTimeout(() => window.tandem.onFind({ n, ok: n > 0 }), 30);
     },
+    suggest_query(m) {
+      if (!S.settings.searchSuggest) return;
+      setTimeout(() => window.tandem.onSuggest(m.seq, [m.text + " tutorial", m.text + " download"]), 20);
+    },
     omnibox_typed() {},
     omnibox_query(m) {
       const q = m.text.trim().toLowerCase();

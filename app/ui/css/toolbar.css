@@ -31,6 +31,8 @@
 .sg .sg-u{min-width:0;flex:1;font:.75rem var(--font-ui);color:var(--text-3)}
 .sg.hot{background:var(--bg4)}
 .sg.hot .ico{color:var(--accent-fg)}
+.sg-opt{display:flex;align-items:center;gap:.5rem;margin:.25rem -.25rem -.25rem;padding:.5rem .625rem;border-top:1px solid var(--line);color:var(--text-2);font-size:.75rem}
+.sg-opt-t{flex:1;min-width:0}
 
 /* find bar: height opens 128ms, closes 64ms, ease-out (same numbers as the side panel) */
 #findbar{display:grid;grid-template-rows:0fr;background:var(--bg1);transition:grid-template-rows var(--dur-fast) var(--ease-out)}
