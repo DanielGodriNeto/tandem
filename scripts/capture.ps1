@@ -5,12 +5,15 @@ Add-Type -AssemblyName System.Drawing
 Add-Type @'
 using System; using System.Runtime.InteropServices;
 public class Cap {
+  [DllImport("user32.dll")] public static extern bool SetProcessDPIAware();
   [DllImport("user32.dll")] public static extern bool ShowWindow(IntPtr h, int c);
   [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr h, IntPtr a, int x, int y, int cx, int cy, uint f);
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint f);
 }
 '@
 
+# Without this, Windows scales the sizes below and the bitmap crops the window.
+[Cap]::SetProcessDPIAware() | Out-Null
 $exe = Join-Path $PSScriptRoot '..\target\release\tandem.exe'
 Stop-Process -Name tandem -Force -ErrorAction SilentlyContinue
 & "$env:USERPROFILE\.claude\scripts\stealth-run.ps1" -Path (Resolve-Path $exe) -Args ($Urls -join ' ') | Out-Null
