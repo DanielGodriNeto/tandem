@@ -13,8 +13,11 @@ const RUNNABLE: &[&str] = &[
 
 /// True when the last extension of `name` is one that runs code. Windows ignores trailing
 /// dots and spaces, so `setup.exe.` and `setup.exe ` count too; the last extension decides,
-/// so `report.pdf.exe` is runnable and `setup.exe.txt` is not.
+/// so `report.pdf.exe` is runnable and `setup.exe.txt` is not. Anything from the first `:` on is
+/// dropped, so alternate data stream names such as `a.exe::$DATA` are judged by the file name.
 pub fn is_runnable(name: &str) -> bool {
+    // NTFS stream syntax (`a.exe::$DATA`, `a.exe:stream`) names the same file as `a.exe`.
+    let name = name.split(':').next().unwrap_or_default();
     let trimmed = name.trim_end_matches(|c: char| c == '.' || c.is_whitespace());
     let Some((_, ext)) = trimmed.rsplit_once('.') else { return false };
     let ext = ext.trim().to_ascii_lowercase();
@@ -56,6 +59,16 @@ mod tests {
             "a.sldm", "a.wsc", "a.mhtml",
         ] {
             assert!(is_runnable(name), "{name}");
+        }
+    }
+
+    #[test]
+    fn alternate_data_stream_names_are_judged_by_the_file_name() {
+        for name in ["a.exe::$DATA", "a.exe:Zone.Identifier", "a.EXE::$data", "x.ps1:evil", "a.exe.::$DATA", "a.exe :s"] {
+            assert!(is_runnable(name), "{name}");
+        }
+        for name in ["a.txt::$DATA", "a.txt:x.exe", "notes:", ":x.exe", "a:b.exe"] {
+            assert!(!is_runnable(name), "{name}");
         }
     }
 
