@@ -148,6 +148,16 @@ impl Tabs {
         self.factory.gestures.set(on);
     }
 
+    /// Turns password saving and autofill on or off, in the open user tabs and the new ones.
+    pub fn set_passwords(&self, on: bool) {
+        self.factory.passwords.set(on);
+        for tab in self.tabs.iter().filter(|t| t.agent.is_none()) {
+            if let Some(engine) = &tab.engine {
+                engine.set_password_autofill(on);
+            }
+        }
+    }
+
     pub fn gestures_on(&self) -> bool {
         self.factory.gestures.get()
     }

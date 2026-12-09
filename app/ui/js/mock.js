@@ -73,7 +73,7 @@
     settings: {
       theme: "dark", adblock: "ads", adblockAllow: ["example.org"], accent: "#4d7cfe", themeStyle: "vivaldi", density: "comfortable", tabPosition: "top", panelSide: "left", showStatusBar: true,
       downloadDir: "C:\\Users\\exemplo\\Downloads", pdfOrientation: "portrait", pdfMargins: "normal", pdfPaper: "a4", pdfHeaderFooter: false, pdfBackgrounds: false,
-      searchEngine: "duckduckgo", enginePolicy: "auto", hibernateMinutes: 15, autoGroup: true, gestures: true, restoreSession: true,
+      searchEngine: "duckduckgo", enginePolicy: "auto", hibernateMinutes: 15, autoGroup: true, gestures: true, passwords: true, restoreSession: true,
       startPage: {
         speedDial: [
           { title: "YouTube", url: "https://youtube.com" }, { title: "GitHub", url: "https://github.com" },
@@ -208,6 +208,7 @@
     const snap = JSON.parse(JSON.stringify(S));
     queueMicrotask(() => window.tandem && window.tandem.onState(snap));
   }
+  let mockExtensions = [{ id: "ddkjiahejlhfcafbddmgiahcphecmpfh", name: "uBlock Origin Lite", enabled: true }];
   const toast = (t) => setTimeout(() => window.tandem && window.tandem.onToast(t), 0);
 
   const H = {
@@ -217,6 +218,11 @@
       const t = active();
       T.toast.show(t && t.engine === "chromium" ? "PDF salvo em Downloads: " + (t.title || "pagina") + ".pdf" : "Imprimir só funciona em abas Chromium abertas. Troque o motor da aba.");
     },
+    ext_list() { setTimeout(() => window.tandem.onExtensions(mockExtensions), 0); },
+    ext_set(m) { const e = mockExtensions.find((x) => x.id === m.id); if (e) e.enabled = m.enabled; toast("Extensão atualizada."); },
+    ext_remove(m) { mockExtensions = mockExtensions.filter((x) => x.id !== m.id); toast("Extensão removida."); this.ext_list(); },
+    ext_install() { toast("Instalação de extensões só funciona no app."); },
+    ext_install_folder() { toast("Instalação de extensões só funciona no app."); },
     pick_downloads_dir() {
       S.settings.downloadDir = "C:\\Users\\exemplo\\Documentos\\Godri";
       T.toast.show("Downloads agora vão para " + S.settings.downloadDir);

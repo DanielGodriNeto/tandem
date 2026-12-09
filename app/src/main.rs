@@ -10,12 +10,18 @@ mod chromium_engine;
 mod clipboard;
 mod closed;
 mod commands;
+mod crx;
+mod crx_sig;
 mod cookie_transfer;
 mod cosmetic;
 mod download_dir;
 mod downloads;
 mod devtools;
 mod engine;
+mod ext_install;
+mod ext_manifest;
+mod ext_profile;
+mod extensions;
 mod factory;
 mod filter_lists;
 mod find;
@@ -23,6 +29,7 @@ mod folder_picker;
 mod gesture;
 mod grouping;
 mod hover;
+mod http_get;
 mod hibernate;
 mod library;
 mod list_rules;
@@ -47,6 +54,7 @@ mod session;
 mod site_actions;
 mod site_prefs;
 mod settings;
+mod sha256;
 mod shortcut_keys;
 mod state;
 mod store;
@@ -58,6 +66,7 @@ mod tile_layouts;
 mod webpanels;
 mod webview2_ext;
 mod winhttp;
+mod zip_check;
 
 use std::cell::{Cell, RefCell};
 use std::error::Error;
@@ -125,6 +134,16 @@ pub enum UserEvent {
     DownloadRefused,
     /// The folder picker returned a folder for downloads; it still has to be validated.
     DownloadDirPicked(std::path::PathBuf),
+    /// An extension package was downloaded, checked and unpacked (or failed); it waits for the user's yes.
+    ExtPrepared(Result<ext_install::Prepared, ext_install::InstallError>),
+    /// The user picked an unpacked extension folder.
+    ExtFolderPicked(std::path::PathBuf),
+    /// The installed extensions, for the settings page.
+    ExtList(Vec<ext_profile::Installed>),
+    /// Something changed in the extensions; ask WebView2 for the list again.
+    ExtRefresh,
+    /// A line about an extension action, for a toast.
+    ExtMessage(String),
 }
 
 fn window_bounds(window: &Window) -> Bounds {
@@ -184,6 +203,7 @@ struct Browser {
     saved_session: String,
     /// Rate limit for gesture-opened tabs.
     gestures: gesture::Gate,
+    proxy: EventLoopProxy<UserEvent>,
 }
 
 /// The Godri tile, 64x64 RGBA, drawn by `scripts/make-icon.py`.
@@ -202,7 +222,7 @@ impl Browser {
             .with_inner_size(LogicalSize::new(1400.0, 880.0));
         let window = Rc::new(event_loop.create_window(attrs).expect("main window"));
         let ui_proxy = proxy.clone();
-        let ui = devtools::apply(wry::WebViewBuilder::new())
+        let ui = extensions::enable(devtools::apply(wry::WebViewBuilder::new()))
             .with_custom_protocol(protocol::SCHEME.into(), protocol::handle)
             .with_url(protocol::INDEX_URL)
             .with_bounds(full_rect(&window))
@@ -214,10 +234,11 @@ impl Browser {
         let ui_hwnd = zorder::first_webview(&window);
         let model = build_model(event_loop, &window, proxy.clone(), agent::start(proxy.clone(), settings::load().agent_mode()));
         hibernate::spawn_ticker(proxy.clone());
+        let poll_proxy = proxy.clone();
         popup_layer::spawn_press_poller(move || {
-            let _ = proxy.send_event(UserEvent::PopupPress);
+            let _ = poll_proxy.send_event(UserEvent::PopupPress);
         });
-        let mut browser = Self { window, ui, ui_hwnd, popup_px: Vec::new(), model, saved_session: String::new(), gestures: gesture::Gate::default() };
+        let mut browser = Self { window, ui, ui_hwnd, popup_px: Vec::new(), model, saved_session: String::new(), gestures: gesture::Gate::default(), proxy };
         browser.lower_ui();
         browser
     }
@@ -393,6 +414,10 @@ impl Browser {
         if let Some(cmd) = WindowCommand::parse(body) {
             return self.on_window(cmd);
         }
+        if let Some(cmd) = extensions::ExtCommand::parse(body) {
+            extensions::handle(cmd, &self.ui, &self.proxy);
+            return false;
+        }
         self.on_model_command(body);
         false
     }
@@ -449,6 +474,7 @@ fn build_model(
         proxy,
         bounds: Cell::new(bounds),
         gestures: Cell::new(settings.gestures()),
+        passwords: Cell::new(settings.passwords()),
         downloads: downloads.clone(),
         blocker: blocker.clone(),
         sites: sites.clone(),
@@ -538,6 +564,13 @@ impl ApplicationHandler<UserEvent> for App {
                 b.push_state();
                 b.toast(&message);
             }
+            UserEvent::ExtPrepared(result) => extensions::prepared(result, &b.ui, &b.proxy),
+            UserEvent::ExtFolderPicked(folder) => extensions::folder_picked(&folder, &b.ui, &b.proxy),
+            UserEvent::ExtList(list) => {
+                let _ = b.ui.evaluate_script(&extensions::list_script(&list));
+            }
+            UserEvent::ExtRefresh => extensions::refresh(&b.ui, &b.proxy),
+            UserEvent::ExtMessage(message) => b.toast(&message),
             UserEvent::PdfSaved(path) => b.toast(&path.map_or_else(|| "Não foi possível salvar o PDF.".to_string(), |p| print::saved_message(&p))),
             UserEvent::Agent(job) => {
                 let effects = agent::execute(&mut b.model.tabs, &mut b.model.settings, job, unix_now());

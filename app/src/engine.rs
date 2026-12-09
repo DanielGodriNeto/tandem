@@ -109,6 +109,8 @@ pub trait Engine {
     fn muted(&self) -> bool {
         false
     }
+    /// Turns password saving and autofill on or off (Chromium only).
+    fn set_password_autofill(&self, _on: bool) {}
     /// Mutes or unmutes the page. Engines that cannot mute ignore it.
     fn set_muted(&self, _muted: bool) {}
     /// Calls `handler` each time this view takes the keyboard focus (Chromium only).

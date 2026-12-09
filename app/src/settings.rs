@@ -140,6 +140,11 @@ impl Settings {
         self.0.get("restoreSession").and_then(Value::as_bool).unwrap_or(true)
     }
 
+    /// Saving and filling passwords (the browser engine's own vault); on unless turned off.
+    pub fn passwords(&self) -> bool {
+        self.0.get("passwords").and_then(Value::as_bool).unwrap_or(true)
+    }
+
     /// AI agent mode is opt-in: off unless the user turned it on in Settings.
     pub fn agent_mode(&self) -> bool {
         self.0.get("agentMode").and_then(Value::as_bool).unwrap_or(false)
@@ -318,6 +323,13 @@ mod tests {
         assert!(settings(json!({})).gestures());
         assert!(settings(json!({"gestures": "no"})).gestures());
         assert!(!settings(json!({"gestures": false})).gestures());
+    }
+
+    #[test]
+    fn passwords_are_on_unless_the_user_turned_them_off() {
+        assert!(Settings::default().passwords());
+        assert!(settings(json!({"passwords": "no"})).passwords());
+        assert!(!settings(json!({"passwords": false})).passwords());
     }
 
     #[test]

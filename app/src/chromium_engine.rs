@@ -140,6 +140,7 @@ impl ChromiumEngine {
         role: ViewRole,
         blocker: Arc<Blocker>,
         sites: Rc<RefCell<SitePrefs>>,
+        autofill: bool,
     ) -> wry::Result<Self> {
         let for_agent = role == ViewRole::Agent;
         let first_url = if cookies.is_empty() { url } else { "about:blank" };
@@ -151,7 +152,7 @@ impl ChromiumEngine {
         let gesture_proxy = proxy.clone();
         let guard_proxy = proxy.clone();
         let view_id = crate::gesture::new_view_id();
-        let builder = with_downloads(crate::devtools::apply(wry::WebViewBuilder::new()), downloads, proxy, for_agent);
+        let builder = with_downloads(crate::extensions::enable(crate::devtools::apply(wry::WebViewBuilder::new())), downloads, proxy, for_agent);
         let view = with_gestures(builder, role, view_id, gesture_proxy)
             .with_navigation_handler(move |next| !for_agent || crate::agent::rules::allows_navigation(&next))
             .with_url(first_url)
@@ -189,6 +190,7 @@ impl ChromiumEngine {
                 let _ = menu_proxy.send_event(UserEvent::PageMenuOpen(view_id, placement, goal));
             });
         }
+        crate::webview2_ext::set_password_autofill(&view, role.autofill(autofill));
         let guard = Rc::new(PageGuard::default());
         let view = Rc::new(view);
         with_blocking(&view, role, blocker, sites, info.clone(), guard.clone(), guard_proxy);
@@ -338,6 +340,10 @@ impl Engine for ChromiumEngine {
 
     fn on_focus(&self, handler: Box<dyn Fn()>) {
         crate::webview2_ext::on_got_focus(&self.view, handler);
+    }
+
+    fn set_password_autofill(&self, on: bool) {
+        crate::webview2_ext::set_password_autofill(&self.view, on);
     }
 
     fn set_muted(&self, muted: bool) {

@@ -24,6 +24,8 @@ pub struct EngineFactory {
     pub bounds: Cell<Bounds>,
     /// The user's gesture setting. Kept in Rust only; pages cannot reach it.
     pub gestures: Cell<bool>,
+    /// The user's "save and fill passwords" setting; only user tabs ever get it.
+    pub passwords: Cell<bool>,
     pub downloads: Rc<RefCell<Downloads>>,
     /// Drops ad and tracker requests in normal Chromium tabs.
     pub blocker: Arc<Blocker>,
@@ -50,6 +52,7 @@ impl EngineFactory {
                     role,
                     self.blocker.clone(),
                     self.sites.clone(),
+                    self.passwords.get(),
                 )?;
                 Ok(Box::new(engine))
             }

@@ -25,6 +25,7 @@
     window.tandem = {
       onState: (s) => S.setState(s),
       onToast: (t) => T.toast.show(String(t)),
+      onExtensions: (list) => T.settingsPage.setExtensions(Array.isArray(list) ? list : []),
       onFind: (r) => T.findbar.onFind(r),
       onSuggest: (n, list) => T.suggest.onSuggest(n, list),
       onOmnibox: (n, answer) => T.addressbar.onAnswer(n, answer),

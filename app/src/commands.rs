@@ -440,6 +440,7 @@ impl Model {
         self.sync_download_dir();
         settings::save(&self.settings);
         self.tabs.set_gestures(self.settings.gestures());
+        self.tabs.set_passwords(self.settings.passwords());
         self.sync_blocker();
         if let Some(agent) = &self.agent {
             agent.set_enabled(self.settings.agent_mode());
