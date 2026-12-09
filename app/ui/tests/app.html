@@ -1,0 +1,36 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><script src="harness.js"></script>
+<style>iframe{width:900px;height:600px;border:0}</style></head>
+<body>
+<iframe id="f" src="../index.html"></iframe>
+<script>
+// Full UI against the mock: errors inside the frame, new modules wired, no overflow with a long title at 200% zoom.
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+T_TEST(async () => {
+  const f = document.getElementById('f');
+  await wait(1500);
+  const w = f.contentWindow, d = f.contentDocument, T = w.T;
+  const errs = [];
+  w.addEventListener('error', (e) => errs.push(e.message));
+  assert(T && T.themeEditor && T.annotate, 'new modules loaded');
+  assert(typeof T.shortcuts.conflictOf === 'function', 'chords loaded');
+  T.themeEditor.open();
+  await wait(200);
+  assert(d.querySelector('.te-panel'), 'theme editor shows');
+  d.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  const st = T.store.get();
+  const tab = st.tabs && st.tabs[0];
+  assert(tab, 'mock has tabs');
+  tab.title = 'X'.repeat(300);
+  T.tabs.render();
+  T.store.updateSettings((s) => { s.uiZoom = 2; }); T.theme.apply(T.store.settings());
+  await wait(400);
+  const bar = d.getElementById('tabbar');
+  const root = d.documentElement.getBoundingClientRect();
+  const nt = d.querySelector('[aria-label="Nova aba"], [title="Nova aba"]');
+  assert(bar.getBoundingClientRect().right <= root.right + 2, 'tab bar fits at 200%: ' + bar.getBoundingClientRect().right + ' > ' + root.right);
+  assert(!nt || nt.getBoundingClientRect().right <= root.right + 2, 'new-tab button visible at 200%');
+  assert(errs.length === 0, 'frame errors: ' + errs.join(' | '));
+});
+</script>
+</body></html>
