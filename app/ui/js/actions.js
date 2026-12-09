@@ -192,7 +192,7 @@
     { id: "panel-reading", label: "Lista de leitura", icon: "reading", kbd: "Ctrl+Shift+L", run: () => togglePanel("reading") },
     { id: "panel-window", label: "Janelas e abas", icon: "window", kbd: "Ctrl+Shift+Y", run: () => togglePanel("window") },
     { id: "panel-memory", label: "Painel de memória", icon: "memory", run: () => togglePanel("memory") },
-    { id: "toggle-panel", label: "Mostrar/ocultar painel lateral", icon: "panel", run: () => togglePanel(S.ui.panel ? S.ui.panel : S.settings().panels[0] || "bookmarks") },
+    { id: "toggle-panel", label: "Mostrar/ocultar painel lateral", icon: "panel", kbd: "F4", run: () => togglePanel(S.ui.panel ? S.ui.panel : S.settings().panels[0] || "bookmarks") },
     { id: "swap", label: "Trocar motor da aba (Servo/Chromium)", icon: "swap", run: () => swapEngine() },
     { id: "hibernate", label: "Hibernar aba atual", icon: "moon", run: () => { const t = active(); if (t) hibernate(t.id); } },
     { id: "settings", label: "Abrir configurações", icon: "sliders", kbd: "Ctrl+,", run: () => openInternal("tandem://settings") },

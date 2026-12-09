@@ -161,6 +161,7 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
   "autoGroup": true,
   "searchSuggest": false,            // search suggestions: sends what is typed to the search engine; off until the user turns it on
   "showTechDetails": false,          // UI only: engine badge, status bar engine name and memory pill
+  "showHomeButton": false,           // UI only: Home button in the toolbar, after Reload
   "restoreSession": true,
   "adblock": "off" | "trackers" | "ads",   // blocker mode; core reads it as a string, anything else means off
   "pdfOrientation": "portrait" | "landscape",   // Save as PDF layout; anything else means portrait

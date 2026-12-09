@@ -286,6 +286,7 @@
       R({ label: "PDF: imprimir fundos", desc: "Inclui cores e imagens de fundo da página.", type: "toggle", path: "pdfBackgrounds", kw: "pdf imprimir fundo background cores" }),
       R({ label: "Pasta de downloads", desc: "Onde os arquivos baixados e os PDFs são salvos. Só pastas locais deste computador; se a pasta sumir, o Godri volta para Downloads.", type: "custom", kw: "download baixar pasta folder diretorio salvar pdf", render: downloadDirCtl }),
       R({ label: "Restaurar a sessão anterior", desc: "Reabre as abas da última vez ao iniciar.", type: "toggle", path: "restoreSession" }),
+      R({ label: "Mostrar botão Página inicial", desc: "Põe o botão de casa na barra de ferramentas, depois de Recarregar.", type: "toggle", path: "showHomeButton", kw: "home casa pagina inicial botao" }),
       R({ label: "Página inicial", desc: "Endereço aberto pelo botão de casa. Use tandem://start para a página inicial do Godri.", type: "text", path: "homePage", placeholder: "tandem://start" }),
     ] },
     { id: "aparencia", title: "Aparência", icon: "paint", lead: "Tema, cor de destaque e densidade da interface.", rows: [

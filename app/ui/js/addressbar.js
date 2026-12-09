@@ -9,6 +9,7 @@
   /* ---------- static structure (built once so focus survives state updates) ---------- */
   function build() {
     const tb = document.getElementById("toolbar");
+    el.panel = ibtn("panel", "Painel lateral (F4)", () => T.actions.run("toggle-panel"));
     el.back = ibtn("back", "Voltar (Alt+←)", () => send("back"));
     el.fwd = ibtn("forward", "Avançar (Alt+→)", () => send("forward"));
     el.reload = ibtn("reload", "Recarregar (F5)", () => { const t = S.activeTab(); send(t && t.loading ? "stop" : "reload"); });
@@ -27,7 +28,7 @@
     el.omni = h("div", { class: "omni" }, el.sec, el.view, el.input, h("div", { class: "omni-end" }, el.zoom, el.badge, el.shield, el.site, el.shot, el.reader, el.star), el.dd);
     el.progress = h("div", { class: "progress" }, h("i"));
     el.menu = ibtn("menu", "Menu", () => mainMenu(), "");
-    mount(tb, h("div", { class: "tb-group" }, el.back, el.fwd, el.reload, el.home), el.omni, h("div", { class: "tb-group" }, el.menu), el.progress);
+    mount(tb, h("div", { class: "tb-group" }, el.panel, el.back, el.fwd, el.reload, el.home), el.omni, h("div", { class: "tb-group" }, el.menu), el.progress);
     T.suggest.setOnChange(repaintSuggestions);
     wire();
   }
@@ -264,7 +265,10 @@
     el.reload.replaceChildren(T.icon(loading ? "close" : "reload", 16));
     el.reload.title = loading ? "Parar" : "Recarregar (F5)";
     el.progress.classList.toggle("on", loading);
-    el.home.style.display = "";
+    el.home.style.display = S.settings().showHomeButton ? "" : "none";
+    const panelTip = T.actions.tip("Painel lateral", "toggle-panel");
+    el.panel.title = panelTip;
+    el.panel.setAttribute("aria-label", panelTip);
   }
 
   /* ---------- blocker shield ---------- */
