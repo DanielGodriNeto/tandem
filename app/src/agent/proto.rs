@@ -64,7 +64,7 @@ impl Envelope {
         let cmd: Cmd = serde_json::from_value(json!({ "cmd": self.cmd, "args": args }))
             .map_err(|_| "bad_request")?;
         cmd.validate()?;
-        Ok(cmd)
+        Ok(cmd.with_parsed_url())
     }
 }
 
@@ -115,6 +115,17 @@ impl Cmd {
                 | Self::Wait { .. }
                 | Self::Screenshot { .. }
         )
+    }
+
+    /// An address the check accepted, written as the `url` crate parsed it (lowercase host,
+    /// default port dropped, spaces escaped), so the engine loads exactly what was checked.
+    fn with_parsed_url(self) -> Self {
+        let parsed = |text: String| url::Url::parse(&text).map_or(text, String::from);
+        match self {
+            Self::Open { url } => Self::Open { url: parsed(url) },
+            Self::Goto { id, url } => Self::Goto { id, url: parsed(url) },
+            other => other,
+        }
     }
 
     fn validate(&self) -> Result<(), &'static str> {
@@ -275,6 +286,16 @@ mod tests {
         for line in lines {
             assert!(cmd(line).is_ok(), "{line}");
         }
+    }
+
+    #[test]
+    fn the_engine_gets_the_url_the_check_parsed() {
+        let url_of = |line: &str| match cmd(line) {
+            Ok(Cmd::Open { url }) | Ok(Cmd::Goto { url, .. }) => url,
+            _ => String::from("not a url command"),
+        };
+        assert_eq!(url_of(r#"{"token":"t","cmd":"open","args":{"url":"HTTPS://Example.COM:443/a b?q=1#f"}}"#), "https://example.com/a%20b?q=1#f");
+        assert_eq!(url_of(r#"{"token":"t","cmd":"goto","args":{"id":1,"url":"http://user@Example.com/x/../y"}}"#), "http://user@example.com/y");
     }
 
     #[test]
