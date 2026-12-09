@@ -65,7 +65,7 @@ Uma frente só, porque tudo mexe em `main.rs`.
 - [ ] #8 Router manda a aba para o Chromium quando uma extensão precisa
 - [x] Revisão de segurança (subagente reviewer) aprovada
 - [x] Aviso no pedido de instalação: extensões também rodam nas abas do agente
-- [ ] Limite de tamanho durante a extração do pacote (zip bomb)
+- [x] Limite de tamanho durante a extração do pacote (zip bomb)
 
 ## Parte 4: visual
 
