@@ -316,3 +316,15 @@ Dois cartões escuros lado a lado: clima (cidade, data, temperatura, sensação,
 ## Observações
 
 - A afirmação "não há barra de status" da primeira comparação estava errada: ela existe no código, mas some no corte do item 1.
+
+## Verificação no app real (2026-12-09)
+
+Conferido no exe release, janela 1400x880 CSS a 1.5x, contra `docs/vivaldi-vault/img`. As capturas ficam fora do repo (mostram abas e histórico do perfil).
+
+| Superfície | Diferença vista | Medida | Estado |
+|---|---|---|---|
+| Barra de endereço | Campo com a mesma cor da barra (`#202020`), sumia no estilo Vivaldi; no Vivaldi ele é mais escuro | `.omni` 3 níveis de cinza: antes 0, agora `#101010` sobre `#202020` | Igualado |
+| Configurações | Item "Barra de endereço e busca" cortado sem reticências na coluna de 189 px | texto passava ~26 px da coluna | Igualado (reticências + dica com o nome inteiro) |
+| Menu principal, menu da aba, painéis (histórico, favoritos, downloads), barra de status, página inicial | Sem diferença medida além das já listadas | n/a | Conferido |
+
+Ainda diferente: o menu principal é uma lista plana (Vivaldi: Arquivo/Editar/Exibir...), o menu de contexto da página é nativo (fora da UI), a página inicial não tem o botão "Reset" de zoom nem o ícone de nuvem na barra de status.
