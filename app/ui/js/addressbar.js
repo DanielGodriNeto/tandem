@@ -4,6 +4,7 @@
   const send = (c, f) => T.ipc.send(c, f);
   const el = {};
   let rows = [], sel = 0, release = null;
+  let typed = "", seq = 0, noInline = false, inlined = false, coreItems = [];
 
   /* ---------- static structure (built once so focus survives state updates) ---------- */
   function build() {
@@ -37,7 +38,7 @@
   function wire() {
     el.input.addEventListener("focus", () => { el.omni.classList.add("focus"); const t = S.activeTab(); el.input.value = t && t.url !== "tandem://start" ? t.url : ""; el.input.select(); if (!el.input.value) update(); });
     el.input.addEventListener("blur", () => { el.omni.classList.remove("focus"); closeDD(); render(); });
-    el.input.addEventListener("input", () => update());
+    el.input.addEventListener("input", (e) => { noInline = /^delete/.test(e.inputType || ""); update(); });
     el.input.addEventListener("keydown", onKey);
   }
 
@@ -49,6 +50,7 @@
 
   /* ---------- keyboard ---------- */
   function onKey(e) {
+    if (e.key === "ArrowLeft" || e.key === "ArrowDown" || e.key === "ArrowUp") dropInline();
     if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       if (!rows.length) update();
       const down = e.key === "ArrowDown";
@@ -58,7 +60,8 @@
     } else if (e.key === "Enter") {
       commit(e.altKey);
     } else if (e.key === "Escape") {
-      if (el.dd.classList.contains("on")) closeDD();
+      if (inlined) dropInline();
+      else if (el.dd.classList.contains("on")) closeDD();
       else el.input.blur();
       e.stopPropagation();
     }
@@ -72,31 +75,37 @@
     const target = row && row.url ? row.url : text;
     if (row && row.site) S.bumpTyped(row.url);
     else if (U.looksLikeUrl(target)) S.bumpTyped(/^[a-z][a-z0-9+.-]*:\/\//i.test(target) ? target : "https://" + target);
+    if (row && row.url && (row.site || U.looksLikeUrl(target))) reportTyped(row);
     if (target) T.actions.navigate(target, newTab);
   }
 
   /* ---------- suggestions ---------- */
-  const TYPED_BONUS = 8, TYPED_CAP = 10;
-  const typedBonus = (x) => Math.min(S.typedCount(x.url), TYPED_CAP) * TYPED_BONUS;
-
-  /* Fuzzy score plus a boost for sites the user opens from this bar, so favourites float up. */
-  function matches(list, q, n) {
-    return list.map((x) => ({ x, f: Math.max(U.fuzzy(q, x.title || ""), U.fuzzy(q, x.url || "")) }))
-      .filter((r) => r.f >= 0).map((r) => ({ x: r.x, s: r.f + typedBonus(r.x) }))
-      .sort((a, b) => b.s - a.s).slice(0, n).map((r) => r.x);
+  /* The first row is what Enter does with the typed text; the core adds bookmarks and history (omnibox_query). */
+  function firstRow(q, inline) {
+    const nick = U.nickname(q, U.customEngines(S.settings()));
+    if (nick) return { icon: "search", title: nick.query, sub: "Pesquisar com " + nick.name + " (" + nick.nick + ")", url: nick.url };
+    if (inline) return { icon: "globe", title: inline, sub: "Abrir endereço", url: inline };
+    if (U.looksLikeUrl(q)) return { icon: "globe", title: q, sub: "Abrir endereço", url: q };
+    return { icon: "search", title: q, sub: "Pesquisar com " + U.engineName(S.settings()), url: q };
   }
 
-  function collect(q) {
-    const st = S.get(), out = [];
-    const engine = U.engineName(S.settings());
-    const nick = U.nickname(q, U.customEngines(S.settings()));
-    if (nick) out.push({ icon: "search", title: nick.query, sub: "Pesquisar com " + nick.name + " (" + nick.nick + ")", url: nick.url });
-    else out.push(U.looksLikeUrl(q) ? { icon: "globe", title: q, sub: "Abrir endereço", url: q } : { icon: "search", title: q, sub: "Pesquisar com " + engine, url: q });
-    const seen = new Set();
-    const tabs = matches(st.tabs.filter((t) => !t.active && t.engine !== "internal"), q, 2).map((t) => ({ head: "Abas abertas", icon: "tabs", title: t.title, sub: "Mudar para esta aba", tab: t.id }));
-    const bms = matches(st.bookmarks, q, 4).map((b) => { seen.add(b.url); return { head: "Favoritos", icon: "star", title: b.title, sub: b.url, url: b.url, site: true }; });
-    const hist = matches(st.history.filter((x) => !seen.has(x.url)), q, 5).map((x) => ({ head: "Histórico", icon: "history", title: x.title, sub: x.url, url: x.url, site: true }));
-    return out.concat(tabs, bms, hist);
+  function tabRows(q) {
+    const open = S.get().tabs.filter((t) => !t.active && t.engine !== "internal");
+    return open.map((t) => ({ t, f: Math.max(U.fuzzy(q, t.title || ""), U.fuzzy(q, t.url || "")) })).filter((r) => r.f >= 0)
+      .sort((a, b) => b.f - a.f).slice(0, 2).map((r) => ({ head: "Abas abertas", icon: "tabs", title: r.t.title, sub: "Mudar para esta aba", tab: r.t.id }));
+  }
+
+  function siteRows(items, first) {
+    return items.filter((i) => i.url !== first.url).map((i) => ({ head: i.bookmark ? "Favoritos" : "Histórico", icon: i.bookmark ? "star" : "history", title: i.title, sub: i.url, url: i.url, site: true }));
+  }
+
+  const buildRows = (q, inline) => { const first = firstRow(q, inline); return [first].concat(tabRows(q), siteRows(coreItems, first)); };
+
+  /* Counts the pick for the core's ranking: the row's address, or the site the completed host belongs to. */
+  function reportTyped(row) {
+    const host = (u) => U.host(u).replace(/^www\./, "");
+    const hit = row.site ? row : coreItems.find((i) => host(i.url) === host(row.url));
+    if (hit) send("omnibox_typed", { url: hit.url });
   }
 
   /* Empty field: the sites opened most from this bar, then the latest pages. Nothing is selected so Enter does not navigate by accident. */
@@ -112,11 +121,37 @@
   }
 
   function update() {
-    const q = el.input.value.trim();
-    rows = q ? collect(q) : recent();
-    if (!rows.length) return closeDD();
-    sel = q ? 0 : -1;
+    typed = el.input.value;
+    inlined = false;
+    const q = typed.trim();
+    if (!q) { coreItems = []; rows = recent(); sel = -1; return rows.length ? paintDD() : closeDD(); }
+    send("omnibox_query", { text: typed, seq: ++seq });
+    rows = buildRows(q, null);
+    sel = 0;
     paintDD();
+  }
+
+  /* The core's answer: its rows, and the rest of the host written after the typed text, selected. */
+  function onAnswer(n, answer) {
+    if (n !== seq || document.activeElement !== el.input || el.input.value !== typed) return;
+    coreItems = answer.items || [];
+    const inline = noInline ? null : answer.inline;
+    rows = buildRows(typed.trim(), inline);
+    sel = 0;
+    paintDD();
+    if (inline && inline.startsWith(typed)) {
+      el.input.value = inline;
+      el.input.setSelectionRange(typed.length, inline.length);
+      inlined = true;
+    }
+  }
+
+  /* Esc or an arrow key gives up the completion: only the typed text stays. */
+  function dropInline() {
+    if (!inlined) return;
+    inlined = false;
+    el.input.value = typed;
+    el.input.setSelectionRange(typed.length, typed.length);
   }
 
   function paintDD() {
@@ -272,5 +307,5 @@
     ], "right");
   }
 
-  T.addressbar = { build, render, focus, isFocused: () => document.activeElement === el.input, closeSuggestions: closeDD, isOpen: () => el.dd.classList.contains("on") };
+  T.addressbar = { build, render, focus, onAnswer, isFocused: () => document.activeElement === el.input, closeSuggestions: closeDD, isOpen: () => el.dd.classList.contains("on") };
 })((window.T = window.T || {}));
