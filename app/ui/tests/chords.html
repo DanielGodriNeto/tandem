@@ -1,0 +1,13 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><script src="harness.js"></script></head>
+<body>
+<script src="../js/dom.js"></script>
+<script src="../js/util.js"></script>
+<script src="../js/toast.js"></script>
+<script src="../js/shortcuts.js"></script>
+<script>
+T_TEST(async () => {
+  assert(T.shortcuts._selfTest() === true, 'chord self-test');
+});
+</script>
+</body></html>
