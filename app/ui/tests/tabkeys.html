@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><script src="harness.js"></script></head>
+<body>
+<div id="tabbar"></div>
+<div id="stackbar"></div>
+<script src="../js/dom.js"></script>
+<script src="../js/icons.js"></script>
+<script src="../js/util.js"></script>
+<script>
+/* Mock-like state, same shape as js/mock.js tabs. */
+var calls = [];
+var state = {
+  tabs: [
+    { id: 1, url: "https://a.example/", title: "Aba A", engine: "servo", active: true },
+    { id: 2, url: "https://b.example/", title: "Aba B", engine: "servo", active: false },
+    { id: 3, url: "https://c.example/", title: "Aba C", engine: "servo", active: false },
+  ],
+  groups: [], closedCount: 0, workspaces: ["Geral"], tile: null,
+};
+window.T.store = {
+  get: function () { return state; },
+  settings: function () { return { tabPosition: "top", stackStyle: "flat" }; },
+  wsTabs: function () { return state.tabs; },
+  activeTab: function () { return state.tabs.find(function (t) { return t.active; }) || null; },
+  tabWs: function () { return "Geral"; },
+  groupInfo: function (n) { return { name: n, color: "#888" }; },
+  allWorkspaces: function () { return ["Geral"]; },
+  ui: { workspace: "Geral", collapsed: new Set() },
+  toggleCollapsed: function () {},
+};
+window.T.ipc = { send: function () {} };
+window.T.actions = {
+  closeTab: function (id) { calls.push(["closeTab", id]); },
+  selectTab: function (id) { calls.push(["selectTab", id]); },
+};
+window.T.tiling = { prune: function () {}, isPicked: function () { return false; }, toggle: function () {}, arrange: function () {}, untile: function () {} };
+window.T.layout = { sync: function () {} };
+window.T.favicon = { make: function () { return document.createElement("span"); } };
+window.T.menus = { show: function () {}, showAt: function () {} };
+window.T.palette = { open: function () {} };
+window.T.toast = { show: function () {} };
+</script>
+<script src="../js/tabs.js"></script>
+<script>
+function key(el, k) {
+  el.dispatchEvent(new KeyboardEvent("keydown", { key: k, bubbles: true, cancelable: true }));
+}
+function tabNode(id) {
+  return document.querySelector('[role="tab"][data-id="' + id + '"]');
+}
+function rerender() {
+  window.T.tabs.render();
+}
+
+T_TEST(async () => {
+  window.T.tabs.render();
+  const bar = document.getElementById("tabbar");
+  assert(bar.querySelector('[role="tablist"]'), 'tablist rendered');
+  const stops = Array.from(bar.querySelectorAll('[role="tab"]')).filter((n) => n.tabIndex === 0);
+  assert(stops.length === 1 && stops[0] === tabNode(1), 'one Tab stop, on the active tab');
+
+  const close = tabNode(1).querySelector("button.x");
+  assert(close.getAttribute("aria-label") === "Fechar aba" && close.tabIndex === -1, 'close button label and tabindex -1');
+
+  tabNode(1).focus();
+  key(tabNode(1), "ArrowRight");
+  assert(document.activeElement === tabNode(2), 'ArrowRight moves focus to tab 2');
+  assert(tabNode(2).tabIndex === 0 && tabNode(1).tabIndex === -1, 'roving tabindex follows focus');
+  assert(calls.length === 0, 'arrow keys do not activate');
+
+  key(tabNode(2), "End");
+  assert(document.activeElement === tabNode(3), 'End moves focus to last tab');
+  key(tabNode(3), "Home");
+  assert(document.activeElement === tabNode(1), 'Home moves focus to first tab');
+  key(tabNode(1), "End");
+
+  key(tabNode(3), "Delete");
+  assert(calls.length === 1 && calls[0][0] === "closeTab" && calls[0][1] === 3, 'Delete closes the focused tab (3)');
+  state.tabs = state.tabs.filter((t) => t.id !== 3);
+  rerender();
+  assert(document.activeElement === tabNode(2), 'focus moves to the neighbour after Delete');
+
+  key(tabNode(2), "Enter");
+  assert(calls[calls.length - 1][0] === "selectTab" && calls[calls.length - 1][1] === 2, 'Enter activates the tab');
+});
+</script>
+</body></html>

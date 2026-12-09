@@ -36,7 +36,7 @@
   function tabEl(t, vertical) {
     const cls = ["tab", t.engine, t.active && "active", t.pinned && "pinned", t.hibernated && "hib", t.groupSuggested && t.group && "suggested", t.agent && "agent", t.agentWaiting && "waiting", t.tiled && "tiled", T.tiling.isPicked(t.id) && "picked"].filter(Boolean).join(" ");
     const state = t.hibernated ? " (hibernada)" : "";
-    const el = h("div", { class: cls, draggable: true, role: "tab", tabindex: 0, "aria-selected": String(!!t.active), "aria-label": (t.title || t.url) + state, dataset: { id: t.id } },
+    const el = h("div", { class: cls, draggable: true, role: "tab", tabindex: -1, "aria-selected": String(!!t.active), "aria-label": (t.title || t.url) + state, dataset: { id: t.id } },
       favFor(t),
       h("span", { class: "tt" }, t.title || t.url),
       soundButton(t),
@@ -50,7 +50,7 @@
 
   function wireTab(el, t, vertical) {
     el.addEventListener("click", (e) => { if (e.ctrlKey && !t.agent && t.engine !== "internal") T.tiling.toggle(t.id); else T.actions.selectTab(t.id); });
-    el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); T.actions.selectTab(t.id); } });
+    el.addEventListener("keydown", (e) => onTabKey(e, el, t));
     el.addEventListener("mousedown", (e) => { if (e.button === 1) e.preventDefault(); });
     el.addEventListener("auxclick", (e) => { if (e.button === 1) { e.preventDefault(); T.actions.closeTab(t.id); } });
     el.addEventListener("contextmenu", (e) => { e.preventDefault(); tabMenu(t, e.clientX, e.clientY); });
@@ -77,6 +77,72 @@
 
   function clearMarks() {
     document.querySelectorAll(".drop-before,.drop-after,.drop-stack,.dropt").forEach((n) => n.classList.remove("drop-before", "drop-after", "drop-stack", "dropt"));
+  }
+
+  /* ---------- keyboard: one Tab stop per tablist (roving tabindex) ---------- */
+  const TABLISTS = '#tabbar [role="tablist"], #vtabs [role="tablist"], #stackbar [role="tablist"]';
+  const STEP = new Map([["ArrowRight", 1], ["ArrowDown", 1], ["ArrowLeft", -1], ["ArrowUp", -1]]);
+  let focusAfter = null; /* id of the tab to focus after the next render (neighbour of a closed tab) */
+
+  const tabsIn = (list) => Array.from(list.querySelectorAll('[role="tab"]'));
+  const tablistOf = (el) => el.closest('[role="tablist"]');
+
+  function setStop(list, stop) {
+    if (list) tabsIn(list).forEach((n) => { n.tabIndex = n === stop ? 0 : -1; });
+  }
+
+  function rove(list) {
+    const tabs = tabsIn(list);
+    setStop(list, tabs.find((n) => n.getAttribute("aria-selected") === "true") || tabs[0]);
+  }
+
+  function roveAll() {
+    document.querySelectorAll(TABLISTS).forEach(rove);
+  }
+
+  function focusTab(node) {
+    setStop(tablistOf(node), node);
+    node.focus();
+  }
+
+  function focusedId() {
+    const a = document.activeElement;
+    return a && a.getAttribute("role") === "tab" ? a.dataset.id || null : null;
+  }
+
+  function restoreFocus(id) {
+    const node = id ? document.querySelector('[role="tab"][data-id="' + id + '"]') : null;
+    if (node) focusTab(node);
+  }
+
+  /* Home and End jump; arrows step by one and stop at the ends. */
+  function nextIndex(key, i, n) {
+    if (key === "Home") return 0;
+    if (key === "End") return n - 1;
+    if (!STEP.has(key)) return null;
+    return Math.min(Math.max(i + STEP.get(key), 0), n - 1);
+  }
+
+  function moveFocus(e, el) {
+    const tabs = tabsIn(tablistOf(el));
+    const to = nextIndex(e.key, tabs.indexOf(el), tabs.length);
+    if (to == null) return;
+    e.preventDefault();
+    focusTab(tabs[to]);
+  }
+
+  function closeFocused(el, t) {
+    const tabs = tabsIn(tablistOf(el));
+    const i = tabs.indexOf(el);
+    const next = tabs[i + 1] || tabs[i - 1];
+    focusAfter = next ? next.dataset.id || null : null;
+    T.actions.closeTab(t.id);
+  }
+
+  function onTabKey(e, el, t) {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); T.actions.selectTab(t.id); return; }
+    if (e.key === "Delete") { e.preventDefault(); closeFocused(el, t); return; }
+    moveFocus(e, el);
   }
 
   /* Dropping the middle of a loose tab onto another loose tab joins both in a new stack. */
@@ -174,7 +240,7 @@
       if (!on) T.actions.selectTab(last.id);
     };
     el.addEventListener("click", open);
-    el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } });
+    el.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); open(); } else moveFocus(e, el); });
     el.addEventListener("contextmenu", (e) => { e.preventDefault(); groupMenu(g.name, e.clientX, e.clientY); });
     wireChipDrop(el, g.name);
     return el;
@@ -191,7 +257,7 @@
     if (g) {
       const chip = h("button", { class: "gchip", title: "Grupo: " + g.name + ". Clique para renomear", onClick: () => T.actions.renameGroup(g.name), onContextMenu: (e) => { e.preventDefault(); groupMenu(g.name, e.clientX, e.clientY); } }, h("span", { class: "ellipsis" }, g.name));
       wireChipDrop(chip, g.name);
-      const inner = h("div", { class: "sb-in" }, h("div", { class: "sb-row", style: { "--gc": S.groupInfo(g.name).color } }, chip, h("div", { class: "stack-tabs sb-tabs" }, g.tabs.map((t) => tabEl(t, false)))));
+      const inner = h("div", { class: "sb-in" }, h("div", { class: "sb-row", style: { "--gc": S.groupInfo(g.name).color } }, chip, h("div", { class: "stack-tabs sb-tabs", role: "tablist", "aria-label": "Abas da pilha" }, g.tabs.map((t) => tabEl(t, false)))));
       mount(bar, inner);
     }
     bar.classList.toggle("open", open);
@@ -312,8 +378,8 @@
     const tabs = S.wsTabs();
     const prev = bar.querySelector(".tabs-scroll");
     const keep = prev ? prev.scrollLeft : 0;
-    const pins = h("div", { class: "tabs-pins" }, tabs.filter((t) => t.pinned).map((t) => tabEl(t, false)));
-    const scroll = h("div", { class: "tabs-scroll" }, itemNodes(layoutItems(tabs), false));
+    const pins = h("div", { class: "tabs-pins", role: "tablist", "aria-label": "Abas fixadas" }, tabs.filter((t) => t.pinned).map((t) => tabEl(t, false)));
+    const scroll = h("div", { class: "tabs-scroll", role: "tablist", "aria-label": "Abas" }, itemNodes(layoutItems(tabs), false));
     const wrap = h("div", { class: "tabs-wrap" },
       h("button", { class: "ibtn sm scroll-btn l", "aria-label": "Rolar abas para a esquerda", onClick: () => scroll.scrollBy({ left: -260, behavior: "smooth" }) }, T.icon("chevL", 14)),
       scroll,
@@ -363,12 +429,12 @@
     const prev = box.querySelector(".vt-list");
     const keep = prev ? prev.scrollTop : 0;
     const pinned = tabs.filter((t) => t.pinned);
-    const list = h("div", { class: "vt-list" }, itemNodes(layoutItems(tabs), true));
+    const list = h("div", { class: "vt-list", role: "tablist", "aria-label": "Abas" }, itemNodes(layoutItems(tabs), true));
     wireStripDrop(list);
     mount(box,
       h("div", { class: "vt-head" }, workspaceButton(), h("span", { class: "grow", style: { flex: 1 } }),
         h("button", { class: "ibtn", title: "Todas as abas", "aria-label": "Todas as abas", onClick: () => T.palette.open({ scope: "tabs" }) }, T.icon("search", 16))),
-      pinned.length ? h("div", { class: "vt-pins" }, pinned.map((t) => tabEl(t, true))) : null,
+      pinned.length ? h("div", { class: "vt-pins", role: "tablist", "aria-label": "Abas fixadas" }, pinned.map((t) => tabEl(t, true))) : null,
       list,
       h("div", { class: "vt-foot" }, h("button", { class: "btn ghost", onClick: () => T.actions.newTab() }, T.icon("plus", 14), "Nova aba")));
     list.scrollTop = keep;
@@ -379,9 +445,13 @@
   }
 
   function render() {
+    const keep = focusAfter || focusedId();
+    focusAfter = null;
     T.tiling.prune();
     if (isVertical()) { renderSubstrip([]); renderSide(); } else renderTop();
     T.layout.sync();
+    roveAll();
+    restoreFocus(keep);
   }
 
   T.tabs = { render, animateClose };
