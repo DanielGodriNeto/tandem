@@ -71,12 +71,12 @@ Uma frente só, porque tudo mexe em `main.rs`.
 
 **Frente 4A (implementer)**: `tokens.css`, `tabs.css`, `tabs.js`, `grouping.rs` (só o aviso)
 - [x] #19 Tema Vivaldi Dark como padrão; o atual vira opção
-- [ ] #10 Abas limpas: largura fixa, × no hover, sem etiquetas e tracejados
-- [ ] #10 Sugestão de grupo vira aviso discreto
-- [ ] #11 Pilha = uma aba com traço; dois andares opcional
+- [x] #10 Abas limpas: largura fixa, × no hover, sem etiquetas e tracejados
+- [x] #10 Sugestão de grupo vira aviso discreto
+- [x] #11 Pilha = uma aba com traço; dois andares opcional
 
 **Frente 4B (haiku-worker, depois da 4A)**: `menus.js`, `addressbar.js`
-- [ ] #9 Botão de menu no canto + seletor de espaços ao lado das pilhas
+- [x] #9 Botão de menu no canto + seletor de espaços ao lado das pilhas
 - [x] #13 Ordem dos botões; Home vira opção; voltar/avançar desabilitados sem histórico (núcleo manda `can_go_back`)
 
 ## Parte 5: lateral, página inicial e status
