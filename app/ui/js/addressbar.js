@@ -28,6 +28,7 @@
     el.progress = h("div", { class: "progress" }, h("i"));
     el.menu = ibtn("menu", "Menu", () => mainMenu(), "");
     mount(tb, h("div", { class: "tb-group" }, el.back, el.fwd, el.reload, el.home), el.omni, h("div", { class: "tb-group" }, el.menu), el.progress);
+    T.suggest.setOnChange(repaintSuggestions);
     wire();
   }
 
@@ -56,6 +57,9 @@
       const down = e.key === "ArrowDown";
       sel = sel < 0 ? (down ? 0 : rows.length - 1) : (sel + (down ? 1 : -1) + rows.length) % Math.max(rows.length, 1);
       paintSel();
+      e.preventDefault();
+    } else if (e.key === "Delete" && e.shiftKey && rows[sel] && rows[sel].hid != null) {
+      removeRow(sel);
       e.preventDefault();
     } else if (e.key === "Enter") {
       commit(e.altKey);
@@ -92,14 +96,16 @@
   function tabRows(q) {
     const open = S.get().tabs.filter((t) => !t.active && t.engine !== "internal");
     return open.map((t) => ({ t, f: Math.max(U.fuzzy(q, t.title || ""), U.fuzzy(q, t.url || "")) })).filter((r) => r.f >= 0)
-      .sort((a, b) => b.f - a.f).slice(0, 2).map((r) => ({ head: "Abas abertas", icon: "tabs", title: r.t.title, sub: "Mudar para esta aba", tab: r.t.id }));
+      .sort((a, b) => b.f - a.f).slice(0, 2).map((r) => ({ icon: "tabs", title: r.t.title, sub: "Mudar para esta aba", tab: r.t.id }));
   }
+
+  const shortUrl = (u) => u.replace(/^https?:\/\//i, "").replace(/\/$/, "");
 
   function siteRows(items, first) {
-    return items.filter((i) => i.url !== first.url).map((i) => ({ head: i.bookmark ? "Favoritos" : "Histórico", icon: i.bookmark ? "star" : "history", title: i.title, sub: i.url, url: i.url, site: true }));
+    return items.filter((i) => i.url !== first.url).map((i) => ({ icon: i.bookmark ? "star" : "history", title: i.title, sub: shortUrl(i.url), url: i.url, site: true, bookmark: i.bookmark, hid: i.historyId }));
   }
 
-  const buildRows = (q, inline) => { const first = firstRow(q, inline); return [first].concat(tabRows(q), siteRows(coreItems, first)); };
+  const buildRows = (q, inline) => { const first = firstRow(q, inline); return [first].concat(tabRows(q), T.suggest.rows(q, first), siteRows(coreItems, first)); };
 
   /* Counts the pick for the core's ranking: the row's address, or the site the completed host belongs to. */
   function reportTyped(row) {
@@ -114,9 +120,9 @@
     const seen = new Set();
     const top = hist.filter((x) => S.typedCount(x.url) >= 2).sort((a, b) => S.typedCount(b.url) - S.typedCount(a.url))
       .filter((x) => { const k = U.host(x.url); if (seen.has(k)) return false; seen.add(k); return true; }).slice(0, 3)
-      .map((x) => ({ head: "Mais usados", icon: "star", title: x.title || x.url, sub: x.url, url: x.url, site: true }));
+      .map((x) => ({ icon: "star", title: x.title || x.url, sub: x.url, url: x.url, site: true }));
     const latest = hist.filter((x) => !top.includes(x) && !seen.has(U.host(x.url))).slice(0, 6 - top.length)
-      .map((x) => ({ head: "Recentes", icon: "history", title: x.title || x.url, sub: x.url, url: x.url, site: true }));
+      .map((x) => ({ icon: "history", title: x.title || x.url, sub: x.url, url: x.url, site: true }));
     return top.concat(latest);
   }
 
@@ -124,8 +130,9 @@
     typed = el.input.value;
     inlined = false;
     const q = typed.trim();
-    if (!q) { coreItems = []; rows = recent(); sel = -1; return rows.length ? paintDD() : closeDD(); }
+    if (!q) { coreItems = []; T.suggest.cancel(); rows = recent(); sel = -1; return rows.length ? paintDD() : closeDD(); }
     send("omnibox_query", { text: typed, seq: ++seq });
+    T.suggest.ask(typed);
     rows = buildRows(q, null);
     sel = 0;
     paintDD();
@@ -146,6 +153,14 @@
     }
   }
 
+  /* Search suggestions arrived: show them without moving the selection. */
+  function repaintSuggestions() {
+    if (document.activeElement !== el.input || !typed.trim()) return;
+    rows = buildRows(typed.trim(), inlined ? el.input.value : null);
+    sel = Math.min(sel, rows.length - 1);
+    paintDD();
+  }
+
   /* Esc or an arrow key gives up the completion: only the typed text stays. */
   function dropInline() {
     if (!inlined) return;
@@ -154,12 +169,27 @@
     el.input.setSelectionRange(typed.length, typed.length);
   }
 
+  /* Title, a dash, the address in blue; a pill for bookmarks and an x for history suggestions. */
+  function rowNode(r, i) {
+    const pill = r.bookmark ? h("span", { class: "sg-pill" }, "Favorito") : null;
+    const del = r.hid != null ? h("button", { class: "sg-x", title: "Remover do histórico (Shift+Del)", "aria-label": "Remover do histórico", onClick: (e) => { e.stopPropagation(); removeRow(i); } }, T.icon("close", 12)) : null;
+    return h("div", { class: "sg" + (i === sel ? " hot" : ""), role: "option", onClick: () => { sel = i; commit(false); } },
+      T.icon(r.icon, 16), h("span", { class: "sg-t ellipsis" }, r.title), h("span", { class: "sg-d" }, "–"), h("span", { class: "sg-u ellipsis" }, r.sub), pill, del);
+  }
+
+  /* Forgets the history of a suggested address; a bookmark stays listed without its x. */
+  function removeRow(i) {
+    const row = rows[i];
+    if (!row || row.hid == null) return;
+    send("history_remove_url", { url: row.url });
+    coreItems = coreItems.flatMap((it) => (it.url !== row.url ? [it] : it.bookmark ? [Object.assign({}, it, { historyId: null })] : []));
+    rows = buildRows(typed.trim(), inlined ? el.input.value : null);
+    sel = Math.min(sel, rows.length - 1);
+    paintDD();
+  }
+
   function paintDD() {
-    let last = "";
-    mount(el.dd, rows.map((r, i) => {
-      const head = r.head && r.head !== last ? h("div", { class: "sg-h" }, (last = r.head)) : null;
-      return [head, h("div", { class: "sg" + (i === sel ? " hot" : ""), role: "option", onClick: () => { sel = i; commit(false); } }, T.icon(r.icon, 16), h("span", { class: "sg-t ellipsis" }, r.title), h("span", { class: "sg-u ellipsis" }, r.sub))];
-    }));
+    mount(el.dd, [rows.map(rowNode), T.suggest.card(typed)]);
     if (!el.dd.classList.contains("on")) {
       el.dd.classList.add("on");
       release = T.layout.holdWhile(el.dd);
@@ -172,6 +202,7 @@
 
   function closeDD() {
     rows = [];
+    T.suggest.cancel();
     el.dd.classList.remove("on");
     if (release) { release(); release = null; }
   }

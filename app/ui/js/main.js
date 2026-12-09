@@ -26,6 +26,7 @@
       onState: (s) => S.setState(s),
       onToast: (t) => T.toast.show(String(t)),
       onFind: (r) => T.findbar.onFind(r),
+      onSuggest: (n, list) => T.suggest.onSuggest(n, list),
       onOmnibox: (n, answer) => T.addressbar.onAnswer(n, answer),
       onThumb: (id, url) => T.thumbs.onThumb(id, url),
       onReader: (id, article) => T.reader.onReader(id, article),

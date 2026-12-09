@@ -3,6 +3,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::sync::atomic::Ordering;
 use std::sync::Arc;
 use std::time::Instant;
 
@@ -14,6 +15,8 @@ use crate::library::{self, Dirty, Library};
 use crate::memory;
 use crate::saved_sessions::SavedSessions;
 use crate::settings::Settings;
+use crate::suggest;
+use crate::winhttp;
 use crate::state::{AgentView, BlockerView, Memory, State};
 use crate::tabs::{PageEvent, Tabs};
 use crate::tile_layouts::TileLayouts;
@@ -134,6 +137,25 @@ impl Model {
             if filter_lists::refresh(mode) > 0 {
                 install(&blocker);
             }
+        });
+    }
+
+    /// Starts a search suggestion request for the numbered `seq` in the background. It does
+    /// nothing unless the user turned suggestions on and the text may leave the machine.
+    pub fn suggest(&self, text: &str, seq: u64) {
+        if !self.settings.search_suggest() || !suggest::may_send(text) {
+            return;
+        }
+        let Some(request) = suggest::request(self.settings.search_engine(), text) else { return };
+        suggest::LATEST.store(seq, Ordering::Relaxed);
+        let proxy = self.proxy.clone();
+        std::thread::spawn(move || {
+            if suggest::LATEST.load(Ordering::Relaxed) != seq {
+                return;
+            }
+            let body = winhttp::get(request.host, &request.path);
+            let phrases = body.map(|b| suggest::parse(&String::from_utf8_lossy(&b))).unwrap_or_default();
+            let _ = proxy.send_event(UserEvent::Suggestions(seq, phrases));
         });
     }
 

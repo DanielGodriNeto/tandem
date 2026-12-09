@@ -323,6 +323,7 @@
     ] },
     { id: "busca", title: "Barra de endereço e busca", icon: "search", lead: "O que acontece quando você digita texto que não é um endereço.", rows: [
       R({ label: "Mecanismo de busca", desc: "Usado na barra de endereço e na caixa da página inicial.", type: "select", path: "searchEngine", options: searchOptions }),
+      R({ label: "Sugestões de pesquisa", desc: "Mostra as sugestões do mecanismo de busca ao digitar. Envia o que você digita a ele; desligado por padrão.", type: "toggle", path: "searchSuggest", kw: "sugestoes pesquisa busca autocompletar privacidade" }),
       R({ label: "Apelidos de busca", desc: "Na barra de endereço, digite o apelido, um espaço e a busca. Ex.: g rust abre a busca do Google.", type: "custom", col: true, kw: "nickname apelido atalho busca", render: nicknamesCtl }),
       R({ label: "Mecanismos personalizados", desc: "Crie o seu: nome, apelido e o endereço da busca com %s no lugar do texto. O apelido funciona na barra de endereço e o mecanismo pode ser o padrão acima.", type: "custom", col: true, kw: "custom engine mecanismo personalizado busca nickname apelido", render: enginesCtl }),
     ] },

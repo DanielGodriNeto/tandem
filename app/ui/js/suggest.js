@@ -1,0 +1,57 @@
+(function (T) {
+  "use strict";
+  const { h } = T.dom, S = T.store;
+  const DEBOUNCE_MS = 150, SHOWN = 4, MAX_TEXT = 100;
+  let seq = 0, timer = 0, phrases = [], onChange = () => {};
+
+  const enabled = () => !!S.settings().searchSuggest;
+
+  /* Same rule as the core: short text, and no address with a user name or password in it. */
+  function sendable(text) {
+    const q = text.trim();
+    if (!q || q.length > MAX_TEXT) return false;
+    const word = q.split(/\s+/)[0];
+    const rest = word.includes("://") ? word.slice(word.indexOf("://") + 3) : word;
+    return !rest.split(/[/?#]/)[0].includes("@");
+  }
+
+  function cancel() {
+    clearTimeout(timer);
+    seq++;
+    phrases = [];
+  }
+
+  /* Asks the core after a short pause. Only phrases that still start with the new text stay on screen meanwhile. */
+  function ask(text) {
+    clearTimeout(timer);
+    const q = text.trim().toLowerCase();
+    phrases = phrases.filter((p) => p.toLowerCase().startsWith(q));
+    if (!enabled() || !sendable(text)) { phrases = []; return; }
+    timer = setTimeout(() => T.ipc.send("suggest_query", { text: text.trim(), seq: ++seq }), DEBOUNCE_MS);
+  }
+
+  function onSuggest(n, list) {
+    if (n !== seq) return;
+    phrases = list;
+    onChange();
+  }
+
+  function rows(text, first) {
+    const q = text.trim().toLowerCase();
+    return phrases.filter((p) => p.toLowerCase() !== q && p !== first.url).slice(0, SHOWN)
+      .map((p) => ({ icon: "search", title: p, sub: "Pesquisar com " + T.util.engineName(S.settings()), url: p }));
+  }
+
+  /* The opt-in card, like Vivaldi's: suggestions are off until the user says yes. */
+  function card(text) {
+    if (enabled() || S.ui.suggestDismissed || !sendable(text)) return null;
+    const enable = () => { S.updateSettings((s) => { s.searchSuggest = true; }); ask(text); onChange(); };
+    const dismiss = () => { S.setUi({ suggestDismissed: true }, "suggestDismissed"); onChange(); };
+    return h("div", { class: "sg-opt" },
+      h("span", { class: "sg-opt-t" }, "Ativar sugestões de pesquisa — envia o que você digita ao buscador"),
+      h("button", { class: "btn", onClick: enable }, "Ativar"),
+      h("button", { class: "btn", onClick: dismiss }, "Dispensar"));
+  }
+
+  T.suggest = { ask, cancel, onSuggest, rows, card, sendable, setOnChange: (fn) => { onChange = fn; } };
+})((window.T = window.T || {}));

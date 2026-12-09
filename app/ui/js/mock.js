@@ -243,6 +243,10 @@
       while (q && (i = hay.indexOf(q, i)) >= 0) { n++; i += q.length; }
       setTimeout(() => window.tandem.onFind({ n, ok: n > 0 }), 30);
     },
+    suggest_query(m) {
+      if (!S.settings.searchSuggest) return;
+      setTimeout(() => window.tandem.onSuggest(m.seq, [m.text + " tutorial", m.text + " download"]), 20);
+    },
     omnibox_typed() {},
     omnibox_query(m) {
       const q = m.text.trim().toLowerCase();
@@ -364,6 +368,7 @@
     reading_add(m) { S.reading.unshift({ id: nextId++, url: m.url, title: m.title, time: Math.floor(Date.now() / 1000) }); toast("Salvo na lista de leitura"); },
     reading_remove(m) { S.reading = S.reading.filter((n) => n.id !== m.id); },
     history_clear() { S.history = []; toast("Histórico limpo"); },
+    history_remove_url(m) { S.history = S.history.filter((h) => h.url !== m.url); },
     history_remove(m) { S.history = S.history.filter((h) => h.id !== m.id); },
     download_open(m) { const d = S.downloads.find((x) => x.id === m.id); toast("Abrindo pasta de " + U.baseName(d && d.file)); },
     agent_resume(m) { const t = find(m.id); if (t) t.agentWaiting = null; },

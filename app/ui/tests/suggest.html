@@ -1,0 +1,48 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><script src="harness.js"></script>
+<style>iframe{width:900px;height:600px;border:0}</style></head>
+<body>
+<iframe id="f" src="../index.html"></iframe>
+<script>
+// Search suggestions: off by default, opt-in card, debounce, nothing sent for text with credentials.
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+T_TEST(async () => {
+  const f = document.getElementById('f');
+  await wait(1500);
+  const w = f.contentWindow, d = f.contentDocument, T = w.T;
+  const sent = [];
+  const realSend = T.ipc.send;
+  T.ipc.send = (cmd, fields) => { if (cmd === 'suggest_query') sent.push(fields); realSend(cmd, fields); };
+  const input = d.querySelector('input[aria-label="Endereço ou pesquisa"]');
+  T.addressbar.focus();
+  const type = async (text, ms) => {
+    input.value = text;
+    input.setSelectionRange(text.length, text.length);
+    input.dispatchEvent(new w.InputEvent('input', { inputType: 'insertText', bubbles: true }));
+    await wait(ms || 400);
+  };
+  const phrases = () => [...d.querySelectorAll('.sg .sg-t')].map((n) => n.textContent);
+
+  await type('qzx');
+  assert(sent.length === 0, 'nothing is sent while the option is off');
+  const card = d.querySelector('.sg-opt');
+  assert(card && card.textContent.includes('envia o que você digita ao buscador'), 'opt-in card shows');
+
+  [...card.querySelectorAll('button')].find((b) => b.textContent === 'Ativar').click();
+  await wait(500);
+  assert(T.store.settings().searchSuggest === true, 'Ativar turns the option on');
+  assert(!d.querySelector('.sg-opt'), 'card goes away once on');
+  assert(sent.length === 1 && sent[0].text === 'qzx', 'one request after the click: ' + JSON.stringify(sent));
+  assert(phrases().includes('qzx tutorial'), 'suggestions listed: ' + phrases());
+
+  sent.length = 0;
+  for (const t of ['qz', 'qzy', 'qzyw']) await type(t, 40);
+  await wait(400);
+  assert(sent.length === 1 && sent[0].text === 'qzyw', 'debounced to the last text: ' + JSON.stringify(sent));
+
+  sent.length = 0;
+  await type('https://bob:secret@example.com/x');
+  assert(sent.length === 0, 'text with credentials is not sent');
+});
+</script>
+</body></html>
