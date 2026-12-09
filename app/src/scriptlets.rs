@@ -231,6 +231,26 @@ const REMOVE_NODE_TEXT: &str = r#"function godriRemoveNodeText(nodeName, conditi
   });
 }"#;
 
+/// Replaces `pattern` (text, or `/pattern/flags`) with `replacement` in the text of nodes of
+/// kind `nodeName`; an optional `condition` (text or `/pattern/`) must match the whole node text
+/// first. A pattern that is empty, too long or unsafe changes nothing.
+const REPLACE_NODE_TEXT: &str = r#"function godriReplaceNodeText(nodeName, pattern, replacement, condition) {
+  if (typeof pattern !== 'string' || pattern === '' || pattern.length > 300) return;
+  var to = typeof replacement === 'string' ? replacement : '';
+  if (to.length > 2000) return;
+  var m = /^\/(.+)\/([gimsu]*)$/.exec(pattern), re = null;
+  if (m) {
+    if (!godriSafePattern(m[1])) return;
+    try { re = new RegExp(m[1], m[2]); } catch (e) { return; }
+  }
+  var guard = godriMatcher(condition);
+  godriNodeText(nodeName, function (text) { return !guard || guard(text); }, function (node, text) {
+    var next = re ? text.replace(re, to) : text.split(pattern).join(to);
+    if (next === text) return;
+    if (node.nodeType === 3) node.nodeValue = next; else node.textContent = next;
+  });
+}"#;
+
 /// Standard base64, as `Resource` wants its content.
 fn base64(bytes: &[u8]) -> String {
     const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -279,6 +299,7 @@ pub fn resources() -> Vec<Resource> {
         resource("addEventListener-defuser.js", &["aeld.js", "prevent-addEventListener.js"], Script, DEFUSE_LISTENER, &["godri-match.fn"]),
         resource("godri-node-text.fn", &[], Helper, NODE_TEXT, &[]),
         resource("remove-node-text.js", &["rmnt.js"], Script, REMOVE_NODE_TEXT, &["godri-node-text.fn", "godri-match.fn"]),
+        resource("replace-node-text.js", &["rpnt.js"], Script, REPLACE_NODE_TEXT, &["godri-node-text.fn", "godri-match.fn"]),
     ]
 }
 

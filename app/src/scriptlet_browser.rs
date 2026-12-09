@@ -157,4 +157,34 @@ setTimeout(function () {
         let Some(dom) = run_page("rmnt-text", rules, "https://news.example/", body) else { return };
         assert_eq!(result(&dom), "||Plain");
     }
+
+    #[test]
+    fn replace_node_text_rewrites_an_inline_script_before_it_runs() {
+        let rules = "news.example##+js(rpnt, script, /var limit = 5/, var limit = 0)
+";
+        let body = r#"<script>var limit = 5; window.got = limit;</script>
+<pre id="out"></pre><script>document.getElementById('out').textContent = 'got=' + window.got;</script>"#;
+        let Some(dom) = run_page("rpnt", rules, "https://news.example/", body) else { return };
+        assert_eq!(result(&dom), "got=0");
+    }
+
+    #[test]
+    fn replace_node_text_with_plain_text_and_a_condition() {
+        let rules = "news.example##+js(rpnt, #text, Buy, Skip, /now/)
+";
+        let body = r#"<p id="a">Buy now</p><p id="b">Buy later</p><pre id="out"></pre><script>
+setTimeout(function () { document.getElementById('out').textContent = a.textContent.charAt(0) + '|' + b.textContent.charAt(0); }, 300);
+</script>"#;
+        let Some(dom) = run_page("rpnt-text", rules, "https://news.example/", body) else { return };
+        assert_eq!(result(&dom), "S|B");
+    }
+
+    #[test]
+    fn replace_node_text_survives_a_replacement_that_matches_its_own_pattern() {
+        let rules = "news.example##+js(rpnt, script, /x=1/, x=1x=1)
+";
+        let body = r#"<script>window.x = 1; /* x=1 */</script><pre id="out"></pre><script>document.getElementById('out').textContent = 'done';</script>"#;
+        let Some(dom) = run_page("rpnt-loop", rules, "https://news.example/", body) else { return };
+        assert_eq!(result(&dom), "done");
+    }
 }
