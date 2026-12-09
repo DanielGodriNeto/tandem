@@ -16,10 +16,37 @@
     return m ? Number(m[1]) * 60 + Number(m[2]) : null;
   };
 
+  const wrapDay = (m) => ((Math.round(m) % 1440) + 1440) % 1440;
+
+  /* Sunrise and sunset of `date` at (lat, lon), as minutes after local midnight (the machine's time zone).
+     NOAA's general solar calculation: within a few minutes, up to about ten at high latitudes in winter. null when the sun does not rise or set that day. */
+  function sunTimes(lat, lon, date) {
+    if (!Number.isFinite(lat) || !Number.isFinite(lon) || Math.abs(lat) > 90 || Math.abs(lon) > 180) return null;
+    const rad = Math.PI / 180;
+    const day = Math.round((Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()) - Date.UTC(date.getFullYear(), 0, 0)) / 864e5);
+    const g = (2 * Math.PI / 365) * (day - 1);
+    const eqt = 229.18 * (0.000075 + 0.001868 * Math.cos(g) - 0.032077 * Math.sin(g) - 0.014615 * Math.cos(2 * g) - 0.040849 * Math.sin(2 * g));
+    const decl = 0.006918 - 0.399912 * Math.cos(g) + 0.070257 * Math.sin(g) - 0.006758 * Math.cos(2 * g) + 0.000907 * Math.sin(2 * g) - 0.002697 * Math.cos(3 * g) + 0.00148 * Math.sin(3 * g);
+    const cosH = Math.cos(90.833 * rad) / (Math.cos(lat * rad) * Math.cos(decl)) - Math.tan(lat * rad) * Math.tan(decl);
+    if (cosH > 1 || cosH < -1) return null;
+    const ha = Math.acos(cosH) / rad;
+    const offset = -date.getTimezoneOffset();
+    return { rise: wrapDay(720 - 4 * (lon + ha) - eqt + offset), set: wrapDay(720 - 4 * (lon - ha) - eqt + offset) };
+  }
+
+  /* [light, dark] in minutes: the sun's times when the schedule follows the sun and the place is known, else the fixed times. */
+  function scheduleMinutes(sch, now) {
+    if (sch.mode === "sun" && sch.place) {
+      const sun = sunTimes(Number(sch.place.lat), Number(sch.place.lon), now);
+      if (sun) return [sun.rise, sun.set];
+    }
+    return [toMinutes(sch.light), toMinutes(sch.dark)];
+  }
+
   /* Dark from `dark` until `light` (the window may cross midnight). null when the schedule is off or invalid. */
   function scheduledDark(sch, now) {
     if (!sch || !sch.enabled) return null;
-    const light = toMinutes(sch.light), dark = toMinutes(sch.dark);
+    const [light, dark] = scheduleMinutes(sch, now);
     if (light == null || dark == null || light === dark) return null;
     const m = now.getHours() * 60 + now.getMinutes();
     return light < dark ? m >= dark || m < light : m >= dark && m < light;
@@ -50,5 +77,5 @@
     setInterval(() => apply(T.store.settings()), 60000); // follows the theme schedule
   }
 
-  T.theme = { apply, watchSystem, inkFor, scheduledDark };
+  T.theme = { apply, watchSystem, inkFor, scheduledDark, sunTimes };
 })((window.T = window.T || {}));

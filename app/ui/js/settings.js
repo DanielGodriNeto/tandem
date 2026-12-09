@@ -88,6 +88,34 @@
     return h("div", { style: { display: "flex", gap: "1rem", flexWrap: "wrap" } }, time("themeSchedule.light", "Claro às"), time("themeSchedule.dark", "Escuro às"));
   }
 
+  /* "Follow the sun": the city goes to Open-Meteo's geocoder once; only its name and position are kept. */
+  function sunCtl() {
+    const place = get("themeSchedule.place");
+    const following = get("themeSchedule.mode") === "sun" && !!place;
+    const city = h("input", { class: "field", value: (place && place.name) || get("startPage.city") || "", placeholder: "Cidade", "aria-label": "Cidade", style: { width: "12rem" } });
+    const find = async () => {
+      const name = city.value.trim();
+      if (!name) return T.toast.show("Digite uma cidade");
+      try {
+        const g = await (await fetch("https://geocoding-api.open-meteo.com/v1/search?name=" + encodeURIComponent(name) + "&count=1")).json();
+        const p = g.results && g.results[0];
+        if (!p) return T.toast.show("Cidade \"" + name + "\" não encontrada");
+        S.updateSettings((s) => { s.themeSchedule.place = { name: p.name, lat: p.latitude, lon: p.longitude }; s.themeSchedule.mode = "sun"; });
+        lastKey = keyOf();
+        renderMain(true);
+      } catch (e) {
+        T.toast.show("Sem conexão com o Open-Meteo");
+      }
+    };
+    const sun = place ? T.theme.sunTimes(Number(place.lat), Number(place.lon), new Date()) : null;
+    const hhmm = (m) => String(Math.floor(m / 60)).padStart(2, "0") + ":" + String(m % 60).padStart(2, "0");
+    const note = following ? (sun ? "Hoje: claro às " + hhmm(sun.rise) + ", escuro às " + hhmm(sun.set) + "." : "O sol não nasce ou não se põe hoje aqui; valem os horários fixos.") : "";
+    return h("div", { style: { display: "flex", gap: ".5rem", flexWrap: "wrap", alignItems: "center" } }, city,
+      h("button", { class: "btn", onClick: find }, following ? "Atualizar" : "Localizar e ligar"),
+      following ? h("button", { class: "btn ghost", onClick: () => { set("themeSchedule.mode", "fixed"); renderMain(true); } }, "Voltar aos horários fixos") : null,
+      note ? h("span", { style: { color: "var(--text-3)" } }, note) : null);
+  }
+
   function bgCtl() {
     const wrap = h("div", { class: "bg-opts" });
     const paint = () => wrap.querySelectorAll(".bg-sw").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.bg === (get("startPage.background") || "default"))));
@@ -254,6 +282,7 @@
       R({ label: "Tema", desc: "Sistema segue o modo do Windows.", type: "seg", path: "theme", options: [["dark", "Escuro"], ["light", "Claro"], ["system", "Sistema"]] }),
       R({ label: "Agendar tema", desc: "Troca entre claro e escuro nos horários abaixo e ignora a escolha de tema acima.", type: "toggle", path: "themeSchedule.enabled" }),
       R({ label: "Horários do tema", desc: "Claro a partir da primeira hora, escuro a partir da segunda.", type: "custom", kw: "agendar horário claro escuro schedule", render: scheduleCtl }),
+      R({ label: "Seguir o sol", desc: "Em vez dos horários fixos, troca ao nascer e ao pôr do sol da cidade. O nome da cidade vai ao Open-Meteo, que devolve a posição; só o nome e a posição ficam guardados.", type: "custom", col: true, kw: "sol nascer por do sol sunrise sunset agendar tema", render: sunCtl }),
       R({ label: "Cor de destaque", desc: "Usada em abas ativas, foco e botões principais.", type: "custom", col: true, kw: "accent cor", render: accentCtl }),
       R({ label: "Densidade", desc: "Compacta reduz alturas de barras e listas.", type: "seg", path: "density", options: [["comfortable", "Confortável"], ["compact", "Compacta"]] }),
       R({ label: "Zoom da interface", desc: "Escala toda a interface, não as páginas.", type: "slider", path: "uiZoom", min: 80, max: 150, step: 5, to: (v) => Math.round(v * 100), from: (v) => v / 100, fmt: (v) => v + "%" }),
