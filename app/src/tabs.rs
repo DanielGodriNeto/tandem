@@ -96,6 +96,8 @@ pub struct Tabs {
     panel_open: Option<u32>,
     /// Where the UI put the panel body; `None` until it reports.
     panel_rect: Option<Bounds>,
+    /// A UI overlay (menu, dropdown, dialog) covers the page area: every page view is hidden.
+    overlay: bool,
 }
 
 /// One open web panel: its list id and its Chromium view.
@@ -120,6 +122,7 @@ impl Tabs {
             panels: Vec::new(),
             panel_open: None,
             panel_rect: None,
+            overlay: false,
         }
     }
 
@@ -387,7 +390,7 @@ impl Tabs {
 
     /// Tabs on screen now with the rect each one fills.
     fn shown_views(&self) -> Vec<(usize, Bounds)> {
-        let Some(area) = self.layout else { return Vec::new() };
+        let Some(area) = self.layout.filter(|_| !self.overlay) else { return Vec::new() };
         let members = self.tile_members();
         if members.contains(&self.active) {
             let rects = tile::layout(area, members.len(), &self.tile.split_for(members.len()));
@@ -424,7 +427,7 @@ impl Tabs {
 
     /// Shows the web panel view in the rect the UI reported, or hides it.
     fn sync_panel(&self) {
-        let rect = self.panel_rect.filter(|r| r.width >= 1.0 && r.height >= 1.0);
+        let rect = self.panel_rect.filter(|r| !self.overlay && r.width >= 1.0 && r.height >= 1.0);
         for panel in &self.panels {
             match rect.filter(|_| self.panel_open == Some(panel.id)) {
                 Some(rect) => {
@@ -627,6 +630,15 @@ impl Tabs {
         }
         self.layout = Some(bounds);
         self.factory.bounds.set(bounds);
+        self.sync_views();
+    }
+
+    /// The UI opened or closed an overlay over the page area: hide or restore the page views.
+    pub fn set_overlay(&mut self, open: bool) {
+        if self.overlay == open {
+            return;
+        }
+        self.overlay = open;
         self.sync_views();
     }
 

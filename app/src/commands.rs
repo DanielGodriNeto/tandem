@@ -62,6 +62,7 @@ pub enum UiCommand {
     /// Turns web panel `id`'s phone layout on or off.
     WebpanelMobile { id: u32, mobile: bool },
     /// Where the UI put the web panel body; height 0 hides the view.
+    Overlay { open: bool },
     PanelLayout { x: f64, y: f64, width: f64, height: f64 },
     Untile,
     /// Captures the active page: `area` hands the picture to the UI to crop, `copy` to put on
@@ -110,7 +111,7 @@ impl UiCommand {
 
     /// Commands that change nothing the UI shows.
     pub fn is_silent(&self) -> bool {
-        matches!(self, Self::Layout { .. } | Self::PanelLayout { .. } | Self::TileResize { .. } | Self::PageMenuClose)
+        matches!(self, Self::Layout { .. } | Self::Overlay { .. } | Self::PanelLayout { .. } | Self::TileResize { .. } | Self::PageMenuClose)
     }
 }
 
@@ -145,6 +146,7 @@ impl Model {
             C::WebpanelClose => self.tabs.close_panel(),
             C::WebpanelZoom { id, level } => self.zoom_webpanel(id, level),
             C::WebpanelMobile { id, mobile } => self.mobile_webpanel(id, mobile),
+            C::Overlay { open } => self.tabs.set_overlay(open),
             C::PanelLayout { x, y, width, height } => self.tabs.set_panel_rect(Bounds { x, y, width, height }),
             C::Capture { area, full, copy } => return self.capture(full.unwrap_or(false), area.unwrap_or(false), copy.unwrap_or(false)),
             C::Print => return self.print(),
@@ -597,5 +599,13 @@ mod tests {
     fn only_layout_is_silent() {
         assert!(parse(r#"{"cmd":"layout","x":0,"y":0,"width":1,"height":1}"#).unwrap().is_silent());
         assert!(!parse(r#"{"cmd":"ready"}"#).unwrap().is_silent());
+    }
+
+    #[test]
+    fn overlay_command_parses_and_is_silent() {
+        let cmd = parse(r#"{"cmd":"overlay","open":true}"#).unwrap();
+        assert!(matches!(cmd, UiCommand::Overlay { open: true }));
+        assert!(cmd.is_silent());
+        assert!(parse(r#"{"cmd":"overlay"}"#).is_none());
     }
 }

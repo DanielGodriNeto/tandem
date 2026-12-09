@@ -20,6 +20,7 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
 |---|---|---|
 | `ready` | | core replies with a full `onState` |
 | `layout` | `x, y, width, height` (CSS px, relative to window) | content rect for engine views |
+| `overlay` | `open` | the UI draws a menu, dropdown or dialog over the page area (`open: true`) or closed it. The core hides every page view and the web panel view while it is open and shows them again on `false`; the `layout` rects do not change, so pages are not resized. Sent only when the state changes |
 | `navigate` | `text` | URL or search text, active tab |
 | `new_tab` | `url?` | default `tandem://start` |
 | `select` | `id` | |
@@ -54,7 +55,7 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
 | `webpanel_close` | | hides the open web panel; its view keeps running in the background so its unread count updates |
 | `webpanel_zoom` | `id, level` | panel page zoom, 0.25 to 3.0, saved with the panel |
 | `webpanel_mobile` | `id, mobile` | asks the site for its phone layout (Android Chrome user agent) and reloads; saved with the panel |
-| `panel_layout` | `x, y, width, height` | where the web panel body is, in the same units as `layout`; height 0 hides the view (sent while overlays are open or no web panel is shown) |
+| `panel_layout` | `x, y, width, height` | where the web panel body is, in the same units as `layout`; height 0 hides the view (sent when no web panel is shown) |
 | `mute` | `id, muted` | mute or unmute the sound of tab `id`. Chromium tabs with an engine only: others get a toast. The state is read back from the page, so the next snapshot shows `muted` |
 | `session_save` | `name, workspace?` | saves the open tabs (or only those of `workspace`) as a named session in `sessions.json`. Same name (ignoring case) replaces. Only http, https and tandem URLs are kept; at most 300 tabs per session and 50 sessions. Agent tabs are never saved. Toast with the result |
 | `session_open` | `id` | adds the saved tabs after the open ones (hibernated, the saved active tab is shown); recreates its workspaces. Nothing is closed |
@@ -152,6 +153,7 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
   "enginePolicy": "auto" | "servo" | "chromium",
   "hibernateMinutes": 15,            // 0 = never
   "autoGroup": true,
+  "showTechDetails": false,          // UI only: engine badge, status bar engine name and memory pill
   "restoreSession": true,
   "adblock": "off" | "trackers" | "ads",   // blocker mode; core reads it as a string, anything else means off
   "pdfOrientation": "portrait" | "landscape",   // Save as PDF layout; anything else means portrait

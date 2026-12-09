@@ -1,10 +1,10 @@
 (function (T) {
   "use strict";
-  let el = null, holds = 0, last = "", lastPanel = "", raf = 0;
+  let el = null, holds = 0, last = "", lastPanel = "", lastOverlay = false, raf = 0;
 
   function rect() {
     const r = el.getBoundingClientRect();
-    return { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: holds > 0 ? 0 : Math.round(r.height) };
+    return { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) };
   }
 
   const panelHost = () => document.querySelector("#panel .wp-host");
@@ -14,7 +14,7 @@
     const host = panelHost();
     if (!host) return { x: 0, y: 0, width: 0, height: 0 };
     const r = host.getBoundingClientRect();
-    return { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: holds > 0 ? 0 : Math.round(r.height) };
+    return { x: Math.round(r.left), y: Math.round(r.top), width: Math.round(r.width), height: Math.round(r.height) };
   }
 
   function syncPanel() {
@@ -25,8 +25,17 @@
     T.ipc.send("panel_layout", r);
   }
 
+  /* While an overlay covers a page view the core hides the views; the rects stay untouched. */
+  function syncOverlay() {
+    const open = holds > 0;
+    if (open === lastOverlay) return;
+    lastOverlay = open;
+    T.ipc.send("overlay", { open });
+  }
+
   function sync() {
     if (!el) return;
+    syncOverlay();
     syncPanel();
     const r = rect();
     const key = [r.x, r.y, r.width, r.height].join(",");
