@@ -48,7 +48,8 @@ T_TEST(async () => {
   assert(items.some((t) => t.includes('Sugerido por: wikipedia, browser, docs, css')), 'menu explains the suggestion: ' + items);
   d.querySelector('.menu [role=menuitem]').click();
   T.ipc.send = orig;
-  assert(sent.length && sent.every(([c, p]) => c === 'set_group' && p.group === 'Estudos'), 'accept keeps the group: ' + JSON.stringify(sent));
+  const groupMsgs = sent.filter(([c]) => c === 'set_group'); // overlay bounds messages may interleave
+  assert(groupMsgs.length && groupMsgs.every(([, p]) => p.group === 'Estudos'), 'accept keeps the group: ' + JSON.stringify(sent));
 
   // the tab's own menu explains the suggestion and undoes it with one click
   const suggestedEl = [...bar.querySelectorAll('.tab')].find((n) => T.store.get().tabs.some((t) => String(t.id) === n.dataset.id && t.groupSuggested));
