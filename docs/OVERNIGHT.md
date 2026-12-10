@@ -61,3 +61,11 @@ Podem rodar em paralelo (trilhas sem arquivo em comum):
 - D: P4 (cache do bloqueador).
 
 Em série, por disputarem `tabs.rs`, `settings.js` ou `webview2_ext.rs`: M2, P4.2, S2, S1, P3, P5, M1b, M3, S3, S5, S4, P6, P7, S6, S7, S8.
+
+### 2026-12-10: abertura rápida e hibernação (retomada)
+- Estado ao retomar: árvore limpa, 3 commits locais sem push (hibernação e rastro de abertura), nenhum processo vivo. `rustc 1.100.1` responde; build e testes rodam (o Avast não bloqueou desta vez).
+- Testes: 442 passam, 0 falham, 1 ignorado.
+- Abertura (TANDEM_TRACE_STARTUP, 6 execuções, perfil temporário): primeira janela em 166-183 ms; app pronto em 849-953 ms (1258 ms na primeira execução fria). Os ~4,8 s antes do main() sumiram; eram o antivírus examinando o exe recém-gerado (não reproduzidos agora). Gasto interno: WebView2 da UI 420-550 ms, host do Servo 330-550 ms. Meta de 1,5 s atingida sem mudar código. Criar o host do Servo sob demanda cortaria ~330 ms, mas exige `ActiveEventLoop` fora dos eventos; ficou como item da Parte 7 (P3). Não foi mexido no perfil release (LTO exige rebuild de horas do Servo; sem ganho provado).
+- Hibernação: páginas Chromium escondidas há 1 min (e sem som) recebem TrySuspend; reabrir a aba ou `eval` chama Resume; descarga total cai de 15 para 10 min. Medido: memória privada de 3 abas (2 escondidas) 482 MB aos 25 s e 338 MB aos 195 s (-30%), CPU ociosa 1,6%. Não é um A/B com a função desligada.
+- Revisão cruzada (verify.ps1) apontou: o tempo ocioso só era carimbado a cada 30 s, então uma aba podia suspender com ~31 s escondida, e abas lado a lado ficavam com carimbo velho. Corrigido: `touch_shown` carimba as abas na tela em `activate`, `untile` e no tick.
+- Limite conhecido: suspender vale mesmo com a hibernação do usuário em 0 (nunca); abas fixadas não são suspensas.
