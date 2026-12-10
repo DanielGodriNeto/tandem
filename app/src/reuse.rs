@@ -168,10 +168,20 @@ pub fn today() -> u32 {
     (secs / 86_400) as u32
 }
 
-/// Deletes the saved file (the "clear history" action).
+/// Deletes the saved file and its leftovers (the "clear history" action).
 pub fn erase() {
     if let Some(file) = store::path(FILE_NAME) {
-        let _ = std::fs::remove_file(file);
+        erase_at(&file);
+    }
+}
+
+/// Removes `file` plus the `.corrupt` copy (set aside by `load`) and the `.tmp` copy (left by a
+/// crash mid-save); both can hold site names.
+fn erase_at(file: &std::path::Path) {
+    for suffix in ["", ".corrupt", ".tmp"] {
+        let mut name = file.as_os_str().to_owned();
+        name.push(suffix);
+        let _ = std::fs::remove_file(std::path::PathBuf::from(name));
     }
 }
 
@@ -311,5 +321,29 @@ mod tests {
         assert!(!r.take_dirty());
         let back = Reuse::from_json(&r.to_json());
         assert_eq!(back.probability("https://alpha-example.com/"), r.probability("https://alpha-example.com/"));
+    }
+
+    #[test]
+    fn the_registrable_domain_follows_the_public_suffix_list() {
+        assert_eq!(site_of("https://www.bbc.co.uk/news").as_deref(), Some("bbc.co.uk"));
+        assert_eq!(site_of("https://a.b.gov.br/x").as_deref(), Some("b.gov.br"));
+        assert_eq!(site_of("https://loja.empresa.com.br/").as_deref(), Some("empresa.com.br"));
+        assert_eq!(site_of("https://Example.COM./").as_deref(), Some("example.com"));
+        assert_eq!(site_of("https://co.uk/"), None);
+        assert_eq!(site_of("http://[::1]/"), None);
+        assert_eq!(site_of("http://192.168.0.1/"), None);
+    }
+
+    #[test]
+    fn erasing_removes_the_file_and_its_leftovers() {
+        let dir = std::env::temp_dir().join(format!("tandem-reuse-test-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let file = dir.join(FILE_NAME);
+        for name in [FILE_NAME, "site-reuse.json.corrupt", "site-reuse.json.tmp"] {
+            std::fs::write(dir.join(name), "{}").unwrap();
+        }
+        erase_at(&file);
+        assert_eq!(std::fs::read_dir(&dir).unwrap().count(), 0);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 }
