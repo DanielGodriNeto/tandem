@@ -33,7 +33,7 @@ pub struct Candidate {
 
 impl Candidate {
     /// Could be unloaded: a web tab nobody is looking at, holding nothing the user would miss.
-    fn unloadable(&self) -> bool {
+    pub fn unloadable(&self) -> bool {
         self.live_web && !self.active && !self.pinned && !self.audible && !self.dirty
     }
 }
@@ -122,6 +122,19 @@ mod tests {
 
     fn plan_for(tabs: &[Candidate], now: Instant, used_mb: u64, ceiling_mb: u64, downloading: bool) -> Plan {
         plan(tabs, now, 15, used_mb, ceiling_mb, downloading)
+    }
+
+    #[test]
+    fn free_memory_candidates_skip_protected_tabs() {
+        let now = Instant::now();
+        let mut protected = [tab(1, 0, now), tab(2, 0, now), tab(3, 0, now), tab(4, 0, now), tab(5, 0, now)];
+        protected[0].active = true;
+        protected[1].pinned = true;
+        protected[2].audible = true;
+        protected[3].dirty = true;
+        protected[4].live_web = false;
+        assert!(protected.iter().all(|c| !c.unloadable()));
+        assert!(tab(6, 0, now).unloadable());
     }
 
     #[test]

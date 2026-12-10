@@ -283,10 +283,9 @@
       h("button", { class: "btn", onClick: hibernateIdle }, T.icon("moon", 14), "Hibernar abas inativas"));
   }
 
+  // The app decides which tabs may sleep (not active, pinned, tiled, playing sound, in a download or with unsent form text) and reports why none did.
   function hibernateIdle() {
-    const idle = S.get().tabs.filter((t) => !t.active && !t.hibernated && !t.audible && t.engine !== "internal");
-    idle.forEach((t) => send("hibernate", { id: t.id }));
-    T.toast.show(idle.length ? idle.length + (idle.length === 1 ? " aba hibernada" : " abas hibernadas") : "Nenhuma aba para hibernar");
+    send("free_memory", {});
   }
 
   function memoryList(q) {

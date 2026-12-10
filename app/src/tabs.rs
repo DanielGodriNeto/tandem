@@ -1009,15 +1009,8 @@ impl Tabs {
         true
     }
 
-    /// Pauses hidden tabs and unloads the ones `hibernate::plan` picks: idle longer than
-    /// `minutes`, or the longest idle when `used_mb` is over `ceiling_mb`. Tabs with sound or
-    /// unsent form text stay, and so does everything while a download runs. True when any
-    /// engine was unloaded.
-    pub fn hibernate_idle(&mut self, minutes: u64, used_mb: u64, ceiling_mb: u64, downloading: bool) -> bool {
-        // Idle time counts from when a tab left the screen, not from when it was opened.
-        self.touch_shown();
-        let candidates: Vec<Candidate> = self
-            .tabs
+    fn candidates(&self) -> Vec<Candidate> {
+        self.tabs
             .iter()
             .enumerate()
             .map(|(i, t)| Candidate {
@@ -1030,7 +1023,27 @@ impl Tabs {
                 dirty: t.engine.as_ref().is_some_and(|e| e.form_dirty()),
                 reuse: self.reuse.probability(&t.url),
             })
-            .collect();
+            .collect()
+    }
+
+    /// Unloads every background tab that may be unloaded (not active, pinned, tiled, playing
+    /// sound or holding unsent form text); nothing while a download runs. Returns how many.
+    pub fn free_memory(&mut self, downloading: bool) -> usize {
+        if downloading {
+            return 0;
+        }
+        let ids: Vec<u32> = self.candidates().iter().filter(|c| c.unloadable()).map(|c| c.id).collect();
+        ids.into_iter().filter(|&id| self.hibernate(id)).count()
+    }
+
+    /// Pauses hidden tabs and unloads the ones `hibernate::plan` picks: idle longer than
+    /// `minutes`, or the longest idle when `used_mb` is over `ceiling_mb`. Tabs with sound or
+    /// unsent form text stay, and so does everything while a download runs. True when any
+    /// engine was unloaded.
+    pub fn hibernate_idle(&mut self, minutes: u64, used_mb: u64, ceiling_mb: u64, downloading: bool) -> bool {
+        // Idle time counts from when a tab left the screen, not from when it was opened.
+        self.touch_shown();
+        let candidates = self.candidates();
         let plan = hibernate::plan(&candidates, Instant::now(), minutes, used_mb, ceiling_mb, downloading);
         for id in plan.suspend {
             if let Some(engine) = self.position(id).and_then(|i| self.tabs[i].engine.as_ref()) {
