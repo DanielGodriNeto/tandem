@@ -295,6 +295,17 @@
   }
 
   /* ---------- context menu ---------- */
+  /* For a tab the model grouped: why, and a one-click undo (this also teaches the model). */
+  function suggestionItems(t) {
+    if (!t.group || !t.groupSuggested) return [];
+    const why = whyText([t]);
+    return [
+      ...(why ? [{ label: why, disabled: true }] : []),
+      { label: "Desfazer sugestão", icon: "close", onClick: () => send("set_group", { id: t.id, group: null }) },
+      { sep: true },
+    ];
+  }
+
   function tabMenu(t, x, y) {
     const st = S.get(), ws = S.allWorkspaces();
     const groupSub = st.groups.map((g) => ({ label: g.name, color: g.color, onClick: () => send("set_group", { id: t.id, group: g.name }) }))
@@ -302,6 +313,7 @@
     const wsSub = ws.filter((w) => w !== S.tabWs(t)).map((w) => ({ label: w, icon: "layers", onClick: () => send("set_workspace", { id: t.id, workspace: w }) }));
     const internal = t.engine === "internal";
     T.menus.show([
+      ...suggestionItems(t),
       { label: t.pinned ? "Desafixar aba" : "Fixar aba", icon: "pin", onClick: () => send("pin", { id: t.id, pinned: !t.pinned }) },
       { label: t.muted ? "Reativar o som da aba" : "Silenciar aba", icon: t.muted ? "sound" : "muted", disabled: !t.audible && !t.muted, onClick: () => send("mute", { id: t.id, muted: !t.muted }) },
       t.tiled
@@ -352,12 +364,20 @@
     return by;
   }
 
+  /* "Sugerido por: github, rust" from the words the model reported for these tabs; null when it reported none. */
+  function whyText(list) {
+    const words = [...new Set(list.flatMap((t) => t.groupWhy || []))];
+    return words.length ? "Sugerido por: " + words.join(", ") : null;
+  }
+
   function suggestMenu(btn, by) {
     const items = [{ header: "Sugestão de grupos" }];
     by.forEach((list, name) => {
       const n = list.length + (list.length === 1 ? " aba" : " abas");
       items.push({ label: "Agrupar em “" + name + "” (" + n + ")", icon: "check", onClick: () => list.forEach((t) => send("set_group", { id: t.id, group: name })) });
       items.push({ label: "Não agrupar", icon: "close", onClick: () => list.forEach((t) => send("set_group", { id: t.id, group: null })) });
+      const why = whyText(list);
+      if (why) items.push({ label: why, disabled: true });
     });
     T.menus.showAt(btn, items);
   }

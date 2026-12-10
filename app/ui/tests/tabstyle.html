@@ -45,9 +45,23 @@ T_TEST(async () => {
   await wait(200);
   const items = [...d.querySelectorAll('.menu [role=menuitem]')].map((n) => n.textContent);
   assert(items.some((t) => t.includes('Agrupar em')) && items.some((t) => t.includes('Não agrupar')), 'menu offers accept and decline: ' + items);
+  assert(items.some((t) => t.includes('Sugerido por: wikipedia, browser, docs, css')), 'menu explains the suggestion: ' + items);
   d.querySelector('.menu [role=menuitem]').click();
   T.ipc.send = orig;
   assert(sent.length && sent.every(([c, p]) => c === 'set_group' && p.group === 'Estudos'), 'accept keeps the group: ' + JSON.stringify(sent));
+
+  // the tab's own menu explains the suggestion and undoes it with one click
+  const suggestedEl = [...bar.querySelectorAll('.tab')].find((n) => T.store.get().tabs.some((t) => String(t.id) === n.dataset.id && t.groupSuggested));
+  suggestedEl.dispatchEvent(new w.MouseEvent('contextmenu', { bubbles: true, clientX: 40, clientY: 40 }));
+  await wait(200);
+  const tabItems = [...d.querySelectorAll('.menu [role=menuitem]')];
+  assert(tabItems.some((n) => /^Sugerido por: \w+/.test(n.textContent)), 'tab menu explains: ' + tabItems.map((n) => n.textContent));
+  const undone = [];
+  T.ipc.send = (c, p) => { undone.push([c, p]); };
+  tabItems.find((n) => n.textContent.includes('Desfazer sugestão')).click();
+  T.ipc.send = orig;
+  assert(undone.length === 1 && undone[0][0] === 'set_group' && undone[0][1].group === null, 'undo ungroups: ' + JSON.stringify(undone));
+  T.menus.close();
 
   // tab menu carries the stack actions now that the chip is gone
   const inStack = stack.querySelector('.tab');
