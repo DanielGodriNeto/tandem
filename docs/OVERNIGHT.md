@@ -82,3 +82,10 @@ Em série, por disputarem `tabs.rs`, `settings.js` ou `webview2_ext.rs`: M2, P4.
 - Risco aceito: o adblock 0.13.6 não verifica o flatbuffer. Quem escreve em %APPDATA% pode injetar regras.
 - verify.ps1 sem veredito (exit 2, o Antigravity sem permissão de leitura). Substituído por uma revisão Claude.
 - Não feito: medir a partida completa do app; refazer o cache em background quando só os scriptlets mudam.
+
+### 2026-12-10: trilha de medição P1, P2, P8 (entregue)
+- P1: os ~4,8 s de partida não se reproduzem. O primeiro início de um exe recém-gerado leva 442 ms. Suspeita de antivírus, não provada.
+- P2: strip ganha só 42 KB e não foi adotado. LTO e codegen-units não foram medidos, porque recompilam o Servo por horas.
+- P8: o bench-gate tem a linha de base e as correções da revisão (exit 2 e limpeza).
+- O bench-gate depende de `~/.claude/scripts/stealth-run.ps1`, que fica fora do repo.
+- O verify.ps1 falhou duas vezes com exit 2 por erro de aspas no agy. A revisão Claude cobriu.
