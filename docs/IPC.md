@@ -163,6 +163,8 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
   "searchEngine": "duckduckgo" | "google" | "bing" | "brave" | "startpage",
   "enginePolicy": "auto" | "servo" | "chromium",
   "hibernateMinutes": 10,            // 0 = never
+  "proxyMode": "system" | "none" | "manual",   // read once at start; a change needs a restart
+  "proxyServer": "host:port",        // manual only; http proxy, no credentials, bad value = system proxy
   "autoGroup": true,
   "searchSuggest": false,            // search suggestions: sends what is typed to the search engine; off until the user turns it on
   "showTechDetails": false,          // UI only: engine badge, status bar engine name and memory pill

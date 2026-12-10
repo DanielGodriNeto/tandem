@@ -59,6 +59,31 @@
     return i;
   }
 
+  /* Same rule as net_proxy.rs: host:port or http://host:port, no user name, password or path. */
+  const PROXY_RE = /^(?:http:\/\/)?([a-z0-9][a-z0-9.-]*):([1-9][0-9]{0,4})$/i;
+  const validProxy = (text) => { const m = PROXY_RE.exec(text); return !!m && Number(m[2]) <= 65535 && !m[1].endsWith(".") && !m[1].endsWith("-"); };
+
+  function proxyCtl() {
+    const sel = h("select", { class: "field", "aria-label": "Proxy" }, [["system", "Usar o proxy do Windows"], ["none", "Sem proxy"], ["manual", "Proxy manual"]].map(([v, l]) => h("option", { value: v }, l)));
+    sel.value = get("proxyMode") || "system";
+    const input = h("input", { class: "field", style: { width: "14rem" }, value: get("proxyServer") || "", placeholder: "proxy.empresa.com:8080", "aria-label": "Endereço do proxy", spellcheck: false });
+    const err = h("span", { class: "net-err", role: "alert" });
+    const check = () => {
+      const text = input.value.trim();
+      err.textContent = text && !validProxy(text) ? "Use endereço:porta, sem usuário, senha ou caminho." : "";
+      return !err.textContent;
+    };
+    input.addEventListener("change", () => {
+      if (check()) set("proxyServer", input.value.trim());
+      else if (sel.value === "manual") { sel.value = "system"; set("proxyMode", "system"); }
+    });
+    sel.addEventListener("change", () => {
+      if (sel.value === "manual" && (!input.value.trim() || !check())) { sel.value = "system"; err.textContent = err.textContent || "Digite o endereço do proxy primeiro."; return set("proxyMode", "system"); }
+      set("proxyMode", sel.value);
+    });
+    return h("div", { class: "ctl", style: { display: "flex", gap: ".5rem", alignItems: "center", flexWrap: "wrap" } }, sel, input, err);
+  }
+
   function optsCtl(r) {
     const wrap = h("div", { class: "opts" });
     const paint = () => wrap.querySelectorAll(".opt").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.v === get(r.path))));
@@ -422,6 +447,10 @@
       R({ label: "Permissões dos sites", desc: "Câmera, microfone, localização, notificações e área de transferência. O padrão é perguntar; só aparece aqui o que você pediu para lembrar. Limpar ao fechar só apaga isto se você marcar a opção.", type: "custom", col: true, kw: "permissões permissao camera microfone localizacao notificacoes clipboard revogar sites", render: permissionsCtl }),
       R({ label: "Histórico de navegação", desc: "Apaga todas as páginas visitadas. Não dá para desfazer.", type: "custom", kw: "limpar clear history", render: privacyCtl }),
       R({ label: "Ícones dos sites", desc: "Os favicons vêm do DuckDuckGo (icons.duckduckgo.com), que recebe o domínio de cada site que você abre. O clima, se ativo, envia a cidade ao Open-Meteo.", type: "info" }),
+    ] },
+    { id: "rede", title: "Rede", icon: "shield", lead: "Como o Godri chega à internet.", rows: [
+      R({ label: "Proxy", desc: "Escolha o proxy do Windows (padrão), nenhum, ou um proxy HTTP seu. Vale para as abas Chromium e Servo, para sugestões e para listas. Você precisa reiniciar o Godri para a mudança valer. Endereços locais não passam pelo proxy.", type: "custom", col: true, kw: "proxy rede http empresa escola vpn", render: proxyCtl }),
+      R({ label: "Aviso", desc: "Com um proxy manual, todo o seu tráfego passa por quem o administra, que pode ver os sites que você abre. Use só um proxy em que você confia. Usuário e senha de proxy não são aceitos aqui.", type: "info" }),
     ] },
     { id: "ia", title: "IA (agentes)", icon: "shield", lead: "Deixe um agente de IA controlar abas do Godri por uma CLI local.", rows: [
       R({ label: "Modo IA", desc: "Desligado por padrão. Ligado, qualquer programa seu com o token local pode abrir e controlar abas do espaço Agentes. Essas abas usam os seus logins reais: a IA pode agir como você nos sites em que você está logado. Ligue só se confiar no agente.", type: "toggle", path: "agentMode", kw: "ia agente agent claude cli token" }),
