@@ -70,6 +70,16 @@ impl NetProxy {
         }
     }
 
+    /// `curl` arguments: `curl.exe` follows the proxy variables, not Windows, so "none" must switch
+    /// them off and "manual" must name the proxy. The system mode leaves curl as it is.
+    pub fn curl_args(&self) -> Vec<String> {
+        match self {
+            Self::System => Vec::new(),
+            Self::Direct => vec!["--noproxy".into(), "*".into()],
+            Self::Manual(proxy) => vec!["--proxy".into(), proxy.uri()],
+        }
+    }
+
     /// `(http proxy, https proxy)` for Servo; `None` leaves Servo's own defaults.
     pub fn servo_uris(&self) -> Option<(String, String)> {
         match self {
@@ -140,11 +150,38 @@ mod tests {
             "pro xy.example:80",
             "proxy.example:80 --no-sandbox",
             "proxy.example:80;other:81",
+            "proxy.example:80,other:81",
+            "proxy.example:80\n--no-sandbox",
+            "proxy.example:80\r\n--no-sandbox",
+            "\"proxy.example\":80",
+            "'proxy.example':80",
+            "proxy.example:80--no-sandbox",
+            "http://http://proxy.example:80",
+            "pr\u{043e}xy.example:80",
+            "proxy.ex\u{00e4}mple:80",
+            "[::1]:8080",
+            "http://[::1]:8080",
+            "::1:8080",
             "--proxy-pac-url=x:80",
             "",
         ] {
             assert_eq!(Proxy::parse(bad), None, "{bad:?}");
         }
+    }
+
+    #[test]
+    fn a_valid_value_can_only_become_one_argument() {
+        let arg = NetProxy::from_settings(Some("manual"), Some("--no-sandbox:80")).chromium_arg().expect("arg");
+        assert_eq!(arg, "--proxy-server=http://--no-sandbox:80");
+        assert!(!arg.contains(char::is_whitespace));
+    }
+
+    #[test]
+    fn curl_follows_the_mode() {
+        assert!(NetProxy::System.curl_args().is_empty());
+        assert_eq!(NetProxy::Direct.curl_args(), ["--noproxy", "*"]);
+        let manual = NetProxy::from_settings(Some("manual"), Some("p.example:8080"));
+        assert_eq!(manual.curl_args(), ["--proxy", "http://p.example:8080"]);
     }
 
     #[test]
