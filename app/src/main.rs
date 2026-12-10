@@ -215,10 +215,46 @@ struct Browser {
     model: Model,
     /// Last session JSON written, to skip identical writes.
     saved_session: String,
+    /// The exit-time clear began: the session is never written again.
+    exiting: bool,
     /// Rate limit for gesture-opened tabs.
     gestures: gesture::Gate,
     proxy: EventLoopProxy<UserEvent>,
 }
+
+/// The real steps of the exit-time clear on the running browser.
+struct ExitClear<'a> {
+    browser: &'a mut Browser,
+    plan: clear_on_close::Plan,
+}
+
+impl clear_on_close::ExitSteps for ExitClear<'_> {
+    fn save_session(&mut self) {
+        self.browser.save_session();
+    }
+
+    fn hide_window(&mut self) {
+        self.browser.exiting = true;
+        self.browser.window.set_visible(false);
+    }
+
+    fn destroy_views(&mut self) -> bool {
+        let destroyed = self.browser.model.tabs.destroy_views();
+        clear_run::settle(VIEWS_SETTLE);
+        destroyed
+    }
+
+    fn clear_engine(&mut self) -> bool {
+        clear_run::clear_engine_blocking(&self.browser.ui, &self.plan, clear_on_close::WAIT_AT_EXIT)
+    }
+
+    fn erase_files(&mut self) {
+        clear_on_close::erase_files(&self.plan);
+    }
+}
+
+/// How long quitting keeps dispatching messages after the views were destroyed.
+const VIEWS_SETTLE: std::time::Duration = std::time::Duration::from_millis(300);
 
 /// The Godri tile, 64x64 RGBA, drawn by `scripts/make-icon.py`.
 fn app_icon() -> Option<winit::window::Icon> {
@@ -257,7 +293,7 @@ impl Browser {
         popup_layer::spawn_press_poller(move || {
             let _ = poll_proxy.send_event(UserEvent::PopupPress);
         });
-        let mut browser = Self { window, ui, ui_hwnd, popup_px: Vec::new(), model, saved_session: String::new(), gestures: gesture::Gate::default(), proxy };
+        let mut browser = Self { window, ui, ui_hwnd, popup_px: Vec::new(), model, saved_session: String::new(), exiting: false, gestures: gesture::Gate::default(), proxy };
         browser.lower_ui();
         startup_trace::mark("browser ready");
         browser
@@ -297,29 +333,28 @@ impl Browser {
     }
 
     /// The user quits. With "clear on close" on (and no other Godri on this profile), the plan is
-    /// written to the marker first, the window is hidden, and the engine is cleared with a
-    /// timeout. Finished: the Godri files go and the marker is removed. Timed out: the marker
-    /// stays and the next start clears before loading any tab.
+    /// saved (unless history is erased), written to the marker, the window is hidden, every page
+    /// view is destroyed, and only then the engine is cleared with a timeout. Finished: the Godri
+    /// files go and the marker is removed. Failed or timed out: the marker stays and the next
+    /// start clears before loading any tab.
     fn clear_before_exit(&mut self) {
         let waiting = self.model.permissions.borrow_mut().drain();
         permissions::deny_all(waiting);
-        use clear_on_close::{after_exit_in, erase_files, mark_pending_in, marker_path, may_clear, WAIT_AT_EXIT};
+        use clear_on_close::{marker_path, may_clear, run_exit_in};
         let Some(plan) = self.model.settings.clear_on_close() else { return };
         let Some(marker) = marker_path() else { return };
         if !may_clear(instance::is_first()) {
             return;
         }
-        mark_pending_in(&marker, &plan);
-        self.window.set_visible(false);
-        let finished = clear_run::clear_engine_blocking(&self.ui, &plan, WAIT_AT_EXIT);
-        if finished {
-            erase_files(&plan);
-        }
-        after_exit_in(&marker, finished);
+        run_exit_in(&marker, &plan, &mut ExitClear { browser: self, plan });
     }
 
-    /// Writes the open tabs to disk when they differ from the last write.
+    /// Writes the open tabs to disk when they differ from the last write. Never after the exit
+    /// clear began: that would put the URLs back.
     fn save_session(&mut self) {
+        if self.exiting {
+            return;
+        }
         let session = self.model.tabs.session();
         let Ok(json) = serde_json::to_string(&session) else { return };
         if json != self.saved_session {

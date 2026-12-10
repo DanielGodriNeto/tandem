@@ -2,11 +2,16 @@
 //! pure part: the plan, the marker that survives a clear that did not finish, and the rules for
 //! who may clear. The WebView2 call lives in `webview2_ext`, the wiring in `main`.
 //!
-//! Order of events, so nothing races:
-//! 1. On quit the plan is written to `pending-clear.json` BEFORE anything is erased.
-//! 2. The async WebView2 clear runs; the app waits for it, at most `WAIT_AT_EXIT`.
-//! 3. Done: the Godri files are erased and the marker is removed. Timed out: the marker stays.
-//! 4. On the next start, with a marker present, the clear runs (and finishes, at most
+//! Order of events, so nothing races (`run_exit_in` holds it):
+//! 1. The session is saved (only when `history` is off: with it on, the session is erased).
+//! 2. The plan is written to `pending-clear.json` BEFORE anything is erased.
+//! 3. Every page view (tabs, panels, agent tabs) is destroyed, so no page can write cookies or
+//!    storage while or after the clear runs. If that cannot be guaranteed the clear is skipped
+//!    and the marker stays.
+//! 4. The async WebView2 clear runs; the app waits for it, at most `WAIT_AT_EXIT`.
+//! 5. Done: the Godri files are erased and the marker is removed. Failed or timed out: the
+//!    marker stays.
+//! 6. On the next start, with a marker present, the clear runs (and finishes, at most
 //!    `WAIT_AT_START`) before the session is restored or any tab is created.
 //!
 //! Only the Godri profile is touched: the WebView2 profile of this app, and files under its own
@@ -131,6 +136,37 @@ pub fn after_exit_in(marker: &Path, finished: bool) {
     if finished {
         mark_done_in(marker);
     }
+}
+
+/// The side effects of an exit-time clear, in the order `run_exit_in` calls them.
+pub trait ExitSteps {
+    /// Writes the open tabs to disk.
+    fn save_session(&mut self);
+    /// Hides the window and stops any later session write.
+    fn hide_window(&mut self);
+    /// Destroys every page view. False when that cannot be guaranteed.
+    fn destroy_views(&mut self) -> bool;
+    /// Clears the engine data of the plan. True only when the engine said it finished.
+    fn clear_engine(&mut self) -> bool;
+    /// Erases the Godri files of the plan.
+    fn erase_files(&mut self);
+}
+
+/// The exit-time clear: save the session (when it is kept), mark pending, destroy the views, clear,
+/// erase, unmark. The marker stays unless every step before the unmark succeeded. True when the
+/// clear finished.
+pub fn run_exit_in(marker: &Path, plan: &Plan, steps: &mut dyn ExitSteps) -> bool {
+    if !plan.history {
+        steps.save_session();
+    }
+    mark_pending_in(marker, plan);
+    steps.hide_window();
+    let finished = steps.destroy_views() && steps.clear_engine();
+    if finished {
+        steps.erase_files();
+    }
+    after_exit_in(marker, finished);
+    finished
 }
 
 /// Path of the marker in the Godri data folder.
@@ -269,6 +305,84 @@ mod tests {
         erase_files_in(&dir, &Plan { cookies: true, cache: true, site_data: true, ..Plan::default() });
         assert_eq!(left(&dir), before);
         std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    /// Records each step and whether the marker existed when it ran.
+    struct Recorder {
+        marker: PathBuf,
+        log: Vec<String>,
+        destroys: bool,
+        clears: bool,
+    }
+
+    impl Recorder {
+        fn new(marker: &Path, destroys: bool, clears: bool) -> Self {
+            Self { marker: marker.to_path_buf(), log: Vec::new(), destroys, clears }
+        }
+        fn note(&mut self, step: &str) {
+            let marked = if self.marker.exists() { "marked" } else { "unmarked" };
+            self.log.push(format!("{step}:{marked}"));
+        }
+    }
+
+    impl ExitSteps for Recorder {
+        fn save_session(&mut self) {
+            self.note("save");
+        }
+        fn hide_window(&mut self) {
+            self.note("hide");
+        }
+        fn destroy_views(&mut self) -> bool {
+            self.note("destroy");
+            self.destroys
+        }
+        fn clear_engine(&mut self) -> bool {
+            self.note("clear");
+            self.clears
+        }
+        fn erase_files(&mut self) {
+            self.note("erase");
+        }
+    }
+
+    #[test]
+    fn the_exit_runs_save_mark_destroy_clear_erase_unmark_in_that_order() {
+        let marker = temp_marker("order");
+        let mut steps = Recorder::new(&marker, true, true);
+        assert!(run_exit_in(&marker, &Plan { cookies: true, ..Plan::default() }, &mut steps));
+        assert_eq!(steps.log, ["save:unmarked", "hide:marked", "destroy:marked", "clear:marked", "erase:marked"]);
+        assert!(!marker.exists(), "the marker goes only after the clear finished");
+        std::fs::remove_dir_all(marker.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn with_history_the_session_is_not_saved_first() {
+        let marker = temp_marker("nosave");
+        let mut steps = Recorder::new(&marker, true, true);
+        run_exit_in(&marker, &Plan { history: true, ..Plan::default() }, &mut steps);
+        assert!(!steps.log.iter().any(|s| s.starts_with("save")));
+        std::fs::remove_dir_all(marker.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn views_that_cannot_be_destroyed_skip_the_clear_and_keep_the_marker() {
+        let marker = temp_marker("nodestroy");
+        let plan = Plan { cookies: true, ..Plan::default() };
+        let mut steps = Recorder::new(&marker, false, true);
+        assert!(!run_exit_in(&marker, &plan, &mut steps));
+        assert_eq!(steps.log, ["save:unmarked", "hide:marked", "destroy:marked"]);
+        assert_eq!(at_start_in(&marker, true), StartAction::ClearFirst(plan));
+        std::fs::remove_dir_all(marker.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_clear_that_did_not_finish_keeps_the_marker_and_erases_nothing() {
+        let marker = temp_marker("noclear");
+        let mut steps = Recorder::new(&marker, true, false);
+        assert!(!run_exit_in(&marker, &Plan { history: true, ..Plan::default() }, &mut steps));
+        assert!(!steps.log.iter().any(|s| s.starts_with("erase")));
+        assert!(marker.exists());
+        std::fs::remove_dir_all(marker.parent().unwrap()).unwrap();
     }
 
     fn temp_marker(tag: &str) -> PathBuf {
