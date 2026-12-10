@@ -119,3 +119,10 @@ Em série, por disputarem `tabs.rs`, `settings.js` ou `webview2_ext.rs`: M2, P4.
 - Limites: salva a cada 30 s (tick) e não ao sair; registra só em `select` de aba; sem UI; 500 sites, 256 KB; abas de agente não gravam.
 - O teto de 2048 MB agora inclui os processos do WebView2, então dispara antes do que dispararia.
 - O app não foi testado de verdade (só `cargo test`, 514 testes).
+### 2026-12-10: P3 host do Servo sob demanda (entrou)
+- Entrou: o `ServoHost` nasce na primeira aba Servo (`event_scope.rs` guarda o `ActiveEventLoop` só durante cada callback do winit). Fora de callback a aba abre no Chromium. P5 (restauração preguiçosa) já existia.
+- Ganho medido: cerca de 10 ms, contra os cerca de 330 ms esperados. A causa não foi investigada.
+- Revisão do `unsafe`: o ponteiro é thread_local, o guard restaura o valor anterior (aninhamento) e limpa também em pânico; sem problema médio ou maior. Os caminhos que assumiam o host agora tratam `None`.
+- Teste real (APPDATA e LOCALAPPDATA isolados, área de trabalho oculta): com o Chromium como primeira aba, o host não nasce na partida; uma aba Servo criada depois o cria e a página carrega (a requisição chegou ao servidor local); segunda e terceira aba Servo abrem; `window_close` sai sem crash. Com a primeira aba Servo, também sai limpo. O snapshot do framebuffer não foi gerado na área oculta.
+- Testes: 515 passam, 0 falham, 2 ignorados.
+- Espera decisão do dono: build leve por feature do Cargo.
