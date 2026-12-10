@@ -43,6 +43,7 @@ mod list_rules;
 mod memory;
 mod omnibox;
 mod model;
+mod net_proxy;
 mod page_menu;
 mod permissions;
 mod popup_layer;
@@ -746,6 +747,7 @@ fn main() -> Result<(), Box<dyn Error>> {
     rustls::crypto::aws_lc_rs::default_provider()
         .install_default()
         .map_err(|_| "crypto provider already installed")?;
+    net_proxy::init(settings::load().net_proxy());
     let event_loop = EventLoop::<UserEvent>::with_user_event().build()?;
     startup_trace::mark("event loop built");
     let mut app = App::Initial(event_loop.create_proxy());
