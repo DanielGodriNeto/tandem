@@ -75,3 +75,22 @@ Start-Process pwsh -ArgumentList '-NoProfile','-File','scripts\bench.ps1' -Windo
 ```
 
 Opções: `-Only tandem-auto,chrome`, `-Settle 20`, `-IdleSecs 30`, `-TandemExe <caminho>`. Dura ~25 min. Rode como processo filho (um shell interativo morreu uma vez durante o teste do script).
+
+## Parte 7, trilha de medição (2026-12-10)
+
+**P1, os ~4,8 s antes do `main()`.** Não se reproduzem mais: primeira janela em 166-183 ms (rastro de partida) e 226-283 ms no portão curto. Não foi gravado rastro WPR (exige administrador) nem testada exclusão do Defender. O indício a favor do antivírus: o primeiro início de um exe recém-gerado leva 442 ms, contra 258-283 ms nos inícios seguintes do mesmo arquivo (+160 a 180 ms só na primeira vez). Conclusão: o custo é de varredura do exe novo, não de carga do processo; vale para builds novos e atualizações, não para o uso diário.
+
+**P2, perfil de release.** Mesmo código, compilado na mesma máquina:
+
+| Perfil | Bytes do exe | Efeito |
+|---|---|---|
+| atual (`debug = false`) | 121 893 888 | referência |
+| `strip = "symbols"` | 121 851 392 | -42 KB (-0,03 %): sem ganho |
+
+`strip` não ajuda porque no MSVC os símbolos já ficam no `.pdb`, fora do exe. Não foi adotado. `panic = "abort"`: não há `catch_unwind` em `app/src/`, mas as dependências (Servo, wry) não foram auditadas; fica de fora até essa leitura. `lto` e `codegen-units` não foram medidos: mudam o perfil de todas as crates e recompilam o Servo inteiro (horas, mais ~14 GB com 74 GB livres) no `target` compartilhado, o que travaria o lock do compilador dos outros agentes. Rodar numa janela sem concorrência, uma mudança por commit, comparando com `scripts/bench-gate.ps1`.
+
+## Portão curto de regressão (P8)
+
+`scripts/bench-gate.ps1` (~2 min): 2 páginas (example, wikipedia), 3 execuções cada, mediana. Compara tamanho do exe, tempo até a primeira janela e memória privada com `bench-baseline.json`; falha (saída 1) se algo piorar mais de 10 % (início tem folga extra de 75 ms, porque oscila dezenas de ms). `-Update` regrava a linha de base (use um exe que já rodou uma vez, senão a varredura do antivírus infla o início); `-SelfTest` testa só a lógica de comparação; `-TandemExe` aponta outro exe.
+
+Linha de base de 2026-12-10: exe 116,2 MB; example 283 ms e 200 MB; wikipedia 261 ms e 296 MB.
