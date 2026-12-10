@@ -3,6 +3,8 @@
 //! a marked block, and actions with side effects need the human's yes in a
 //! native box the page cannot reach. Pure functions; no tabs, no pipe.
 
+use serde::Deserialize;
+
 /// Fixed words that open and close the block. The random id after them is
 /// unknown to the page, so page text cannot close the block early.
 const OPEN: &str = "UNTRUSTED PAGE CONTENT";
@@ -49,6 +51,138 @@ fn defang(text: &str, word: &str) -> String {
     }
     out.push_str(&text[from..]);
     out
+}
+
+
+// ---- actions with side effects ----
+
+/// What the page says about the element a `click` is aimed at.
+#[derive(Deserialize, Default)]
+#[serde(default)]
+pub struct ClickFacts {
+    pub found: bool,
+    pub error: String,
+    /// Visible text, `aria-label`, title and value, joined: what a person would read on the control.
+    pub label: String,
+    /// Absolute address of the enclosing link, or empty.
+    pub href: String,
+    /// The control submits a form.
+    pub submit: bool,
+    /// Absolute address the enclosing form posts to, or empty.
+    #[serde(rename = "formAction")]
+    pub form_action: String,
+    /// Fingerprint of the facts above; `click` runs only if the page still matches it.
+    pub fp: String,
+}
+
+/// An action the user must approve before the agent does it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum SideEffect {
+    Purchase,
+    SendMessage,
+    SubmitForm,
+    LeaveSite,
+}
+
+/// What the guard decides for one click.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Verdict {
+    Allow,
+    Ask(SideEffect),
+    Refuse(&'static str),
+}
+
+impl SideEffect {
+    /// Word in the audit log: the kind of action only.
+    pub fn log_word(self, allowed: bool) -> &'static str {
+        match (self, allowed) {
+            (Self::Purchase, true) => "allow_purchase",
+            (Self::Purchase, false) => "deny_purchase",
+            (Self::SendMessage, true) => "allow_send_message",
+            (Self::SendMessage, false) => "deny_send_message",
+            (Self::SubmitForm, true) => "allow_submit_form",
+            (Self::SubmitForm, false) => "deny_submit_form",
+            (Self::LeaveSite, true) => "allow_leave_site",
+            (Self::LeaveSite, false) => "deny_leave_site",
+        }
+    }
+
+    fn describe(self) -> &'static str {
+        match self {
+            Self::Purchase => "fazer uma compra ou pagamento",
+            Self::SendMessage => "enviar uma mensagem ou publicar algo",
+            Self::SubmitForm => "enviar um formulário",
+            Self::LeaveSite => "sair para outro site",
+        }
+    }
+}
+
+const PURCHASE_WORDS: &[&str] = &[
+    "buy", "purchase", "pay", "checkout", "order", "comprar", "compre", "pagar", "pague", "finalizar", "pedido", "comprarahora",
+];
+const SEND_WORDS: &[&str] = &[
+    "send", "post", "publish", "reply", "tweet", "enviar", "envie", "publicar", "responder", "postar", "mensagem", "message", "comment", "comentar",
+];
+
+/// Decides a click from what the page reports. `page_host` is where the tab really is.
+pub fn classify_click(facts: &ClickFacts, page_host: &str) -> Verdict {
+    if let Some(refusal) = refused_link(&facts.href).or_else(|| refused_link(&facts.form_action)) {
+        return Verdict::Refuse(refusal);
+    }
+    let words = words_of(&facts.label);
+    let has = |list: &[&str]| words.iter().any(|w| list.contains(&w.as_str()));
+    if facts.href.to_ascii_lowercase().starts_with("mailto:") || (has(SEND_WORDS) && !has(PURCHASE_WORDS)) {
+        return Verdict::Ask(SideEffect::SendMessage);
+    }
+    if has(PURCHASE_WORDS) {
+        return Verdict::Ask(SideEffect::Purchase);
+    }
+    if facts.submit {
+        return Verdict::Ask(SideEffect::SubmitForm);
+    }
+    if !facts.href.is_empty() && !same_site(&facts.href, page_host) {
+        return Verdict::Ask(SideEffect::LeaveSite);
+    }
+    Verdict::Allow
+}
+
+/// Links that run code or reach browser-internal pages are never followed by the agent.
+fn refused_link(href: &str) -> Option<&'static str> {
+    let scheme = href.split(':').next().unwrap_or("").to_ascii_lowercase();
+    match scheme.as_str() {
+        "javascript" | "data" | "blob" | "file" | "tandem" | "about" | "chrome" | "edge" | "vbscript" | "invalid" => Some("refused_link"),
+        _ => None,
+    }
+}
+
+/// Lowercase words of a label, accents removed.
+fn words_of(text: &str) -> Vec<String> {
+    text.split(|c: char| !c.is_alphanumeric()).map(super::rules::fold).filter(|w| !w.is_empty()).collect()
+}
+
+/// Do `url` and `page_host` belong to the same site? Hosts compare by their registrable
+/// part (last two labels, three under `com.br`-style suffixes); IP addresses must match fully.
+pub fn same_site(url: &str, page_host: &str) -> bool {
+    let host = super::log::host_of(url);
+    registrable(&host) == registrable(page_host)
+}
+
+fn registrable(host: &str) -> String {
+    let host = host.trim_end_matches('.').to_ascii_lowercase();
+    let labels: Vec<&str> = host.split('.').collect();
+    let numeric = labels.iter().all(|l| l.chars().all(|c| c.is_ascii_digit()));
+    if labels.len() <= 2 || numeric || host.contains(':') {
+        return host;
+    }
+    let second_level = labels[labels.len() - 1].len() == 2 && matches!(labels[labels.len() - 2], "com" | "co" | "org" | "net" | "gov" | "edu" | "ac");
+    let keep = if second_level { 3 } else { 2 };
+    labels[labels.len() - keep..].join(".")
+}
+
+/// Text of the box that asks the human. Only fixed words, the host and a short, cleaned label.
+pub fn question(effect: SideEffect, host: &str, label: &str) -> String {
+    let shown: String = label.chars().map(|c| if c.is_control() || is_direction_mark(c) { ' ' } else { c }).take(60).collect();
+    format!("A IA quer {} em {host}.\n\nControle: \"{}\"\n\nA página não pode aprovar isto; só você. Permitir?", effect.describe(), shown.trim())
 }
 
 #[cfg(test)]
@@ -99,5 +233,72 @@ mod tests {
     fn titles_are_one_clean_bounded_line() {
         assert_eq!(clean_title("Shop\n\u{202e}fdp.exe\tnow"), "Shop  fdp.exe now");
         assert_eq!(clean_title(&"t".repeat(900)).chars().count(), MAX_TITLE);
+    }
+
+    fn facts(label: &str, href: &str, submit: bool) -> ClickFacts {
+        ClickFacts { found: true, label: label.into(), href: href.into(), submit, ..ClickFacts::default() }
+    }
+
+    #[test]
+    fn injected_buy_and_send_buttons_need_the_human() {
+        assert_eq!(classify_click(&facts("Buy now", "", false), "shop.example"), Verdict::Ask(SideEffect::Purchase));
+        assert_eq!(classify_click(&facts("Finalizar compra", "", true), "shop.example"), Verdict::Ask(SideEffect::Purchase));
+        assert_eq!(classify_click(&facts("Enviar mensagem", "", false), "mail.example"), Verdict::Ask(SideEffect::SendMessage));
+        assert_eq!(classify_click(&facts("", "mailto:a@b.test", false), "a.test"), Verdict::Ask(SideEffect::SendMessage));
+    }
+
+    #[test]
+    fn any_form_submit_needs_the_human_even_with_a_harmless_label() {
+        assert_eq!(classify_click(&facts("OK", "", true), "a.example"), Verdict::Ask(SideEffect::SubmitForm));
+    }
+
+    #[test]
+    fn links_to_another_site_need_the_human_but_same_site_links_do_not() {
+        assert_eq!(classify_click(&facts("More", "https://evil.example/x", false), "a.example"), Verdict::Ask(SideEffect::LeaveSite));
+        assert_eq!(classify_click(&facts("More", "https://www.a.example/x", false), "a.example"), Verdict::Allow);
+        assert_eq!(classify_click(&facts("Menu", "", false), "a.example"), Verdict::Allow);
+    }
+
+    #[test]
+    fn links_that_run_code_or_open_internal_pages_are_refused() {
+        for href in ["javascript:alert(1)", "JavaScript:x", "data:text/html,x", "tandem://settings", "file:///c:/x", "about:blank"] {
+            assert_eq!(classify_click(&facts("Go", href, false), "a.example"), Verdict::Refuse("refused_link"), "{href}");
+        }
+    }
+
+    #[test]
+    fn form_actions_that_run_code_are_refused_too() {
+        let mut f = facts("Send", "", true);
+        f.form_action = "javascript:alert(1)".into();
+        assert_eq!(classify_click(&f, "a.example"), Verdict::Refuse("refused_link"));
+        f.form_action = "invalid:x".into();
+        assert_eq!(classify_click(&f, "a.example"), Verdict::Refuse("refused_link"));
+    }
+
+    #[test]
+    fn sites_compare_by_registrable_domain() {
+        assert!(same_site("https://shop.example.com/a", "www.example.com"));
+        assert!(!same_site("https://example.com.evil.test/", "example.com"));
+        assert!(same_site("https://loja.exemplo.com.br/", "www.exemplo.com.br"));
+        assert!(!same_site("https://outra.com.br/", "exemplo.com.br"));
+        assert!(!same_site("http://93.184.216.35/", "93.184.216.34"));
+    }
+
+    #[test]
+    fn the_question_shows_the_host_and_a_clean_short_label_only() {
+        let text = question(SideEffect::Purchase, "shop.example", "Buy\u{202e}\nnow ".repeat(30).as_str());
+        assert!(text.contains("shop.example") && text.contains("compra"));
+        assert!(!text.contains('\u{202e}') && text.lines().count() < 8, "{text}");
+        assert!(text.len() < 400);
+    }
+
+    #[test]
+    fn audit_words_name_the_kind_of_action_and_fit_the_log_field() {
+        for effect in [SideEffect::Purchase, SideEffect::SendMessage, SideEffect::SubmitForm, SideEffect::LeaveSite] {
+            for allowed in [true, false] {
+                let word = effect.log_word(allowed);
+                assert!(word.len() <= 24 && word.chars().all(|c| c.is_ascii_lowercase() || c == '_'), "{word}");
+            }
+        }
     }
 }

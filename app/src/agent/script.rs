@@ -17,12 +17,43 @@ pub fn read() -> String {
         .to_string()
 }
 
-pub fn click(selector: &str) -> String {
+/// JS function `(element) => facts` shared by the two click steps, so the
+/// element that was approved is compared with the one that gets clicked.
+fn click_facts_fn() -> &'static str {
+    r#"function(e){var c=e.closest('button,input,label,a,area')||e;
+if(c.tagName==='LABEL'&&c.control)c=c.control;
+var a=e.closest('a,area'),f=c.form||c.closest('form'),tag=c.tagName.toLowerCase(),
+t=String(c.type||c.getAttribute('type')||'').toLowerCase(),
+L=function(x){return [x.innerText,x.value,x.getAttribute('aria-label'),x.title].filter(function(y){return y&&typeof y==='string'}).join(' ')},
+label=(L(e)+' '+(c===e?'':L(c))).replace(/\s+/g,' ').trim().slice(0,200),
+U=function(v){try{return v?new URL(v,document.baseURI).href:'';}catch(x){return 'invalid:'+String(v).slice(0,40);}},
+href=a?U(a.getAttribute('href')||a.getAttribute('xlink:href')):'',
+fa=U(c.getAttribute('formaction')||(f?f.getAttribute('action')||'':'')),
+sub=!!f&&((tag==='button'&&(t===''||t==='submit'))||(tag==='input'&&(t==='submit'||t==='image')));
+return {found:true,label:label,href:href,submit:sub,formAction:fa,fp:JSON.stringify([tag,t,label,href,fa,sub])};}"#
+}
+
+/// First click step: marks the element and reports what it is.
+pub fn click_find(selector: &str, nonce: u64) -> String {
+    r#"(function(s,n,F){try{var e=document.querySelector(s);if(!e)return {found:false};
+var r=F(e);e.setAttribute('data-godri-c',n);return r;}catch(x){return {found:false,error:'bad_selector'};}})(__ARGS__)"#
+        .replace("__ARGS__", &format!("{},{},{}", lit(selector), lit(&nonce.to_string()), click_facts_fn()))
+}
+
+/// Second step: clicks the marked element only if it still matches the approved fingerprint.
+pub fn click_apply(nonce: u64, fp: &str) -> String {
+    r#"(function(n,p,F){try{var e=document.querySelector('[data-godri-c="'+n+'"]');
+if(!e)return {ok:false,error:'gone'};e.removeAttribute('data-godri-c');
+if(F(e).fp!==p)return {ok:false,error:'page_changed'};
+e.scrollIntoView({block:'center'});e.click();return {ok:true};}catch(x){return {ok:false,error:'click_failed'};}})(__ARGS__)"#
+        .replace("__ARGS__", &format!("{},{},{}", lit(&nonce.to_string()), lit(fp), click_facts_fn()))
+}
+
+pub fn click_abort(nonce: u64) -> String {
     format!(
-        "(function(s){{try{{var e=document.querySelector(s);if(!e)return {{ok:false,error:'not_found'}};\
-         e.scrollIntoView({{block:'center'}});e.click();return {{ok:true}};}}\
-         catch(x){{return {{ok:false,error:'bad_selector'}};}}}})({})",
-        lit(selector)
+        "(function(n){{var e=document.querySelector('[data-godri-c=\"'+n+'\"]');\
+         if(e)e.removeAttribute('data-godri-c');return {{ok:true}};}})({})",
+        lit(&nonce.to_string())
     )
 }
 
@@ -208,9 +239,20 @@ mod tests {
 
     #[test]
     fn agent_values_are_embedded_as_escaped_string_literals() {
-        let script = click("a\"); alert(1); (\"");
-        assert!(script.contains(r#"("a\"); alert(1); (\"")"#), "{script}");
+        let script = click_find("a\"); alert(1); (\"", 1);
+        assert!(script.contains(r#"("a\"); alert(1); (\""#), "{script}");
         assert!(!script.contains("a\"); alert"));
+    }
+
+    #[test]
+    fn click_steps_share_one_fingerprint_and_leave_no_placeholder() {
+        let (find, apply) = (click_find("#go", 5), click_apply(5, "x|__FACTS__"));
+        for js in [&find, &apply] {
+            assert!(js.contains("formAction") && js.contains("JSON.stringify([tag"), "{js}");
+            assert!(!js.contains("__ARGS__"));
+        }
+        assert!(apply.contains("page_changed"));
+        assert!(apply.contains(r#""x|__FACTS__""#), "page-derived text stays a literal");
     }
 
     #[test]

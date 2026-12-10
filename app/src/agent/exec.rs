@@ -23,6 +23,10 @@ pub enum Op {
     TypeFind { id: u32, selector: String, nonce: u64 },
     TypeApply { id: u32, nonce: u64, text: String },
     TypeAbort { id: u32, nonce: u64 },
+    /// `click` in two steps like `type`: look at the control, the gateway asks if needed, then click.
+    ClickFind { id: u32, selector: String, nonce: u64 },
+    ClickApply { id: u32, nonce: u64, fp: String },
+    ClickAbort { id: u32, nonce: u64 },
     Probe { id: u32, target: WaitTarget },
     /// Asks the page what needs a human (login, card, captcha, payment).
     Detect { id: u32 },
@@ -93,6 +97,19 @@ pub fn execute(tabs: &mut Tabs, settings: &mut Settings, job: AgentJob, now: i64
             eval_on(tabs, id, script::type_abort(nonce), &reply, script::shape_action);
             Effects::default()
         }
+        Op::ClickFind { id, selector, nonce } => {
+            note(tabs, now, "click", Some(id));
+            eval_on(tabs, id, script::click_find(&selector, nonce), &reply, script::shape_facts);
+            Effects::default()
+        }
+        Op::ClickApply { id, nonce, fp } => {
+            eval_on(tabs, id, script::click_apply(nonce, &fp), &reply, script::shape_action);
+            Effects::default()
+        }
+        Op::ClickAbort { id, nonce } => {
+            eval_on(tabs, id, script::click_abort(nonce), &reply, script::shape_action);
+            Effects::default()
+        }
         Op::Detect { id } => {
             detect(tabs, id, &reply);
             Effects::default()
@@ -147,7 +164,6 @@ fn run_cmd(tabs: &mut Tabs, settings: &Settings, cmd: Cmd, reply: &Sender<Respon
             send(reply, Response::ok(json!({ "id": id })));
         }
         Cmd::Read { id } => eval_on(tabs, id, script::read(), reply, script::shape_read),
-        Cmd::Click { id, selector } => eval_on(tabs, id, script::click(&selector), reply, script::shape_action),
         Cmd::Wait { id, target, .. } => probe(tabs, id, &WaitTarget::parse(&target), reply),
         Cmd::Screenshot { id, file, force } => screenshot(tabs, id, file.as_deref(), force.unwrap_or(false), reply),
         Cmd::Close { id } => {
@@ -160,7 +176,7 @@ fn run_cmd(tabs: &mut Tabs, settings: &Settings, cmd: Cmd, reply: &Sender<Respon
         Cmd::Status { id: None } => {
             send(reply, Response::ok(json!({ "agentTabs": tabs.agent_infos().len() })));
         }
-        Cmd::Open { .. } | Cmd::Type { .. } | Cmd::Eval { .. } => send(reply, Response::err("internal")),
+        Cmd::Open { .. } | Cmd::Click { .. } | Cmd::Type { .. } | Cmd::Eval { .. } => send(reply, Response::err("internal")),
     }
     false
 }

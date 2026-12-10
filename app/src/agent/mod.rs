@@ -184,6 +184,7 @@ impl Gateway {
         }
         match cmd {
             Cmd::Type { id, selector, text } => self.type_text(id, selector, text),
+            Cmd::Click { id, selector } => self.click(id, selector, &real_href),
             Cmd::Wait { id, target, timeout_ms } => {
                 let budget = proto::wait_budget(timeout_ms);
                 self.wait(id, &target, budget)
@@ -342,6 +343,45 @@ Scripts rodam dentro da página com as suas sessões abertas nesse site. Você p
             return Response::err(refusal);
         }
         self.step(Op::TypeApply { id, nonce, text })
+    }
+
+    /// `click` in two steps: look at the control, ask the human when the click has a
+    /// side effect (`guard`), then click only if the control is still the one approved.
+    fn click(&self, id: u32, selector: String, page_href: &str) -> Response {
+        let nonce = self.nonce.fetch_add(1, Ordering::SeqCst);
+        let found = self.step(Op::ClickFind { id, selector, nonce });
+        if !found.ok {
+            return found;
+        }
+        let facts: guard::ClickFacts = found.data.and_then(|d| serde_json::from_value(d).ok()).unwrap_or_default();
+        if !facts.found {
+            // Facts that did not parse leave a mark on the page; clear it.
+            self.step(Op::ClickAbort { id, nonce });
+            return Response::err(if facts.error.is_empty() { "not_found" } else { "bad_selector" });
+        }
+        let host = log::host_of(page_href);
+        match guard::classify_click(&facts, &host) {
+            guard::Verdict::Allow => {}
+            guard::Verdict::Refuse(code) => {
+                self.step(Op::ClickAbort { id, nonce });
+                return Response::err(code);
+            }
+            guard::Verdict::Ask(effect) => {
+                if !self.confirm_effect(id, effect, &host, &facts.label) {
+                    self.step(Op::ClickAbort { id, nonce });
+                    return Response::err("denied_by_user");
+                }
+            }
+        }
+        self.step(Op::ClickApply { id, nonce, fp: facts.fp })
+    }
+
+    /// Asks in a native box the page cannot reach, and writes the answer (kind of action and
+    /// host only) to the audit log.
+    fn confirm_effect(&self, id: u32, effect: guard::SideEffect, host: &str, label: &str) -> bool {
+        let yes = self.ask("Godri: a IA quer agir", &guard::question(effect, host, label));
+        log::append(&Entry { unix: unix_now(), cmd: effect.log_word(yes), tab: Some(id), host });
+        yes
     }
 
     /// `wait`: polls from this thread so the event loop stays free.
