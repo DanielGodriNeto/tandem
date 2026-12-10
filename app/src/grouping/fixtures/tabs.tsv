@@ -1,0 +1,159 @@
+# url	title	label  (label: a group name or "-" for no group). Public and invented data only.
+https://github.com/rust-lang/rust	rust-lang/rust: Empowering everyone to build reliable software	Dev
+https://github.com/torvalds/linux/issues/12	Kernel regression in scheduler	Dev
+https://stackoverflow.com/questions/1234/how-to-borrow-in-rust	How do I borrow a value twice? - Stack Overflow	Dev
+https://docs.rs/serde/latest/serde/	serde - Rust	Dev
+https://crates.io/crates/tokio	tokio - crates.io: Rust Package Registry	Dev
+https://www.npmjs.com/package/express	express - npm	Dev
+https://developer.mozilla.org/en-US/docs/Web/JavaScript	JavaScript | MDN	Dev
+https://docs.python.org/3/library/asyncio.html	asyncio - Asynchronous I/O	Dev
+https://gitlab.com/gitlab-org/gitlab/-/merge_requests/9	Fix pipeline cache key	Dev
+https://hub.docker.com/_/postgres	postgres - Official Image | Docker Hub	Dev
+https://docs.docker.com/compose/	Docker Compose overview	Dev
+https://www.typescriptlang.org/docs/handbook/intro.html	TypeScript: Documentation - The TypeScript Handbook	Dev
+https://doc.rust-lang.org/book/ch04-00-understanding-ownership.html	Understanding Ownership - The Rust Programming Language	Dev
+https://bitbucket.org/team/repo/pull-requests/3	Pull request #3: refactor parser	Dev
+https://aws.amazon.com/ec2/	Amazon EC2 - Cloud Computing	Dev
+https://docs.aws.amazon.com/AmazonS3/latest/userguide/Welcome.html	What is Amazon S3? - Amazon Simple Storage Service	Dev
+https://console.aws.amazon.com/lambda/home	Lambda - AWS Management Console	Dev
+https://localhost:3000/dashboard	Dashboard - dev server	Dev
+https://learn.microsoft.com/en-us/dotnet/csharp/	C# documentation	Dev
+https://kubernetes.io/docs/concepts/	Concepts | Kubernetes	Dev
+https://www.postgresql.org/docs/16/sql-select.html	SELECT - PostgreSQL documentation	Dev
+https://github.com/vercel/next.js/discussions/55	Server actions and cache API discussion	Dev
+https://devblogs.microsoft.com/typescript/	TypeScript developer blog	Dev
+https://moodle.universidade.edu.br/course/view.php?id=44	Curso: Calculo II - Moodle	Faculdade
+https://ava.ufpr.br/disciplina/algebra-linear	Algebra Linear - AVA UFPR	Faculdade
+https://classroom.google.com/c/abc123	Turma de Fisica Experimental	Faculdade
+https://scholar.google.com/scholar?q=graph+neural+networks	graph neural networks - Google Scholar	Faculdade
+https://arxiv.org/abs/1706.03762	Attention Is All You Need (artigo)	Faculdade
+https://www.usp.br/institucional/calendario-academico	Calendario academico USP	Faculdade
+https://sigaa.universidade.edu.br/portal/discente	Portal do Discente - SIGAA	Faculdade
+https://ocw.mit.edu/courses/18-06-linear-algebra/	Linear Algebra | MIT OpenCourseWare lecture notes	Faculdade
+https://www.coursera.org/learn/machine-learning	Machine Learning course | Coursera	Faculdade
+https://edu.universidade.edu.br/provas/2024-1	Provas anteriores 2024/1 - disciplina de Estatistica	Faculdade
+https://repositorio.universidade.edu.br/tese/881	Tese de doutorado: modelos de difusao	Faculdade
+https://www.scielo.br/j/rbef/a/xyz	Revista Brasileira de Ensino de Fisica - artigo academico	Faculdade
+https://biblioteca.universidade.edu.br/	Biblioteca universitaria - emprestimo de livros	Faculdade
+https://pt.wikipedia.org/wiki/Teorema_de_Bayes	Teorema de Bayes - Wikipedia (material de aula)	Faculdade
+https://moodle.universidade.edu.br/mod/assign/view.php?id=9	Entrega do trabalho final - Moodle	Faculdade
+https://www.khanacademy.org/math/calculus-1	Calculo 1 | Khan Academy lecture	Faculdade
+https://www.overleaf.com/project/abc	Artigo TCC - Overleaf	Faculdade
+https://coordenacao.universidade.edu.br/matricula	Matricula de disciplinas do semestre	Faculdade
+https://www.linkedin.com/jobs/view/12345	Engenheiro de Software - Empresa X | LinkedIn	Trabalho
+https://empresa.atlassian.net/jira/software/projects/ABC/boards/1	Quadro do sprint - Jira	Trabalho
+https://empresa.slack.com/archives/C01	#geral - Slack	Trabalho
+https://teams.microsoft.com/_#/conversations	Chat | Microsoft Teams	Trabalho
+https://outlook.office.com/mail/inbox	Caixa de entrada - Outlook	Trabalho
+https://www.notion.so/empresa/Roadmap-2025	Roadmap 2025 - Notion	Trabalho
+https://empresa.atlassian.net/wiki/spaces/ENG/pages/1	Guia de onboarding - Confluence	Trabalho
+https://portal.gupy.io/job/abc	Vaga de analista de dados - Gupy	Trabalho
+https://meet.google.com/abc-defg-hij	Reuniao semanal - Google Meet	Trabalho
+https://calendar.google.com/calendar/u/0/r/week	Calendar - semana de trabalho	Trabalho
+https://br.indeed.com/viewjob?jk=1	Vaga: desenvolvedor Python - Indeed	Trabalho
+https://www.catho.com.br/vagas/analista/	Vagas de emprego para analista - Catho	Trabalho
+https://empresa.zoom.us/j/12345	Reuniao de planejamento - Zoom	Trabalho
+https://www.linkedin.com/in/fulana-de-tal/	Fulana de Tal - Gerente de Projetos | LinkedIn	Trabalho
+https://github.com/empresa/vaga-backend	Desafio tecnico da vaga de backend - Empresa	Trabalho
+https://docs.google.com/document/d/abc/edit	Curriculo - Documentos Google	Trabalho
+https://www.glassdoor.com.br/Avaliacoes/Empresa-X	Avaliacoes da empresa X - Glassdoor	Trabalho
+https://empresa.atlassian.net/browse/ABC-123	ABC-123 corrigir relatorio mensal - Jira	Trabalho
+https://sites.empresa.com.br/rh/ferias	Politica de ferias - intranet da empresa	Trabalho
+https://calendly.com/fulano/reuniao-30min	Agende uma reuniao de 30 minutos	Trabalho
+https://office.empresa.com/planilhas/orcamento	Planilha de orcamento do trimestre - Office	Trabalho
+https://www.youtube.com/watch?v=dQw4w9WgXcQ	Video clipe musica dos anos 80	Lazer
+https://www.twitch.tv/streamer	streamer - Twitch	Lazer
+https://www.netflix.com/watch/81	Assistir serie - Netflix	Lazer
+https://open.spotify.com/playlist/37i9	Playlist Rock Classico - Spotify	Lazer
+https://www.crunchyroll.com/pt-br/series/GR	Anime novo da temporada - Crunchyroll	Lazer
+https://store.steampowered.com/app/730	Counter-Strike 2 on Steam	Lazer
+https://www.reddit.com/r/gaming/	r/gaming	Lazer
+https://www.reddit.com/r/movies/comments/abc	Discussao sobre o filme do ano : movies	Lazer
+https://www.instagram.com/p/abc/	Foto de viagem - Instagram	Lazer
+https://www.tiktok.com/@user/video/1	Video engracado - TikTok	Lazer
+https://www.youtube.com/watch?v=abc123	Aula de calculo 1 completa - integrais	Faculdade
+https://www.youtube.com/watch?v=xyz789	Gameplay jogo de aventura parte 12	Lazer
+https://www.youtube.com/watch?v=pod1	Podcast sobre filmes e series	Lazer
+https://www.imdb.com/title/tt0111161/	Um Sonho de Liberdade - filme - IMDb	Lazer
+https://www.adorocinema.com/filmes/filme-1/	Filme em cartaz: critica e trailer	Lazer
+https://letterboxd.com/film/parasite-2019/	Parasite - filme - Letterboxd	Lazer
+https://www.pinterest.com/pin/123/	Ideias de decoracao - Pinterest	Lazer
+https://soundcloud.com/artista/musica-nova	Musica nova - SoundCloud	Lazer
+https://www.twitch.tv/directory/game/Elden%20Ring	Elden Ring - jogo - Twitch	Lazer
+https://www.deezer.com/br/playlist/1	Musica para treinar - Deezer	Lazer
+https://www.youtube.com/watch?v=trl	Trailer oficial do jogo gaming	Lazer
+https://www.amazon.com.br/dp/B08N5WRWNW	Echo Dot 4 geracao - Amazon.com.br	Compras
+https://www.mercadolivre.com.br/tenis-esportivo/p/MLB1	Tenis esportivo masculino - Mercado Livre	Compras
+https://shopee.com.br/produto-1	Capa de celular com desconto - Shopee	Compras
+https://pt.aliexpress.com/item/1005.html	Fone bluetooth frete gratis - AliExpress	Compras
+https://www.magazineluiza.com.br/produto/p/abc	Geladeira frost free oferta - Magalu	Compras
+https://www.walmart.com/ip/12345	Air fryer 5 qt - Walmart.com	Compras
+https://www.amazon.com.br/gp/cart/view.html	Carrinho de compras - Amazon	Compras
+https://loja.exemplo.com.br/checkout	Finalizar compra - Loja Exemplo	Compras
+https://www.americanas.com.br/produto/9	Smart TV 50 polegadas preco e ofertas	Compras
+https://www.zoom.com.br/celular	Comparar preco de celulares - Zoom	Compras
+https://www.kabum.com.br/produto/1	Placa de video RTX - KaBuM!	Compras
+https://www.casasbahia.com.br/sofa	Sofa 3 lugares - cupom de desconto	Compras
+https://www.ebay.com/itm/1	Used mechanical keyboard - eBay	Compras
+https://www.etsy.com/listing/1	Handmade ceramic mug - Etsy shop	Compras
+https://www.amazon.com/dp/B07	Kindle Paperwhite - Amazon.com price	Compras
+https://www.submarino.com.br/produto/1	Livro de ficcao cientifica comprar	Compras
+https://www.shein.com/cart	Shopping Cart - SHEIN	Compras
+https://www.nike.com.br/tenis-air-max	Air Max loja oficial - Nike	Compras
+https://g1.globo.com/politica/noticia/2025/01/10/abc.ghtml	Congresso vota reforma - G1	Notícias
+https://www.uol.com.br/noticias/	UOL Noticias - ultimas noticias do Brasil e mundo	Notícias
+https://www1.folha.uol.com.br/mercado/2025/01/abc.shtml	Economia: dolar fecha em alta - Folha	Notícias
+https://www.estadao.com.br/politica/	Politica - Estadao	Notícias
+https://www.bbc.com/news/world-1	Breaking: world leaders meet - BBC News	Notícias
+https://edition.cnn.com/2025/01/10/politics/abc	Senate passes bill - CNN Politics	Notícias
+https://www.reuters.com/world/	World News | Reuters	Notícias
+https://www.nytimes.com/section/world	World News - The New York Times	Notícias
+https://noticias.uol.com.br/internacional/	Internacional - reportagem especial	Notícias
+https://oglobo.globo.com/economia/	Economia - O Globo jornal	Notícias
+https://www.cnnbrasil.com.br/politica/	Politica - CNN Brasil noticias	Notícias
+https://www.theguardian.com/world	World news | The Guardian headlines	Notícias
+https://www.cartacapital.com.br/politica/	Carta Capital - politica e economia	Notícias
+https://g1.globo.com/sp/sao-paulo/	Noticias de Sao Paulo - G1 SP	Notícias
+https://www.bloomberg.com/news/articles/1	Markets rally as inflation cools - Bloomberg	Notícias
+https://valor.globo.com/financas/	Valor Economico - financas e mercados	Notícias
+https://www.poder360.com.br/governo/	Governo anuncia pacote - Poder360	Notícias
+https://apnews.com/article/abc	AP News: breaking story	Notícias
+https://g1.globo.com/economia/agronegocios/	Agro: safra de soja bate recorde - G1	Notícias
+https://gshow.globo.com/receitas/bolo-de-cenoura.ghtml	Receita de bolo de cenoura - Globo	-
+https://receitas.globo.com/lasanha	Lasanha facil	-
+https://www.tudogostoso.com.br/receita/1-bolo.html	Bolo de chocolate - TudoGostoso	-
+https://pt.wikipedia.org/wiki/Capivara	Capivara - Wikipedia	-
+https://en.wikipedia.org/wiki/Sloth	Sloth - Wikipedia	-
+https://www.google.com/maps/place/Parque	Parque Municipal - Google Maps	-
+https://www.google.com/search?q=clima+amanha	clima amanha - Pesquisa Google	-
+https://www.climatempo.com.br/previsao-do-tempo	Previsao do tempo - Climatempo	-
+https://www.doctoralia.com.br/clinica-geral	Clinica geral - agendar consulta	-
+https://www.bb.com.br/pbb/pagina-inicial	Banco do Brasil - Pagina inicial	-
+https://www.nubank.com.br/	Nubank	-
+https://www.tripadvisor.com.br/Restaurant	Melhores restaurantes da cidade	-
+https://www.booking.com/hotel/br/abc.html	Hotel Praia Azul - Booking.com	-
+https://www.decolar.com/passagens/	Passagens aereas baratas	-
+https://www.ifood.com.br/delivery	Pedir comida - iFood	-
+https://www.gov.br/receitafederal/pt-br	Receita Federal	-
+https://www.correios.com.br/rastreamento	Rastreamento de encomendas	-
+https://www.youtube.com/watch?v=meditacao	Meditacao guiada 10 minutos	-
+https://www.whatsapp.com/	WhatsApp Web	-
+https://web.telegram.org/a/	Telegram Web	-
+https://www.example.com/	Example Domain	-
+https://orquidea.club/cuidados	Como cuidar de orquideas	-
+https://www.academia.com.br/planos	Planos e horarios da academia	-
+https://www.imobiliaria.com.br/aluguel	Apartamentos para alugar	-
+https://www.detran.sp.gov.br/	Detran SP - servicos ao cidadao	-
+https://example.org/blank	Nova aba	-
+https://www.cruzeiro.com.br/	Site oficial do clube	-
+https://www.ge.globo.com/futebol/	Futebol: resultados da rodada	-
+https://www.sympla.com.br/eventos	Eventos e shows na sua cidade	-
+https://www.pontofrio.com.br/	Pontofrio	-
+https://www.vivo.com.br/para-voce	Planos de celular - Vivo	-
+https://www.unimed.coop.br/	Unimed - Plano de saude	-
+https://www.reclameaqui.com.br/empresa/x	Reclamacoes da empresa - Reclame Aqui	-
+https://www.duolingo.com/learn	Aprender ingles - Duolingo	-
+https://medium.com/@autor/artigo	Uma reflexao sobre habitos	-
+https://www.blogspot.com/post	Meu diario de viagem	-
+https://www.olx.com.br/anuncio/1	Bicicleta usada - OLX	-
+https://www.mundoeducacao.uol.com.br/historia	Resumo de historia do Brasil	-
