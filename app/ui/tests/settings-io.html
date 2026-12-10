@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><script src="harness.js"></script>
+<style>iframe{width:1400px;height:800px;border:0}</style></head>
+<body>
+<iframe id="f" src="../index.html"></iframe>
+<script>
+// Export and import of settings as text: no local paths, no agent switches, only known well-shaped values.
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+T_TEST(async () => {
+  const f = document.getElementById('f');
+  await wait(1500);
+  const w = f.contentWindow, d = f.contentDocument, T = w.T, S = T.store, IO = T.settingsIO;
+  const D = S.DEFAULT_SETTINGS;
+
+  // Export drops what stays on this computer and keeps the rest.
+  const mine = JSON.parse(JSON.stringify(D));
+  Object.assign(mine, { downloadDir: 'C:/Users/x/Dl', agentMode: true, agentEvalHosts: ['a.com'], agentMaxTabs: 3, newTabAt: 'next', unknownKey: 1 });
+  mine.startPage.city = 'Salvador';
+  mine.themeSchedule.place = { lat: 1, lon: 2 };
+  const out = JSON.parse(IO.exportText(mine, D));
+  assert(!('downloadDir' in out) && !('agentMode' in out) && !('agentEvalHosts' in out) && !('agentMaxTabs' in out), 'local keys not exported');
+  assert(!('city' in out.startPage) && !('place' in out.themeSchedule), 'nested local keys not exported');
+  assert(!('unknownKey' in out), 'unknown key not exported');
+  assert(out.newTabAt === 'next' && out.startPage.columns === D.startPage.columns, 'normal keys exported');
+
+  // Import keeps only known, well-shaped values.
+  const r = IO.parse(JSON.stringify({ newTabAt: 'next', theme: 5, agentMode: true, downloadDir: 'C:/x', evil: 1, gestureMap: { L: 'reload', D: 7 }, adblockAllow: 'x', uiZoom: null, startPage: { columns: 6, city: 'Rio' } }), D);
+  assert(!r.error, 'parses: ' + r.error);
+  const s = r.settings;
+  assert(s.newTabAt === 'next', 'string kept');
+  assert(!('theme' in s), 'wrong type dropped');
+  assert(!('agentMode' in s) && !('downloadDir' in s) && !('evil' in s), 'local and unknown dropped');
+  assert(s.gestureMap.L === 'reload' && !('D' in s.gestureMap), 'nested kept by shape');
+  assert(!('adblockAllow' in s) && !('uiZoom' in s), 'array and number shape enforced');
+  assert(s.startPage.columns === 6 && !('city' in s.startPage), 'nested number kept, city dropped');
+  ['not json', '[]', '"x"', '{"evil":1}', '{"agentMode":true}'].forEach((t) => assert(IO.parse(t, D).error, 'refused: ' + t));
+
+  // The settings page applies it.
+  d.querySelector('#statusbar button').click();
+  await wait(300);
+  T.content.render();
+  for (let i = 0; i < 40 && !d.querySelector('.set-nav'); i++) await wait(100);
+  T.settingsPage.goto('geral');
+  await wait(300);
+  const box = d.querySelector('textarea[aria-label="Configurações para importar"]');
+  assert(box, 'import box on Geral');
+  const before = JSON.stringify(S.settings().startPage.speedDial);
+  box.value = JSON.stringify({ newTabAt: 'next', agentMode: true });
+  [...d.querySelectorAll('.set-main button')].find((b) => b.textContent === 'Importar').click();
+  await wait(300);
+  assert(S.settings().newTabAt === 'next', 'import applied');
+  assert(S.settings().agentMode === false, 'agent stays off');
+  assert(JSON.stringify(S.settings().startPage.speedDial) === before, 'other settings kept');
+});
+</script>
+</body></html>

@@ -105,6 +105,22 @@
     return h("div", { class: "keys" }, rows, reset);
   }
 
+  /* Settings as text: copy them out, paste them in. No file dialog, so nothing leaves the window unless the user pastes it somewhere. */
+  function transferCtl() {
+    const box = h("textarea", { class: "field mono", rows: 6, placeholder: "Cole aqui as configurações exportadas", "aria-label": "Configurações para importar", spellcheck: false, style: { width: "100%" } });
+    const copy = h("button", { class: "btn", onClick: () => U.copyText(T.settingsIO.exportText(S.settings(), S.DEFAULT_SETTINGS)).then(() => T.toast.show("Configurações copiadas"), () => T.toast.show("Não foi possível copiar")) }, "Copiar configurações");
+    const apply = h("button", { class: "btn", onClick: () => {
+      const r = T.settingsIO.parse(box.value, S.DEFAULT_SETTINGS);
+      if (r.error) return T.toast.show(r.error);
+      S.updateSettings((s) => { Object.assign(s, U.deepMerge(s, r.settings)); });
+      box.value = "";
+      lastKey = keyOf();
+      renderMain(true);
+      T.toast.show("Configurações importadas (" + r.count + " itens)");
+    } }, "Importar");
+    return h("div", { class: "list-ed" }, h("div", { class: "ed" }, copy), box, h("div", { class: "ed" }, apply));
+  }
+
   function scheduleCtl() {
     const time = (path, label) => {
       const i = h("input", { class: "field", type: "time", value: get(path), "aria-label": label, style: { width: "7rem" } });
@@ -364,6 +380,7 @@
       R({ label: "PDF: papel", desc: "Tamanho da folha ao salvar como PDF.", type: "seg", path: "pdfPaper", kw: "pdf imprimir papel a4 carta letter legal oficio", options: [["a4", "A4"], ["letter", "Carta"], ["legal", "Ofício"]] }),
       R({ label: "PDF: cabeçalho e rodapé", desc: "Imprime título, endereço, data e número da página nas bordas.", type: "toggle", path: "pdfHeaderFooter", kw: "pdf imprimir cabecalho rodape header footer" }),
       R({ label: "PDF: imprimir fundos", desc: "Inclui cores e imagens de fundo da página.", type: "toggle", path: "pdfBackgrounds", kw: "pdf imprimir fundo background cores" }),
+      R({ label: "Exportar e importar configurações", desc: "Copia suas opções como texto ou cola um texto copiado de outro computador. Ficam de fora a pasta de downloads, a cidade, a localização e o que liga o agente de IA; senhas e tokens nunca fazem parte das configurações.", type: "custom", col: true, kw: "exportar importar backup configurações json copiar colar", render: transferCtl }),
       R({ label: "Pasta de downloads", desc: "Onde os arquivos baixados e os PDFs são salvos. Só pastas locais deste computador; se a pasta sumir, o Godri volta para Downloads.", type: "custom", kw: "download baixar pasta folder diretorio salvar pdf", render: downloadDirCtl }),
       R({ label: "Perguntar onde salvar cada arquivo", desc: "Abre a janela \"Salvar como\" a cada download. Cancelar a janela cancela o download. Um arquivo que já existe nunca é substituído: o novo ganha um número no nome.", type: "toggle", path: "askDownloadLocation", kw: "download baixar perguntar onde salvar como pasta" }),
       R({ label: "Mostrar o arquivo ao terminar", desc: "Abre a pasta com o arquivo selecionado quando o download termina. O arquivo em si nunca é aberto.", type: "toggle", path: "revealDownloads", kw: "download baixar abrir pasta terminar concluído" }),
