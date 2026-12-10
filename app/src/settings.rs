@@ -114,6 +114,12 @@ impl Settings {
             .unwrap_or(DEFAULT_MEMORY_CEILING_MB)
     }
 
+    /// Zoom for sites without their own, 25% to 500%; 100% when missing or invalid.
+    pub fn default_zoom(&self) -> f64 {
+        let level = self.0.get("defaultZoom").and_then(Value::as_f64).unwrap_or(1.0);
+        if level.is_finite() { level.clamp(crate::site_prefs::MIN_ZOOM, crate::site_prefs::MAX_ZOOM) } else { 1.0 }
+    }
+
     pub fn auto_group(&self) -> bool {
         self.0.get("autoGroup").and_then(Value::as_bool).unwrap_or(true)
     }
@@ -324,6 +330,16 @@ mod tests {
         assert_eq!(s.engine_policy(), EnginePolicy::Auto);
         assert_eq!(s.hibernate_minutes(), 10);
         assert!(s.restore_session());
+    }
+
+    #[test]
+    fn default_zoom_is_clamped_and_falls_back_to_100() {
+        let zoom = |v: Value| Settings::from_value(serde_json::json!({ "defaultZoom": v })).unwrap().default_zoom();
+        assert_eq!(Settings::default().default_zoom(), 1.0);
+        assert_eq!(zoom(serde_json::json!(1.25)), 1.25);
+        assert_eq!(zoom(serde_json::json!(9)), 5.0);
+        assert_eq!(zoom(serde_json::json!(0.1)), 0.25);
+        assert_eq!(zoom(serde_json::json!("big")), 1.0);
     }
 
     #[test]

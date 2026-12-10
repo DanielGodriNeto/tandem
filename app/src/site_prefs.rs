@@ -55,6 +55,8 @@ pub fn clamp_zoom(level: f64) -> Option<f64> {
 #[derive(Debug, Default)]
 pub struct SitePrefs {
     sites: BTreeMap<String, SitePref>,
+    /// Zoom of a site without its own (from Settings, not saved here); 0.0 until set means 100%.
+    default_zoom: f64,
 }
 
 impl SitePrefs {
@@ -63,7 +65,21 @@ impl SitePrefs {
         let valid = |(key, pref): &(String, SitePref)| {
             crate::settings::is_host_name(key) && !key.starts_with("www.") && !pref.is_default() && pref.zoom.is_none_or(|z| clamp_zoom(z) == Some(z))
         };
-        Self { sites: map.into_iter().filter(valid).take(MAX_SITES).collect() }
+        Self { sites: map.into_iter().filter(valid).take(MAX_SITES).collect(), default_zoom: 1.0 }
+    }
+
+    /// Sets the zoom a site gets when it has none of its own; invalid values mean 100%.
+    pub fn set_default_zoom(&mut self, level: f64) {
+        self.default_zoom = clamp_zoom(level).unwrap_or(1.0);
+    }
+
+    fn default_zoom(&self) -> f64 {
+        if self.default_zoom > 0.0 { self.default_zoom } else { 1.0 }
+    }
+
+    /// The zoom a page opens with: the site's own, else the default; 100% for non-web pages.
+    pub fn zoom_for_url(&self, url: &str) -> f64 {
+        key_of(url).map_or(1.0, |key| self.get(&key).zoom.unwrap_or_else(|| self.default_zoom()))
     }
 
     pub fn get(&self, key: &str) -> SitePref {
@@ -91,10 +107,11 @@ impl SitePrefs {
         true
     }
 
-    /// Remembers `level` for the site; 100% forgets it.
+    /// Remembers `level` for the site; the default zoom forgets it.
     pub fn set_zoom(&mut self, key: &str, level: f64) -> bool {
         let Some(level) = clamp_zoom(level) else { return false };
-        self.update(key, |pref| pref.zoom = (level != 1.0).then_some(level))
+        let default = self.default_zoom();
+        self.update(key, |pref| pref.zoom = (level != default).then_some(level))
     }
 
     /// Forgets everything about the site.
@@ -110,7 +127,7 @@ impl SitePrefs {
         if key_of(from).as_deref() == Some(target.as_str()) {
             return None;
         }
-        let wanted = self.get(&target).zoom.unwrap_or(1.0);
+        let wanted = self.get(&target).zoom.unwrap_or_else(|| self.default_zoom());
         (wanted != current).then_some(wanted)
     }
 
@@ -200,6 +217,22 @@ mod tests {
         assert_eq!(prefs.zoom_on_arrival("https://big.com/a", "https://big.com/b", 1.5), None, "same site");
         assert_eq!(prefs.zoom_on_arrival("https://a.com/", "https://b.com/", 1.0), None, "already right");
         assert_eq!(prefs.zoom_on_arrival("https://big.com/", "tandem://start", 1.5), None, "internal page");
+    }
+
+    #[test]
+    fn a_site_without_its_own_zoom_gets_the_default() {
+        let mut prefs = SitePrefs::default();
+        prefs.set_default_zoom(1.25);
+        assert_eq!(prefs.zoom_for_url("https://a.com/"), 1.25);
+        assert_eq!(prefs.zoom_for_url("tandem://start"), 1.0, "internal page");
+        assert_eq!(prefs.zoom_on_arrival("tandem://start", "https://a.com/", 1.0), Some(1.25));
+        prefs.set_zoom("a.com", 1.0);
+        assert_eq!(prefs.zoom_for_url("https://a.com/"), 1.0, "100% is kept as the site's choice");
+        prefs.set_zoom("a.com", 1.25);
+        assert_eq!(prefs.zoom_for_url("https://www.a.com/"), 1.25);
+        assert_eq!(prefs.len(), 0, "the default zoom forgets the entry");
+        prefs.set_default_zoom(f64::NAN);
+        assert_eq!(prefs.zoom_for_url("https://a.com/"), 1.0);
     }
 
     #[test]

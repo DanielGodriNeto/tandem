@@ -480,6 +480,7 @@ fn build_model(
     let blocker = Arc::new(blocker::Blocker::default());
     let bounds = window_bounds(window);
     let sites = Rc::new(RefCell::new(site_prefs::load()));
+    sites.borrow_mut().set_default_zoom(settings.default_zoom());
     startup_trace::mark("build_model: start");
     let servo = factory::ServoSlot::new(window.clone(), proxy.clone(), blocker.clone(), sites.clone());
     let downloads = Rc::new(RefCell::new(Downloads::default()));

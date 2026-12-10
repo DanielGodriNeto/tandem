@@ -457,6 +457,7 @@ impl Model {
         self.tabs.set_gestures(self.settings.gestures());
         self.tabs.set_passwords(self.settings.passwords());
         self.tabs.set_https_only(self.settings.https_only());
+        self.sites.borrow_mut().set_default_zoom(self.settings.default_zoom());
         self.sync_blocker();
         if let Some(agent) = &self.agent {
             agent.set_enabled(self.settings.agent_mode());
