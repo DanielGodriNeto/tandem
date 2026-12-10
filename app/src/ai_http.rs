@@ -4,6 +4,7 @@
 //! Nothing here logs or returns the request or response text in an error.
 
 use std::ffi::c_void;
+use std::net::{IpAddr, ToSocketAddrs};
 
 use windows::core::{HSTRING, PCWSTR};
 use windows::Win32::Networking::WinHttp::{
@@ -13,7 +14,7 @@ use windows::Win32::Networking::WinHttp::{
     WINHTTP_QUERY_STATUS_CODE,
 };
 
-use crate::ai_provider::Endpoint;
+use crate::ai_provider::{pick_loopback, Endpoint};
 
 const TIMEOUT_MS: i32 = 120_000;
 const CHUNK: usize = 64 * 1024;
@@ -22,6 +23,8 @@ const CHUNK: usize = 64 * 1024;
 pub enum HttpError {
     Network,
     TooBig,
+    /// Plain HTTP was asked for a host that is not (or does not resolve only to) loopback.
+    NotLoopback,
 }
 
 pub struct Response {
@@ -71,8 +74,23 @@ fn read_body(request: &Handle, max: usize) -> Result<Vec<u8>, HttpError> {
     }
 }
 
+/// The host to connect to. HTTPS: the name as given. Plain HTTP: a loopback IP, never a name
+/// left to the connection layer: a literal must itself be loopback, and `localhost` is resolved
+/// here once, every answer checked, and the connection goes to that IP.
+fn connect_host(endpoint: &Endpoint) -> Result<String, HttpError> {
+    if endpoint.https {
+        return Ok(endpoint.host.clone());
+    }
+    let addrs: Vec<IpAddr> = match endpoint.host.parse::<IpAddr>() {
+        Ok(ip) => vec![ip],
+        Err(_) => (endpoint.host.as_str(), endpoint.port).to_socket_addrs().map_err(|_| HttpError::NotLoopback)?.map(|a| a.ip()).collect(),
+    };
+    pick_loopback(&addrs).map(|ip| ip.to_string()).ok_or(HttpError::NotLoopback)
+}
+
 /// `POST endpoint + path` with `headers` (name, value) and `body`; the answer's status and body.
 pub fn post(endpoint: &Endpoint, path: &str, headers: &[(String, String)], body: &[u8], max_response: usize) -> Result<Response, HttpError> {
+    let host = connect_host(endpoint)?;
     let header_text: String = headers.iter().map(|(k, v)| format!("{k}: {v}\r\n")).collect();
     let wide: Vec<u16> = header_text.encode_utf16().collect();
     let access = if endpoint.https { WINHTTP_ACCESS_TYPE_AUTOMATIC_PROXY } else { WINHTTP_ACCESS_TYPE_NO_PROXY };
@@ -81,7 +99,7 @@ pub fn post(endpoint: &Endpoint, path: &str, headers: &[(String, String)], body:
     let request = unsafe {
         let session = Handle::open(WinHttpOpen(&HSTRING::from("Tandem"), access, PCWSTR::null(), PCWSTR::null(), 0))?;
         let _ = WinHttpSetTimeouts(session.0, TIMEOUT_MS, TIMEOUT_MS, TIMEOUT_MS, TIMEOUT_MS);
-        let connection = Handle::open(WinHttpConnect(session.0, &HSTRING::from(endpoint.host.as_str()), endpoint.port, 0))?;
+        let connection = Handle::open(WinHttpConnect(session.0, &HSTRING::from(host.as_str()), endpoint.port, 0))?;
         let request = Handle::open(WinHttpOpenRequest(connection.0, &HSTRING::from("POST"), &HSTRING::from(path), PCWSTR::null(), PCWSTR::null(), std::ptr::null(), flags))?;
         let off = (WINHTTP_DISABLE_COOKIES | WINHTTP_DISABLE_REDIRECTS).to_ne_bytes();
         WinHttpSetOption(Some(request.0), WINHTTP_OPTION_DISABLE_FEATURE, Some(&off)).map_err(|_| HttpError::Network)?;
@@ -92,4 +110,39 @@ pub fn post(endpoint: &Endpoint, path: &str, headers: &[(String, String)], body:
     };
     let (status, body) = (status_of(&request.2)?, read_body(&request.2, max_response)?);
     Ok(Response { status, body })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn http(host: &str) -> Endpoint {
+        Endpoint { https: false, host: host.into(), port: 80, base_path: String::new() }
+    }
+
+    #[test]
+    fn https_connects_to_the_name() {
+        let endpoint = Endpoint { https: true, host: "api.example.com".into(), port: 443, base_path: String::new() };
+        assert_eq!(connect_host(&endpoint).as_deref(), Ok("api.example.com"));
+    }
+
+    #[test]
+    fn plain_http_connects_only_to_loopback_ips() {
+        assert_eq!(connect_host(&http("127.0.0.1")).as_deref(), Ok("127.0.0.1"));
+        assert_eq!(connect_host(&http("::1")).as_deref(), Ok("::1"));
+        assert_eq!(connect_host(&http("203.0.113.9")), Err(HttpError::NotLoopback));
+        assert_eq!(connect_host(&http("192.168.1.5")), Err(HttpError::NotLoopback));
+    }
+
+    #[test]
+    fn localhost_is_resolved_here_and_connects_to_the_loopback_ip() {
+        let host = connect_host(&http("localhost")).unwrap();
+        assert!(host.parse::<IpAddr>().unwrap().is_loopback(), "{host}");
+    }
+
+    #[test]
+    fn look_alike_names_are_not_connected_over_plain_http() {
+        assert_eq!(connect_host(&http("localhost.evil.com")), Err(HttpError::NotLoopback));
+        assert_eq!(connect_host(&http("127.0.0.1.evil.com")), Err(HttpError::NotLoopback));
+    }
 }

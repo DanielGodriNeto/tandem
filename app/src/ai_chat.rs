@@ -57,6 +57,11 @@ pub enum AiError {
     NoProvider,
     /// The provider needs an API key and none is saved.
     MissingKey,
+    /// A key is saved but the address is plain HTTP: the key would travel in clear. Use HTTPS or
+    /// remove the key.
+    KeyNeedsHttps,
+    /// Plain HTTP to a name that does not resolve only to this computer; nothing was sent.
+    NotLocal,
     /// The request has no user message or no model-visible content.
     EmptyRequest,
     Network,
@@ -111,15 +116,24 @@ fn anthropic_body(config: &ProviderConfig, req: &ChatRequest) -> Value {
     body
 }
 
+/// The key that may go out with this request. A key is never attached to a request that is not
+/// HTTPS: over plain HTTP (loopback only) a saved key is an error, so it is never sent in clear
+/// and never silently dropped. Over HTTPS a provider that needs a key must have one.
+fn key_for<'a>(config: &ProviderConfig, key: Option<&'a Secret>) -> Result<Option<&'a Secret>, AiError> {
+    match (config.endpoint.https, key) {
+        (false, Some(_)) => Err(AiError::KeyNeedsHttps),
+        (false, None) => Ok(None),
+        (true, None) if config.kind.needs_key() => Err(AiError::MissingKey),
+        (true, key) => Ok(key),
+    }
+}
+
 /// Builds the HTTP request for `config`. Pure: no network, no key lookup.
 pub fn build_request(config: &ProviderConfig, key: Option<&Secret>, req: &ChatRequest) -> Result<WireRequest, AiError> {
     if !req.messages.iter().any(|m| m.role == Role::User && !m.content.trim().is_empty()) {
         return Err(AiError::EmptyRequest);
     }
-    let key = match (config.kind.needs_key(), key) {
-        (true, None) => return Err(AiError::MissingKey),
-        (_, key) => key,
-    };
+    let key = key_for(config, key)?;
     let req = ChatRequest { messages: req.messages.clone(), max_tokens: req.max_tokens.clamp(1, MAX_TOKENS_CAP) };
     let mut headers = vec![("Content-Type".to_string(), "application/json".to_string())];
     let (tail, body) = match config.kind.protocol() {
@@ -166,9 +180,10 @@ pub fn parse_response(kind: Kind, response: &Response) -> Result<String, AiError
 
 /// `complete` with its two edges injected (key store and transport), for tests.
 pub fn complete_with(config: &ProviderConfig, store: &dyn SecretStore, transport: &dyn Transport, req: &ChatRequest) -> Result<String, AiError> {
-    let key = store.get(config.kind.id());
+    // Local kinds never use a key, so none is read for them.
+    let key = if config.kind.needs_key() { store.get(config.kind.id()) } else { None };
     let wire = build_request(config, key.as_ref(), req)?;
-    let response = transport.post(config, &wire).map_err(|_| AiError::Network)?;
+    let response = transport.post(config, &wire).map_err(|e| if e == HttpError::NotLoopback { AiError::NotLocal } else { AiError::Network })?;
     parse_response(config.kind, &response)
 }
 
@@ -307,16 +322,40 @@ mod tests {
     }
 
     #[test]
-    fn key_goes_only_in_the_header_to_a_local_openai_server() {
+    fn a_key_is_never_sent_over_plain_http() {
         let (port, seen) = fake_server("200 OK", r#"{"choices":[{"message":{"content":"ok"}}]}"#);
         let store = MemoryStore::default();
         store.set("openai", &Secret::new(KEY).unwrap()).unwrap();
+        let config = validate("openai", &format!("http://127.0.0.1:{port}"), "m").unwrap();
+        assert_eq!(complete_with(&config, &store, &WinHttp, &ask("hi")), Err(AiError::KeyNeedsHttps));
+        assert!(seen.recv_timeout(std::time::Duration::from_millis(300)).is_err(), "nothing may reach the server");
+        assert_eq!(build_request(&config, Some(&Secret::new(KEY).unwrap()), &ask("hi")), Err(AiError::KeyNeedsHttps));
+    }
+
+    #[test]
+    fn plain_http_without_a_saved_key_sends_no_auth_header() {
+        let (port, seen) = fake_server("200 OK", r#"{"choices":[{"message":{"content":"ok"}}]}"#);
         let config = validate("openai", &format!("http://localhost:{port}"), "m").unwrap();
-        assert_eq!(complete_with(&config, &store, &WinHttp, &ask("hi")).unwrap(), "ok");
-        let raw = seen.recv().unwrap();
-        let (head, body) = raw.split_once("\r\n\r\n").unwrap();
-        assert!(head.contains(&format!("Authorization: Bearer {KEY}")));
-        assert!(!body.contains(KEY));
+        assert_eq!(complete_with(&config, &MemoryStore::default(), &WinHttp, &ask("hi")).unwrap(), "ok");
+        assert!(!seen.recv().unwrap().to_ascii_lowercase().contains("authorization"));
+    }
+
+    #[test]
+    fn local_kinds_ignore_a_saved_key() {
+        let (port, seen) = fake_server("200 OK", r#"{"choices":[{"message":{"content":"ok"}}]}"#);
+        let store = MemoryStore::default();
+        store.set("ollama", &Secret::new(KEY).unwrap()).unwrap();
+        assert_eq!(complete_with(&local("ollama", port), &store, &WinHttp, &ask("hi")).unwrap(), "ok");
+        assert!(!seen.recv().unwrap().contains(KEY));
+    }
+
+    #[test]
+    fn a_remote_name_over_plain_http_is_refused_before_any_network() {
+        let mut config = validate("ollama", "", "m").unwrap();
+        config.endpoint.host = "localhost.evil.com".into();
+        assert_eq!(complete_with(&config, &MemoryStore::default(), &WinHttp, &ask("hi")), Err(AiError::NotLocal));
+        config.endpoint.host = "203.0.113.9".into();
+        assert_eq!(complete_with(&config, &MemoryStore::default(), &WinHttp, &ask("hi")), Err(AiError::NotLocal));
     }
 
     #[test]
