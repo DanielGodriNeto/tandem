@@ -162,6 +162,12 @@ pub fn save(reuse: &Reuse) {
     store::save(FILE_NAME, reuse);
 }
 
+/// Today as days since 1970 (UTC); 0 if the clock is before that.
+pub fn today() -> u32 {
+    let secs = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).map_or(0, |d| d.as_secs());
+    (secs / 86_400) as u32
+}
+
 /// Deletes the saved file (the "clear history" action).
 pub fn erase() {
     if let Some(file) = store::path(FILE_NAME) {

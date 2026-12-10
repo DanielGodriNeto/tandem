@@ -27,6 +27,8 @@ pub struct Candidate {
     pub audible: bool,
     /// The page holds text typed into a form that nothing has sent yet.
     pub dirty: bool,
+    /// Chance, per thousand, that the user returns to this tab's site (`reuse::NEUTRAL` if unknown).
+    pub reuse: u32,
 }
 
 impl Candidate {
@@ -74,8 +76,12 @@ pub fn plan(tabs: &[Candidate], now: Instant, minutes: u64, used_mb: u64, ceilin
     Plan { suspend, unload }
 }
 
-/// The tab to unload to get under the memory ceiling: the one idle the longest (and past
-/// `PRESSURE_MIN_IDLE`). None when memory is fine or nothing may be unloaded.
+/// Reuse chances closer than this (per thousand) count as equal; then idle time decides.
+const REUSE_BAND: u32 = 100;
+
+/// The tab to unload to get under the memory ceiling: the one least likely to be reused, and
+/// among similar chances the one idle the longest (past `PRESSURE_MIN_IDLE`). None when memory
+/// is fine or nothing may be unloaded.
 pub fn over_budget(tabs: &[Candidate], now: Instant, used_mb: u64, ceiling_mb: u64) -> Option<u32> {
     if ceiling_mb == 0 || used_mb <= ceiling_mb {
         return None;
@@ -83,7 +89,7 @@ pub fn over_budget(tabs: &[Candidate], now: Instant, used_mb: u64, ceiling_mb: u
     tabs.iter()
         .filter(|t| t.unloadable())
         .filter(|t| now.saturating_duration_since(t.last_active) >= PRESSURE_MIN_IDLE)
-        .min_by_key(|t| t.last_active)
+        .min_by_key(|t| (t.reuse / REUSE_BAND, t.last_active))
         .map(|t| t.id)
 }
 
@@ -110,6 +116,7 @@ mod tests {
             last_active: now - Duration::from_secs(idle_min * 60),
             audible: false,
             dirty: false,
+            reuse: crate::reuse::NEUTRAL,
         }
     }
 
@@ -207,5 +214,50 @@ mod tests {
     fn a_zero_ceiling_means_no_pressure_policy() {
         let now = Instant::now();
         assert_eq!(over_budget(&[tab(1, 60, now)], now, 9000, 0), None);
+    }
+
+    #[test]
+    fn over_the_ceiling_a_site_the_user_rarely_returns_to_goes_before_a_longer_idle_one() {
+        let now = Instant::now();
+        let mut loved = tab(1, 60, now);
+        loved.reuse = 900;
+        let mut forgotten = tab(2, 10, now);
+        forgotten.reuse = 100;
+        assert_eq!(over_budget(&[loved, forgotten], now, 3000, 2048), Some(2));
+    }
+
+    #[test]
+    fn similar_reuse_chances_fall_back_to_the_longest_idle() {
+        let now = Instant::now();
+        let mut a = tab(1, 10, now);
+        a.reuse = 410;
+        let mut b = tab(2, 30, now);
+        b.reuse = 480;
+        assert_eq!(over_budget(&[a, b], now, 3000, 2048), Some(2));
+    }
+
+    #[test]
+    fn a_low_reuse_chance_never_overrides_the_protections() {
+        let now = Instant::now();
+        let mut loud = tab(1, 60, now);
+        loud.audible = true;
+        loud.reuse = 0;
+        let mut typing = tab(2, 60, now);
+        typing.dirty = true;
+        typing.reuse = 0;
+        let mut ok = tab(3, 60, now);
+        ok.reuse = 900;
+        assert_eq!(plan_for(&[loud, typing, ok], now, 3000, 2048, false).unload, vec![3]);
+        let mut low = tab(4, 60, now);
+        low.reuse = 0;
+        assert_eq!(plan_for(&[low], now, 3000, 2048, true), Plan { suspend: vec![4], unload: vec![] });
+    }
+
+    #[test]
+    fn the_idle_timer_ignores_the_reuse_chance() {
+        let now = Instant::now();
+        let mut loved = tab(1, 20, now);
+        loved.reuse = 1000;
+        assert_eq!(due(&[loved], now, 15), vec![1]);
     }
 }
