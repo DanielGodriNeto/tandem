@@ -261,21 +261,19 @@ impl WebViewDelegate for Delegate {
         hide_elements(&webview, &self.blocker, true);
         let proxy = self.proxy.clone();
         let id = webview.id();
-        webview.evaluate_javascript(BLANK_CHECK, move |result| {
-            if page_is_blank(&result) {
-                let _ = proxy.send_event(UserEvent::ServoFailed(id, "abriu em branco"));
+        webview.evaluate_javascript(crate::servo_fallback::PROBE_SCRIPT, move |result| {
+            if let Some(reason) = failure_of(&result) {
+                let _ = proxy.send_event(UserEvent::ServoFailed(id, reason));
             }
         });
     }
 }
 
-/// Counts visible content once the page has fully loaded.
-const BLANK_CHECK: &str = "(document.body ? document.body.innerText.trim().length : 0) \
-    + document.images.length \
-    + document.querySelectorAll('canvas,video,iframe,svg,input').length";
-
-fn page_is_blank(result: &Result<JSValue, servo::JavaScriptEvaluationError>) -> bool {
-    matches!(result, Ok(JSValue::Number(n)) if *n == 0.0)
+/// Why the probed page cannot stay in Servo (see `servo_fallback::verdict`); `None` when it
+/// looks fine or the probe gave no usable answer.
+fn failure_of(result: &Result<JSValue, servo::JavaScriptEvaluationError>) -> Option<&'static str> {
+    let Ok(JSValue::String(json)) = result else { return None };
+    crate::servo_fallback::parse(json).and_then(|probe| crate::servo_fallback::verdict(&probe))
 }
 
 pub struct ServoHost {

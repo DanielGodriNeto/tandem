@@ -26,6 +26,7 @@ mod factory;
 mod filter_lists;
 mod find;
 mod folder_picker;
+mod form_guard;
 mod gesture;
 mod grouping;
 mod hover;
@@ -48,6 +49,7 @@ mod saved_sessions;
 #[cfg(test)]
 mod scriptlet_browser;
 mod servo_engine;
+mod servo_fallback;
 mod servo_menu;
 mod scriptlets;
 mod session;

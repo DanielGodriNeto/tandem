@@ -103,7 +103,13 @@ impl Model {
         if self.settings.adblock_mode() != blocker::Mode::Off && filter_lists::recheck_due(self.blocker_checked, Instant::now()) {
             self.load_blocker_rules();
         }
-        self.tabs.hibernate_idle(self.settings.hibernate_minutes())
+        let downloading = self.downloads.borrow().any_running();
+        self.tabs.hibernate_idle(
+            self.settings.hibernate_minutes(),
+            crate::memory::app_megabytes(),
+            self.settings.memory_ceiling_mb(),
+            downloading,
+        )
     }
 
     /// Opens a page asked for by the page menu of the Chromium view `view_id`.

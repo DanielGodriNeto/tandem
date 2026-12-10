@@ -922,8 +922,11 @@ impl Tabs {
         true
     }
 
-    /// Hibernates tabs idle longer than `minutes`; true when any was unloaded.
-    pub fn hibernate_idle(&mut self, minutes: u64) -> bool {
+    /// Pauses hidden tabs and unloads the ones `hibernate::plan` picks: idle longer than
+    /// `minutes`, or the longest idle when `used_mb` is over `ceiling_mb`. Tabs with sound or
+    /// unsent form text stay, and so does everything while a download runs. True when any
+    /// engine was unloaded.
+    pub fn hibernate_idle(&mut self, minutes: u64, used_mb: u64, ceiling_mb: u64, downloading: bool) -> bool {
         // Idle time counts from when a tab left the screen, not from when it was opened.
         self.touch_shown();
         let candidates: Vec<Candidate> = self
@@ -936,17 +939,18 @@ impl Tabs {
                 pinned: t.pinned || t.agent.is_some() || self.tile.contains(t.id),
                 live_web: t.engine.is_some(),
                 last_active: t.last_active,
+                audible: t.engine.as_ref().is_some_and(|e| e.audible()),
+                dirty: t.engine.as_ref().is_some_and(|e| e.form_dirty()),
             })
             .collect();
-        let now = Instant::now();
-        for id in hibernate::due(&candidates, now, hibernate::SUSPEND_MINUTES) {
+        let plan = hibernate::plan(&candidates, Instant::now(), minutes, used_mb, ceiling_mb, downloading);
+        for id in plan.suspend {
             if let Some(engine) = self.position(id).and_then(|i| self.tabs[i].engine.as_ref()) {
                 engine.suspend();
             }
         }
-        let due = hibernate::due(&candidates, now, minutes);
         let mut any = false;
-        for id in due {
+        for id in plan.unload {
             any |= self.hibernate(id);
         }
         any
