@@ -13,6 +13,9 @@ const USER_WEIGHT: u32 = SEED_WEIGHT;
 /// Minimum posterior probability needed to suggest a group. Above ~0.81 seeds-only recall collapses.
 const MIN_PROBABILITY: f64 = 0.8;
 
+/// How many tokens a suggestion explanation names.
+const WHY_LIMIT: usize = 3;
+
 const STOPWORDS: &[&str] = &[
     "www", "http", "https", "html", "htm", "php", "com", "org", "net", "gov", "edu", "amp",
     "index", "para", "uma", "uns", "das", "dos", "que", "por", "mais", "como", "sem", "sobre",
@@ -153,6 +156,19 @@ impl GroupModel {
         let seen = self.groups.get(name)?;
         let supported = known.iter().any(|t| seen.has(t));
         (supported && probability >= min_probability).then(|| (name.clone(), probability))
+    }
+
+    /// The tokens of this tab that weigh most in `group`, heaviest first (ties by name).
+    /// Empty when the group or every token is unknown. Used to explain a suggestion.
+    pub fn why(&self, url: &str, title: &str, group: &str) -> Vec<String> {
+        let Some(seen) = self.groups.get(group) else { return Vec::new() };
+        let mut known: Vec<(u32, String)> = tokens(url, title)
+            .into_iter()
+            .filter(|t| !t.starts_with("host:"))
+            .filter_map(|t| seen.counts.get(&t).map(|c| (*c, t)))
+            .collect();
+        known.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+        known.into_iter().take(WHY_LIMIT).map(|(_, t)| t).collect()
     }
 
     /// Records that the user put this tab in `group` (creates the group if new).
@@ -328,6 +344,32 @@ mod tests {
         assert_eq!(dev.as_deref(), Some("Dev"));
         let fun = group_of(&m, "https://www.youtube.com/watch?v=abc", "Cool clip");
         assert_eq!(fun.as_deref(), Some("Lazer"));
+    }
+
+    #[test]
+    fn why_names_the_tokens_that_decided_the_group() {
+        let m = GroupModel::with_seeds();
+        let why = m.why("https://github.com/rust-lang/rust", "rust-lang/rust", "Dev");
+        assert!(why.contains(&"github".to_string()) && why.contains(&"rust".to_string()), "{why:?}");
+        assert!(why.len() <= WHY_LIMIT);
+        assert!(why.iter().all(|w| !w.starts_with("host:")), "{why:?}");
+    }
+
+    #[test]
+    fn why_is_empty_for_unknown_group_or_tokens() {
+        let m = GroupModel::with_seeds();
+        assert!(m.why("https://github.com/", "x", "Nada").is_empty());
+        assert!(m.why("https://zzqx.example.xyz/blorp", "Quux", "Dev").is_empty());
+    }
+
+    #[test]
+    fn why_ranks_heavier_tokens_first() {
+        let mut m = GroupModel::with_seeds();
+        m.learn("https://intranet.acme.com/", "painel", "Trabalho");
+        m.learn("https://intranet.acme.com/", "painel", "Trabalho");
+        let why = m.why("https://intranet.acme.com/", "painel reuniao", "Trabalho");
+        // "reuniao" is only a seed keyword (lighter), so the learned tokens fill the limit.
+        assert_eq!(why, ["acme", "intranet", "painel"]);
     }
 
     #[test]

@@ -24,6 +24,8 @@ pub struct TabView {
     pub loading: bool,
     pub group: Option<String>,
     pub group_suggested: bool,
+    /// The words that made the model suggest the group (empty unless `group_suggested`).
+    pub group_why: Vec<String>,
     pub workspace: String,
     pub zoom: f64,
     /// Created for an AI agent (workspace "Agentes").
@@ -176,7 +178,8 @@ mod tests {
             hibernated: false,
             loading: false,
             group: None,
-            group_suggested: false,
+            group_suggested: true,
+            group_why: vec!["github".into(), "rust".into()],
             workspace: "Geral".into(),
             zoom: 1.0,
             agent: false,
@@ -192,7 +195,8 @@ mod tests {
             agent_waiting_by: None,
         };
         let json = serde_json::to_value(tab).unwrap();
-        assert_eq!(json["groupSuggested"], false);
+        assert_eq!(json["groupSuggested"], true);
+        assert_eq!(json["groupWhy"], serde_json::json!(["github", "rust"]));
         assert!(json["group"].is_null());
         assert_eq!(json["engine"], "internal");
         assert_eq!(json["audible"], true);
