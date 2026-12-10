@@ -162,6 +162,16 @@ impl Settings {
         self.0.get("httpsOnly").and_then(Value::as_bool).unwrap_or(false)
     }
 
+    /// Where a new tab opens: `end` (default) or `afterActive`.
+    pub fn new_tab_at(&self) -> crate::tab_policy::NewTabAt {
+        crate::tab_policy::NewTabAt::parse(self.0.get("newTabAt").and_then(Value::as_str))
+    }
+
+    /// Which tab takes over when the active one is closed: `neighbor` (default) or `recent`.
+    pub fn close_to(&self) -> crate::tab_policy::CloseTo {
+        crate::tab_policy::CloseTo::parse(self.0.get("closeTabTo").and_then(Value::as_str))
+    }
+
     /// AI agent mode is opt-in: off unless the user turned it on in Settings.
     pub fn agent_mode(&self) -> bool {
         self.0.get("agentMode").and_then(Value::as_bool).unwrap_or(false)
