@@ -435,6 +435,19 @@ impl<T> Hub<T> {
     }
 }
 
+/// Finishes one deferred engine request with the given decision.
+pub type Resolve = Box<dyn FnOnce(Decision)>;
+
+/// The hub the engines and the model share (UI thread only).
+pub type Shared = std::rc::Rc<std::cell::RefCell<Hub<Resolve>>>;
+
+/// Denies every handle: used for expired prompts, closed views and the app quitting.
+pub fn deny_all(handles: Vec<Resolve>) {
+    for resolve in handles {
+        resolve(Decision::Block);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

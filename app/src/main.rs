@@ -301,6 +301,8 @@ impl Browser {
     /// timeout. Finished: the Godri files go and the marker is removed. Timed out: the marker
     /// stays and the next start clears before loading any tab.
     fn clear_before_exit(&mut self) {
+        let waiting = self.model.permissions.borrow_mut().drain();
+        permissions::deny_all(waiting);
         use clear_on_close::{after_exit_in, erase_files, mark_pending_in, marker_path, may_clear, WAIT_AT_EXIT};
         let Some(plan) = self.model.settings.clear_on_close() else { return };
         let Some(marker) = marker_path() else { return };
@@ -526,6 +528,7 @@ fn build_model(
     let blocker = Arc::new(blocker::Blocker::default());
     let bounds = window_bounds(window);
     let sites = Rc::new(RefCell::new(site_prefs::load()));
+    let permissions: permissions::Shared = Rc::new(RefCell::new(permissions::Hub::open()));
     startup_trace::mark("build_model: start");
     let servo = ServoHost::new(event_loop, window, bounds, proxy.clone(), blocker.clone(), sites.clone());
     servo.window.set_visible(false);
@@ -542,6 +545,7 @@ fn build_model(
         downloads: downloads.clone(),
         blocker: blocker.clone(),
         sites: sites.clone(),
+        permissions: permissions.clone(),
     };
     let mut tabs = Tabs::new(factory);
     startup_trace::mark("tabs created");
@@ -564,6 +568,7 @@ fn build_model(
         tile_layouts: tile_layouts::load(),
         downloads,
         sites,
+        permissions,
         agent,
         blocker,
         proxy: model_proxy,

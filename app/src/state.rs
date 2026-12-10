@@ -111,6 +111,10 @@ pub struct BlockerView {
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct State<'a> {
+    /// The site permission question waiting for the user, if any.
+    pub permission_prompt: Option<&'a crate::permissions::Prompt>,
+    /// Remembered site permissions, for the settings page.
+    pub permissions: Vec<crate::permissions::Entry>,
     pub tabs: Vec<TabView>,
     pub closed_count: usize,
     pub workspaces: &'a [String],

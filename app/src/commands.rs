@@ -29,6 +29,11 @@ pub enum UiCommand {
     SetGroup { id: u32, group: Option<String> },
     SetWorkspace { id: u32, workspace: String },
     Swap,
+    /// The user's answer to the site permission prompt `id`.
+    PermissionAnswer { id: u64, allow: bool, remember: Option<bool> },
+    /// Forgets a remembered site permission (`kind` absent: all of the origin's).
+    PermissionRevoke { origin: String, kind: Option<String> },
+    PermissionRevokeAll,
     Back,
     Forward,
     Reload,
@@ -136,6 +141,11 @@ impl Model {
         use UiCommand as C;
         match cmd {
             C::Ready => {}
+            C::PermissionAnswer { id, allow, remember } => self.answer_permission(id, allow, remember.unwrap_or(false)),
+            C::PermissionRevoke { origin, kind } => self.revoke_permission(&origin, kind.as_deref()),
+            C::PermissionRevokeAll => {
+                self.permissions.borrow_mut().revoke_all();
+            }
             C::Layout { x, y, width, height } => {
                 let bounds = Bounds { x, y, width: width.max(1.0), height: height.max(1.0) };
                 self.tabs.set_layout(bounds);
@@ -410,6 +420,26 @@ impl Model {
         }
     }
 
+    fn answer_permission(&mut self, id: u64, allow: bool, remember: bool) {
+        let answer = crate::permissions::Answer { allow, remember };
+        let done = self.permissions.borrow_mut().answer(id, answer);
+        if let Some((decision, resolve)) = done {
+            resolve(decision);
+        }
+    }
+
+    fn revoke_permission(&mut self, origin: &str, kind: Option<&str>) {
+        let kind = match kind {
+            None => None,
+            Some(raw) => match crate::permissions::Kind::parse(raw) {
+                Some(kind) => Some(kind),
+                // An unknown kind must never widen into "all of the origin's".
+                None => return,
+            },
+        };
+        self.permissions.borrow_mut().revoke(origin, kind);
+    }
+
     fn library_command(&mut self, cmd: UiCommand, now: i64) {
         use UiCommand as C;
         let lib = &mut self.library;
@@ -559,6 +589,9 @@ mod tests {
 
     #[test]
     fn parses_documented_commands() {
+        assert!(matches!(parse(r#"{"cmd":"permission_answer","id":4,"allow":true}"#), Some(UiCommand::PermissionAnswer { id: 4, allow: true, remember: None })));
+        assert!(matches!(parse(r#"{"cmd":"permission_revoke","origin":"https://a.com"}"#), Some(UiCommand::PermissionRevoke { kind: None, .. })));
+        assert!(matches!(parse(r#"{"cmd":"permission_revoke_all"}"#), Some(UiCommand::PermissionRevokeAll)));
         assert!(matches!(parse(r#"{"cmd":"ready"}"#), Some(UiCommand::Ready)));
         assert!(matches!(
             parse(r#"{"cmd":"layout","x":1,"y":2,"width":300.5,"height":200}"#),

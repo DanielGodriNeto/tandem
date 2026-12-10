@@ -159,6 +159,8 @@ pub struct ChromiumEngine {
     guard: Rc<PageGuard>,
     /// The page holds typed text nothing has sent yet.
     form_dirty: Rc<Cell<bool>>,
+    /// Prompts this view raised are denied when it goes away.
+    permissions: crate::permissions::Shared,
 }
 
 impl ChromiumEngine {
@@ -176,6 +178,7 @@ impl ChromiumEngine {
         sites: Rc<RefCell<SitePrefs>>,
         autofill: bool,
         https_only: Rc<Cell<bool>>,
+        permissions: crate::permissions::Shared,
     ) -> wry::Result<Self> {
         let for_agent = role == ViewRole::Agent;
         let first_url = if cookies.is_empty() { url } else { "about:blank" };
@@ -216,6 +219,21 @@ impl ChromiumEngine {
             hover_info.borrow_mut().hover = crate::hover::clean(&text);
             let _ = hover_proxy.send_event(UserEvent::StateChanged);
         });
+        let asker = match role {
+            ViewRole::Tab => crate::permissions::Asker::Tab,
+            ViewRole::Panel => crate::permissions::Asker::Panel,
+            ViewRole::Agent => crate::permissions::Asker::Agent,
+        };
+        let (hub, perm_proxy) = (permissions.clone(), guard_proxy.clone());
+        crate::webview2_ext::on_permission(&view, move |uri, kind, resolve| {
+            let outcome = hub.borrow_mut().request(asker, view_id, uri, kind, resolve, std::time::Instant::now());
+            match outcome {
+                crate::permissions::Outcome::Now(decision, resolve) => resolve(decision),
+                crate::permissions::Outcome::Asked(_) => {
+                    let _ = perm_proxy.send_event(UserEvent::StateChanged);
+                }
+            }
+        });
         crate::webview2_ext::on_audio_change(&view, move || {
             let _ = audio_proxy.send_event(UserEvent::StateChanged);
         });
@@ -244,7 +262,7 @@ impl ChromiumEngine {
             }
             view.load_url(url)?;
         }
-        Ok(Self { view, view_id, visible: Cell::new(true), bounds: Rc::new(Cell::new(bounds)), info, guard, form_dirty })
+        Ok(Self { view, view_id, visible: Cell::new(true), bounds: Rc::new(Cell::new(bounds)), info, guard, form_dirty, permissions })
     }
 
     fn run(&self, js: &str) {
@@ -272,6 +290,13 @@ impl ChromiumEngine {
             let _ = self.view.set_visible(false);
         }
         started
+    }
+}
+
+impl Drop for ChromiumEngine {
+    fn drop(&mut self) {
+        let handles = self.permissions.borrow_mut().drop_view(self.view_id);
+        crate::permissions::deny_all(handles);
     }
 }
 
