@@ -625,6 +625,9 @@ impl ApplicationHandler<UserEvent> for App {
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
         let _scope = event_scope::Scope::enter(event_loop);
         let Self::Running(b) = self else { return };
+        if b.exiting {
+            return;
+        }
         match event {
             UserEvent::ServoWake => {
                 if let Some(host) = b.model.tabs.servo_host() {
@@ -710,6 +713,9 @@ impl ApplicationHandler<UserEvent> for App {
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
         let _scope = event_scope::Scope::enter(event_loop);
         let Self::Running(b) = self else { return };
+        if b.exiting {
+            return;
+        }
         if let Some(host) = b.model.tabs.servo_host() {
             host.spin();
             if id == host.window_id() {

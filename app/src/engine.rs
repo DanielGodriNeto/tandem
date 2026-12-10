@@ -49,6 +49,11 @@ pub trait Engine {
     /// resumes it. A no-op where the engine cannot.
     fn suspend(&self) {}
     fn set_bounds(&self, bounds: Bounds);
+    /// Ends the page for good, before the engine value is dropped. False when that could not be
+    /// guaranteed. Engines that end with the value (Servo) need nothing here.
+    fn destroy(&self) -> bool {
+        true
+    }
     /// Latest URL and title the engine knows, if it tracks them itself.
     fn snapshot(&self) -> (Option<String>, Option<String>);
     /// Cookies this engine holds for `url`, as Set-Cookie strings.

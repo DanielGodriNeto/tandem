@@ -580,17 +580,22 @@ impl Tabs {
     }
 
     /// Destroys every page view: tab engines, web panels and agent tabs. The tab list stays (the
-    /// session was saved before). True when no view is left alive.
+    /// session was saved before). True only when every engine confirmed it ended its page.
     pub fn destroy_views(&mut self) -> bool {
         self.panel_open = None;
         self.panel_rect = None;
-        self.panels.clear();
+        let mut all = true;
+        for panel in self.panels.drain(..) {
+            all &= panel.engine.destroy();
+        }
         for tab in &mut self.tabs {
-            tab.engine = None;
+            if let Some(engine) = tab.engine.take() {
+                all &= engine.destroy();
+            }
             tab.hibernated = true;
             tab.loading = false;
         }
-        self.panels.is_empty() && self.tabs.iter().all(|t| t.engine.is_none())
+        all
     }
 
     /// Ends panel `id`'s view for good (the panel was removed).

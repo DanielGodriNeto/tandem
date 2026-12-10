@@ -122,9 +122,12 @@ fn with_blocking(view: &Rc<wry::WebView>, role: ViewRole, blocker: Arc<Blocker>,
     if role != ViewRole::Tab {
         return;
     }
-    let (script_view, script_sites) = (view.clone(), sites.clone());
+    // Weak: WebView2 owns this handler, so a strong reference would make the view live forever.
+    let (script_view, script_sites) = (Rc::downgrade(view), sites.clone());
     crate::webview2_ext::on_navigation_start(view, move |uri| {
-        crate::webview2_ext::set_scripts_enabled(&script_view, !script_sites.borrow().for_url(uri).no_scripts);
+        if let Some(view) = script_view.upgrade() {
+            crate::webview2_ext::set_scripts_enabled(&view, !script_sites.borrow().for_url(uri).no_scripts);
+        }
     });
     let nav_guard = guard.clone();
     crate::webview2_ext::on_navigation_start(view, move |uri| nav_guard.navigating(uri));
@@ -301,6 +304,10 @@ impl Drop for ChromiumEngine {
 }
 
 impl Engine for ChromiumEngine {
+    fn destroy(&self) -> bool {
+        crate::webview2_ext::close_view(&self.view)
+    }
+
     fn kind(&self) -> EngineKind {
         EngineKind::Chromium
     }
