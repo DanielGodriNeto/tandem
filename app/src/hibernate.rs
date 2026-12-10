@@ -12,6 +12,9 @@ const TICK: Duration = Duration::from_secs(30);
 /// Hidden pages are paused (not unloaded) after this long, whatever the user setting.
 pub const SUSPEND_MINUTES: u64 = 1;
 
+/// Idle time under which memory pressure leaves a tab alone: the user has just left it.
+const PRESSURE_MIN_IDLE: Duration = Duration::from_secs(3 * 60);
+
 /// What the policy needs to know about one tab.
 pub struct Candidate {
     pub id: u32,
@@ -20,19 +23,68 @@ pub struct Candidate {
     /// A web tab that currently owns an engine.
     pub live_web: bool,
     pub last_active: Instant,
+    /// The page makes sound now.
+    pub audible: bool,
+    /// The page holds text typed into a form that nothing has sent yet.
+    pub dirty: bool,
+}
+
+impl Candidate {
+    /// Could be unloaded: a web tab nobody is looking at, holding nothing the user would miss.
+    fn unloadable(&self) -> bool {
+        self.live_web && !self.active && !self.pinned && !self.audible && !self.dirty
+    }
+}
+
+/// What one tick should do.
+#[derive(Debug, Default, PartialEq, Eq)]
+pub struct Plan {
+    /// Hidden pages to pause (they stay loaded).
+    pub suspend: Vec<u32>,
+    /// Tabs to unload.
+    pub unload: Vec<u32>,
 }
 
 /// Ids of tabs idle for longer than `minutes` at `now`. 0 minutes = never.
+/// Tabs with sound or unsent form text are never due.
 pub fn due(tabs: &[Candidate], now: Instant, minutes: u64) -> Vec<u32> {
     if minutes == 0 {
         return Vec::new();
     }
     let limit = Duration::from_secs(minutes.saturating_mul(60));
     tabs.iter()
-        .filter(|t| t.live_web && !t.active && !t.pinned)
+        .filter(|t| t.unloadable())
         .filter(|t| now.saturating_duration_since(t.last_active) > limit)
         .map(|t| t.id)
         .collect()
+}
+
+/// The tick's decision. Pausing follows `SUSPEND_MINUTES`; unloading follows the idle limit
+/// and, when `used_mb` is over `ceiling_mb` (0 = no ceiling), also takes the tab idle the
+/// longest, one per tick. A running download keeps every tab loaded.
+pub fn plan(tabs: &[Candidate], now: Instant, minutes: u64, used_mb: u64, ceiling_mb: u64, downloading: bool) -> Plan {
+    let suspend = due(tabs, now, SUSPEND_MINUTES);
+    if downloading {
+        return Plan { suspend, unload: Vec::new() };
+    }
+    let mut unload = due(tabs, now, minutes);
+    if let Some(id) = over_budget(tabs, now, used_mb, ceiling_mb).filter(|id| !unload.contains(id)) {
+        unload.push(id);
+    }
+    Plan { suspend, unload }
+}
+
+/// The tab to unload to get under the memory ceiling: the one idle the longest (and past
+/// `PRESSURE_MIN_IDLE`). None when memory is fine or nothing may be unloaded.
+pub fn over_budget(tabs: &[Candidate], now: Instant, used_mb: u64, ceiling_mb: u64) -> Option<u32> {
+    if ceiling_mb == 0 || used_mb <= ceiling_mb {
+        return None;
+    }
+    tabs.iter()
+        .filter(|t| t.unloadable())
+        .filter(|t| now.saturating_duration_since(t.last_active) >= PRESSURE_MIN_IDLE)
+        .min_by_key(|t| t.last_active)
+        .map(|t| t.id)
 }
 
 /// Sends `UserEvent::Tick` every 30 s until the event loop is gone.
@@ -56,7 +108,13 @@ mod tests {
             pinned: false,
             live_web: true,
             last_active: now - Duration::from_secs(idle_min * 60),
+            audible: false,
+            dirty: false,
         }
+    }
+
+    fn plan_for(tabs: &[Candidate], now: Instant, used_mb: u64, ceiling_mb: u64, downloading: bool) -> Plan {
+        plan(tabs, now, 15, used_mb, ceiling_mb, downloading)
     }
 
     #[test]
@@ -83,5 +141,71 @@ mod tests {
         dead.live_web = false;
         let ok = tab(4, 60, now);
         assert_eq!(due(&[active, pinned, dead, ok], now, 15), vec![4]);
+    }
+
+    #[test]
+    fn a_tab_with_sound_is_never_due() {
+        let now = Instant::now();
+        let mut loud = tab(1, 60, now);
+        loud.audible = true;
+        assert!(due(&[loud], now, 15).is_empty());
+    }
+
+    #[test]
+    fn a_tab_with_unsent_form_text_is_never_due() {
+        let now = Instant::now();
+        let mut typing = tab(1, 60, now);
+        typing.dirty = true;
+        assert_eq!(due(&[typing, tab(2, 60, now)], now, 15), vec![2]);
+    }
+
+    #[test]
+    fn a_download_keeps_every_tab_loaded_but_still_pauses_them() {
+        let now = Instant::now();
+        let p = plan_for(&[tab(1, 60, now)], now, 5000, 2048, true);
+        assert_eq!(p, Plan { suspend: vec![1], unload: vec![] });
+    }
+
+    #[test]
+    fn under_the_ceiling_only_the_timer_unloads() {
+        let now = Instant::now();
+        let tabs = [tab(1, 20, now), tab(2, 10, now)];
+        assert_eq!(plan_for(&tabs, now, 1000, 2048, false).unload, vec![1]);
+    }
+
+    #[test]
+    fn over_the_ceiling_the_longest_idle_tab_goes_first_one_per_tick() {
+        let now = Instant::now();
+        let tabs = [tab(1, 5, now), tab(2, 9, now), tab(3, 7, now)];
+        assert_eq!(over_budget(&tabs, now, 3000, 2048), Some(2));
+        assert_eq!(plan_for(&tabs, now, 3000, 2048, false).unload, vec![2]);
+    }
+
+    #[test]
+    fn pressure_does_not_double_count_a_tab_the_timer_already_picked() {
+        let now = Instant::now();
+        let tabs = [tab(1, 30, now), tab(2, 5, now)];
+        assert_eq!(plan_for(&tabs, now, 3000, 2048, false).unload, vec![1]);
+    }
+
+    #[test]
+    fn pressure_spares_recent_protected_pinned_and_active_tabs() {
+        let now = Instant::now();
+        let mut loud = tab(1, 60, now);
+        loud.audible = true;
+        let mut typing = tab(2, 60, now);
+        typing.dirty = true;
+        let mut pinned = tab(3, 60, now);
+        pinned.pinned = true;
+        let mut active = tab(4, 60, now);
+        active.active = true;
+        let fresh = tab(5, 2, now);
+        assert_eq!(over_budget(&[loud, typing, pinned, active, fresh], now, 9000, 2048), None);
+    }
+
+    #[test]
+    fn a_zero_ceiling_means_no_pressure_policy() {
+        let now = Instant::now();
+        assert_eq!(over_budget(&[tab(1, 60, now)], now, 9000, 0), None);
     }
 }
