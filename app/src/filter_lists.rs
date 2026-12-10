@@ -127,6 +127,9 @@ pub fn load_cached() -> Lists {
     Lists { ads: cached(ADS), privacy: cached(PRIVACY), ubo: [UBO, UBO_QUICK].into_iter().filter_map(cached).collect(), fallback: FALLBACK.to_string() }
 }
 
+/// Largest engine cache read into memory (a real one is a few MB); a bigger file is deleted unread.
+const MAX_ENGINE_CACHE_BYTES: u64 = 128 * 1024 * 1024;
+
 fn engine_cache_path(mode: Mode) -> Option<std::path::PathBuf> {
     store::path(&format!("filters/engine-{}.bin", mode.name()))
 }
@@ -149,6 +152,10 @@ pub fn cache_key(mode: Mode) -> u64 {
 /// Reads the rules compiled earlier, if the file exists and matches `key`.
 /// A missing, stale or corrupt file gives `None` (a corrupt one is deleted).
 fn read_engine_cache(file: &Path, key: u64, mode: Mode) -> Option<Engine> {
+    if std::fs::metadata(file).ok()?.len() > MAX_ENGINE_CACHE_BYTES {
+        let _ = std::fs::remove_file(file);
+        return None;
+    }
     let bytes = std::fs::read(file).ok()?;
     let engine = blocker::unpack_cache(&bytes, key, mode);
     if engine.is_none() {
@@ -327,6 +334,18 @@ mod tests {
         std::fs::write(&file, bytes).unwrap();
         assert!(read_engine_cache(&file, 5, Mode::Ads).is_none());
         assert!(read_engine_cache(&file, 6, Mode::Ads).is_none(), "already removed or stale");
+        std::fs::remove_dir_all(file.parent().unwrap().parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn an_oversized_engine_cache_is_deleted_unread() {
+        let file = temp_cache("oversized");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let handle = std::fs::File::create(&file).unwrap();
+        handle.set_len(MAX_ENGINE_CACHE_BYTES + 1).unwrap();
+        drop(handle);
+        assert!(read_engine_cache(&file, 5, Mode::Ads).is_none());
+        assert!(!file.exists());
         std::fs::remove_dir_all(file.parent().unwrap().parent().unwrap()).unwrap();
     }
 
