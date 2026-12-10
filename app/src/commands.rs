@@ -171,7 +171,11 @@ impl Model {
             C::SavePdf => return self.save_pdf(),
             C::PickDownloadsDir => return self.pick_downloads_dir(),
             C::PageMenuPick { index } => return self.page_menu_pick(index),
-            C::PageMenuClose => self.tabs.servo_host().menu_close(),
+            C::PageMenuClose => {
+                if let Some(host) = self.tabs.servo_host() {
+                    host.menu_close();
+                }
+            }
             C::CaptureSave { png } => return Some(saved_capture_message(crate::capture::save_user_capture(&png))),
             C::SessionSave { name, workspace } => return self.save_named_session(&name, workspace.as_deref(), now),
             C::SessionOpen { id } => return self.open_named_session(id),
@@ -278,7 +282,7 @@ impl Model {
     /// page or copying here. The lines come from the core, so the UI can only pick by number.
     fn page_menu_pick(&mut self, index: usize) -> Option<String> {
         use crate::servo_menu::Do;
-        let (webview, what) = self.tabs.servo_host().menu_pick(index)?;
+        let (webview, what) = self.tabs.servo_host()?.menu_pick(index)?;
         match what {
             Do::Open(placement, goal) => {
                 self.tabs.open_from_servo(webview, &goal, placement, &self.settings);

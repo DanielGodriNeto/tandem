@@ -11,6 +11,7 @@ mod clipboard;
 mod closed;
 mod commands;
 mod crx;
+mod event_scope;
 mod crx_sig;
 mod cookie_transfer;
 mod cosmetic;
@@ -92,7 +93,6 @@ use downloads::Downloads;
 use engine::Bounds;
 use factory::EngineFactory;
 use model::Model;
-use servo_engine::ServoHost;
 use tabs::Tabs;
 
 #[derive(Debug)]
@@ -245,7 +245,7 @@ impl Browser {
             .expect("ui webview");
         startup_trace::mark("ui webview built");
         let ui_hwnd = zorder::first_webview(&window);
-        let model = build_model(event_loop, &window, proxy.clone(), agent::start(proxy.clone(), settings::load().agent_mode()));
+        let model = build_model(&window, proxy.clone(), agent::start(proxy.clone(), settings::load().agent_mode()));
         startup_trace::mark("model built");
         hibernate::spawn_ticker(proxy.clone());
         let poll_proxy = proxy.clone();
@@ -381,10 +381,11 @@ impl Browser {
 
     /// Hands the waiting Servo page menu to the UI, which draws it.
     fn show_servo_menu(&self, seq: u64, selection: Option<String>) {
-        if !self.model.tabs.servo_host().menu_ready(seq, selection) {
+        let Some(host) = self.model.tabs.servo_host() else { return };
+        if !host.menu_ready(seq, selection) {
             return;
         }
-        let Some(json) = self.model.tabs.servo_host().menu_json() else { return };
+        let Some(json) = host.menu_json() else { return };
         let _ = self.ui.evaluate_script(&format!("window.tandem && window.tandem.onPageMenu && window.tandem.onPageMenu({json})"));
     }
 
@@ -470,7 +471,6 @@ impl Browser {
 /// Builds Servo, the tab list and the saved data; restores the last session
 /// and opens the tabs named on the command line.
 fn build_model(
-    event_loop: &ActiveEventLoop,
     window: &Rc<Window>,
     proxy: EventLoopProxy<UserEvent>,
     agent: Option<Arc<agent::Gateway>>,
@@ -481,9 +481,7 @@ fn build_model(
     let bounds = window_bounds(window);
     let sites = Rc::new(RefCell::new(site_prefs::load()));
     startup_trace::mark("build_model: start");
-    let servo = ServoHost::new(event_loop, window, bounds, proxy.clone(), blocker.clone(), sites.clone());
-    servo.window.set_visible(false);
-    startup_trace::mark("servo host built");
+    let servo = factory::ServoSlot::new(window.clone(), proxy.clone(), blocker.clone(), sites.clone());
     let downloads = Rc::new(RefCell::new(Downloads::default()));
     let factory = EngineFactory {
         window: window.clone(),
@@ -531,16 +529,26 @@ enum App {
 
 impl ApplicationHandler<UserEvent> for App {
     fn resumed(&mut self, event_loop: &ActiveEventLoop) {
+        let _scope = event_scope::Scope::enter(event_loop);
         if let Self::Initial(proxy) = self {
             *self = Self::Running(Box::new(Browser::new(event_loop, proxy.clone())));
         }
     }
 
     fn user_event(&mut self, event_loop: &ActiveEventLoop, event: UserEvent) {
+        let _scope = event_scope::Scope::enter(event_loop);
         let Self::Running(b) = self else { return };
         match event {
-            UserEvent::ServoWake => b.model.tabs.servo_host().spin(),
-            UserEvent::ServoFrame => b.model.tabs.servo_host().window.request_redraw(),
+            UserEvent::ServoWake => {
+                if let Some(host) = b.model.tabs.servo_host() {
+                    host.spin();
+                }
+            }
+            UserEvent::ServoFrame => {
+                if let Some(host) = b.model.tabs.servo_host() {
+                    host.window.request_redraw();
+                }
+            }
             UserEvent::PageChanged => {
                 if b.model.refresh(unix_now()) {
                     b.push_state();
@@ -612,11 +620,14 @@ impl ApplicationHandler<UserEvent> for App {
     }
 
     fn window_event(&mut self, event_loop: &ActiveEventLoop, id: WindowId, event: WindowEvent) {
+        let _scope = event_scope::Scope::enter(event_loop);
         let Self::Running(b) = self else { return };
-        b.model.tabs.servo_host().spin();
-        if id == b.model.tabs.servo_host().window_id() {
-            b.model.tabs.servo_host().handle_event(&event);
-            return;
+        if let Some(host) = b.model.tabs.servo_host() {
+            host.spin();
+            if id == host.window_id() {
+                host.handle_event(&event);
+                return;
+            }
         }
         match event {
             WindowEvent::CloseRequested => event_loop.exit(),

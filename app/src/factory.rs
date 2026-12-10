@@ -1,6 +1,6 @@
 //! Builds a rendering engine for a tab.
 
-use std::cell::{Cell, RefCell};
+use std::cell::{Cell, OnceCell, RefCell};
 use std::rc::Rc;
 use std::sync::Arc;
 
@@ -10,15 +10,48 @@ use winit::window::Window;
 use crate::blocker::Blocker;
 use crate::chromium_engine::ChromiumEngine;
 use crate::downloads::Downloads;
+use crate::event_scope;
 use crate::engine::{Bounds, Engine, EngineKind};
 use crate::gesture::ViewRole;
 use crate::servo_engine::{ServoEngine, ServoHost};
 use crate::site_prefs::SitePrefs;
 use crate::UserEvent;
 
+/// The Servo host, built the first time a Servo tab needs it (about 330 ms the app does not
+/// pay at start when the first page is a Chromium or internal one).
+pub struct ServoSlot {
+    host: OnceCell<Rc<ServoHost>>,
+    window: Rc<Window>,
+    proxy: EventLoopProxy<UserEvent>,
+    blocker: Arc<Blocker>,
+    sites: Rc<RefCell<SitePrefs>>,
+}
+
+impl ServoSlot {
+    pub fn new(window: Rc<Window>, proxy: EventLoopProxy<UserEvent>, blocker: Arc<Blocker>, sites: Rc<RefCell<SitePrefs>>) -> Self {
+        Self { host: OnceCell::new(), window, proxy, blocker, sites }
+    }
+
+    /// The host if it was already built.
+    pub fn get(&self) -> Option<&Rc<ServoHost>> {
+        self.host.get()
+    }
+
+    /// The host, built now if needed. `None` when it must be built outside an event callback.
+    pub fn ensure(&self, bounds: Bounds) -> Option<Rc<ServoHost>> {
+        if let Some(host) = self.host.get() {
+            return Some(host.clone());
+        }
+        let host = event_scope::with(|el| ServoHost::new(el, &self.window, bounds, self.proxy.clone(), self.blocker.clone(), self.sites.clone()))?;
+        host.window.set_visible(false);
+        let _ = self.host.set(host.clone());
+        Some(host)
+    }
+}
+
 pub struct EngineFactory {
     pub window: Rc<Window>,
-    pub servo: Rc<ServoHost>,
+    pub servo: ServoSlot,
     pub proxy: EventLoopProxy<UserEvent>,
     /// Where new Chromium views are placed until the UI reports a layout.
     pub bounds: Cell<Bounds>,
@@ -42,7 +75,11 @@ impl EngineFactory {
     /// An error (WebView2 missing or out of resources) is returned, never a panic.
     pub fn create(&self, kind: EngineKind, url: &str, cookies: &[String], role: ViewRole) -> wry::Result<Box<dyn Engine>> {
         match kind {
-            EngineKind::Servo => Ok(Box::new(ServoEngine::new(self.servo.clone(), url, cookies))),
+            EngineKind::Servo => match self.servo.ensure(self.bounds.get()) {
+                Some(host) => Ok(Box::new(ServoEngine::new(host, url, cookies))),
+                // No event callback to build Servo in: the page opens in Chromium instead.
+                None => self.create(EngineKind::Chromium, url, cookies, role),
+            },
             EngineKind::Chromium => {
                 let engine = ChromiumEngine::new(
                     &self.window,
