@@ -16,13 +16,32 @@ pub enum Gesture {
     Forward,
     NewTab,
     CloseTab,
+    Reload,
 }
 
 const MAX_STROKES: usize = 4;
 const MESSAGE_PREFIX: &str = "tg";
 
-/// Left = back, right = forward, up = new tab, down then right = close tab.
-pub fn from_strokes(strokes: &str) -> Option<Gesture> {
+impl Gesture {
+    /// The name stored in `settings.json`.
+    pub fn name(self) -> &'static str {
+        match self {
+            Self::Back => "back",
+            Self::Forward => "forward",
+            Self::NewTab => "new-tab",
+            Self::CloseTab => "close-tab",
+            Self::Reload => "reload",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Self> {
+        [Self::Back, Self::Forward, Self::NewTab, Self::CloseTab, Self::Reload].into_iter().find(|g| g.name() == name)
+    }
+}
+
+/// What a pattern does when the user has not chosen: left = back, right = forward,
+/// up = new tab, down then right = close tab. The other patterns do nothing.
+pub fn default_action(strokes: &str) -> Option<Gesture> {
     match strokes {
         "L" => Some(Gesture::Back),
         "R" => Some(Gesture::Forward),
@@ -33,19 +52,16 @@ pub fn from_strokes(strokes: &str) -> Option<Gesture> {
 }
 
 /// Reads a page message `tg:<nonce>:<strokes>`; `None` unless the nonce
-/// matches and the strokes are a known gesture.
-pub fn from_message(nonce: &str, body: &str) -> Option<Gesture> {
+/// matches and the strokes are one to four of `L`, `R`, `U`, `D`.
+pub fn from_message<'a>(nonce: &str, body: &'a str) -> Option<&'a str> {
     let mut parts = body.splitn(3, ':');
     let (prefix, given, strokes) = (parts.next()?, parts.next()?, parts.next()?);
     let valid = prefix == MESSAGE_PREFIX
         && given == nonce
         && strokes.len() <= MAX_STROKES
+        && !strokes.is_empty()
         && strokes.chars().all(|c| "LRUD".contains(c));
-    if valid {
-        from_strokes(strokes)
-    } else {
-        None
-    }
+    valid.then_some(strokes)
 }
 
 /// A new unguessable-enough value for one view; the page script holds it in a closure.
@@ -137,26 +153,36 @@ mod tests {
     use super::*;
 
     #[test]
-    fn known_strokes_map_to_actions() {
-        assert_eq!(from_strokes("L"), Some(Gesture::Back));
-        assert_eq!(from_strokes("R"), Some(Gesture::Forward));
-        assert_eq!(from_strokes("U"), Some(Gesture::NewTab));
-        assert_eq!(from_strokes("DR"), Some(Gesture::CloseTab));
+    fn default_patterns_keep_the_original_actions() {
+        assert_eq!(default_action("L"), Some(Gesture::Back));
+        assert_eq!(default_action("R"), Some(Gesture::Forward));
+        assert_eq!(default_action("U"), Some(Gesture::NewTab));
+        assert_eq!(default_action("DR"), Some(Gesture::CloseTab));
         for other in ["", "D", "RL", "DL", "UD", "DRD"] {
-            assert_eq!(from_strokes(other), None, "{other}");
+            assert_eq!(default_action(other), None, "{other}");
         }
     }
 
     #[test]
+    fn names_round_trip() {
+        for g in [Gesture::Back, Gesture::Forward, Gesture::NewTab, Gesture::CloseTab, Gesture::Reload] {
+            assert_eq!(Gesture::from_name(g.name()), Some(g));
+        }
+        assert_eq!(Gesture::from_name("none"), None);
+        assert_eq!(Gesture::from_name(""), None);
+    }
+
+    #[test]
     fn a_message_needs_the_nonce() {
-        assert_eq!(from_message("abc", "tg:abc:L"), Some(Gesture::Back));
-        assert_eq!(from_message("abc", "tg:abc:DR"), Some(Gesture::CloseTab));
+        assert_eq!(from_message("abc", "tg:abc:L"), Some("L"));
+        assert_eq!(from_message("abc", "tg:abc:DR"), Some("DR"));
         assert_eq!(from_message("abc", "tg:xyz:L"), None);
         assert_eq!(from_message("abc", "tg::L"), None);
         assert_eq!(from_message("abc", "other:abc:L"), None);
         assert_eq!(from_message("abc", "tg:abc"), None);
         assert_eq!(from_message("abc", "tg:abc:LRUDL"), None);
         assert_eq!(from_message("abc", "tg:abc:l"), None);
+        assert_eq!(from_message("abc", "tg:abc:"), None);
     }
 
     #[test]
@@ -218,7 +244,7 @@ mod tests {
     fn a_disabled_setting_drops_everything() {
         let mut gate = Gate::default();
         let now = Instant::now();
-        for g in [Gesture::Back, Gesture::Forward, Gesture::NewTab, Gesture::CloseTab] {
+        for g in [Gesture::Back, Gesture::Forward, Gesture::NewTab, Gesture::CloseTab, Gesture::Reload] {
             assert!(!gate.admit(false, 7, Some(7), g, now));
         }
     }

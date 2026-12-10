@@ -88,6 +88,23 @@
     return h("div", { style: { display: "flex", gap: ".5rem", alignItems: "center", flexWrap: "wrap" } }, shown, pick, reset);
   }
 
+  /* One row per stroke pattern; the page only reports strokes, the core decides what they do. */
+  const GESTURES = [["L", "Para a esquerda"], ["R", "Para a direita"], ["U", "Para cima"], ["D", "Para baixo"], ["DR", "Baixo e direita"], ["DL", "Baixo e esquerda"], ["UL", "Cima e esquerda"], ["UR", "Cima e direita"]];
+  const GESTURE_ACTIONS = [["none", "Nada"], ["back", "Voltar"], ["forward", "Avançar"], ["new-tab", "Nova aba"], ["close-tab", "Fechar aba"], ["reload", "Recarregar"]];
+  function gesturesCtl() {
+    const rows = GESTURES.map(([strokes, label]) => {
+      const sel = h("select", { class: "field", "aria-label": "Gesto: " + label, dataset: { strokes } }, GESTURE_ACTIONS.map(([v, l]) => h("option", { value: v }, l)));
+      sel.value = get("gestureMap." + strokes) || "none";
+      sel.addEventListener("change", () => {
+        S.updateSettings((s) => { s.gestureMap = Object.assign({}, s.gestureMap, { [strokes]: sel.value }); });
+        lastKey = keyOf();
+      });
+      return h("div", { class: "k" }, h("span", null, label), sel);
+    });
+    const reset = h("div", { class: "k" }, h("span", null, "Voltar tudo ao padrão"), h("button", { class: "btn", onClick: () => { S.updateSettings((s) => { s.gestureMap = U.clone(S.DEFAULT_SETTINGS.gestureMap); }); lastKey = keyOf(); renderMain(true); } }, "Restaurar gestos"));
+    return h("div", { class: "keys" }, rows, reset);
+  }
+
   function scheduleCtl() {
     const time = (path, label) => {
       const i = h("input", { class: "field", type: "time", value: get(path), "aria-label": label, style: { width: "7rem" } });
@@ -409,7 +426,8 @@
         ["servo", "Sempre Servo", "Motor em Rust, leve e independente. Algumas páginas complexas podem quebrar.", "servo"],
         ["chromium", "Sempre Chromium", "Máxima compatibilidade com a web, com mais memória.", "chromium"]] }),
       R({ label: "Mostrar detalhes técnicos", desc: "Mostra o motor da página (Servo ou Chromium) na barra de endereço e na barra de status, e o uso de memória. Desligado, o Godri escolhe o motor sozinho.", type: "toggle", path: "showTechDetails", kw: "motor engine memória chromium servo técnico" }),
-      R({ label: "Gestos do mouse", desc: "Segure o botão direito e arraste: para a esquerda volta, para a direita avança, para cima abre uma aba, para baixo e depois para a direita fecha a aba. Só em abas Chromium; o Servo não tem gestos.", type: "toggle", path: "gestures", kw: "gesto mouse arrastar gesture" }),
+      R({ label: "Gestos do mouse", desc: "Segure o botão direito e arraste. Só em abas Chromium; o Servo não tem gestos.", type: "toggle", path: "gestures", kw: "gesto mouse arrastar gesture" }),
+      R({ label: "O que cada gesto faz", desc: "Escolha a ação de cada movimento. Ações iguais em movimentos diferentes são permitidas.", type: "custom", col: true, kw: "gesto mouse arrastar gesture ação voltar avançar recarregar", render: gesturesCtl }),
     ] },
     { id: "privacidade", title: "Privacidade", icon: "shield", lead: "O que o Godri guarda e o que sai da sua máquina.", rows: [
       R({ label: "Bloqueador de anúncios e rastreadores", desc: "Bloqueia pedidos de rede por listas públicas (EasyList e EasyPrivacy), em abas Chromium e Servo. Ao ligar, o Godri baixa as listas por HTTPS e as atualiza toda semana. Em abas Chromium, o modo com anúncios também esconde os espaços vazios que sobram.", type: "seg", path: "adblock", kw: "anuncios ads rastreadores trackers bloqueador adblock privacidade", options: [["off", "Desligado"], ["trackers", "Só rastreadores"], ["ads", "Rastreadores e anúncios"]] }),
