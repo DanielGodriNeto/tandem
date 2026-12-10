@@ -89,3 +89,9 @@ Em série, por disputarem `tabs.rs`, `settings.js` ou `webview2_ext.rs`: M2, P4.
 - P8: o bench-gate tem a linha de base e as correções da revisão (exit 2 e limpeza).
 - O bench-gate depende de `~/.claude/scripts/stealth-run.ps1`, que fica fora do repo.
 - O verify.ps1 falhou duas vezes com exit 2 por erro de aspas no agy. A revisão Claude cobriu.
+
+### 2026-12-10: P4.1 matriz de compatibilidade Servo (entregue)
+- YouTube e WhatsApp Web estão vermelhos no Servo. GitHub está amarelo em todas as páginas.
+- A nota automática por pixel é pouco confiável: o WhatsApp saiu verde por engano. A coluna "Final" foi corrigida à mão.
+- Cada página foi medida uma vez. Detalhes em `docs/COMPAT-SERVO.md`.
+- O compat.ps1 também depende de `~/.claude/scripts/stealth-run.ps1`, fora do repo.
