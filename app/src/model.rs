@@ -128,7 +128,7 @@ impl Model {
         let (blocker, proxy) = (self.blocker.clone(), self.proxy.clone());
         std::thread::spawn(move || {
             let install = |blocker: &Blocker| {
-                if let Some(engine) = blocker::build_engine(mode, &filter_lists::load_cached()) {
+                if let Some(engine) = filter_lists::load_engine(mode) {
                     blocker.install(mode, engine);
                 }
                 let _ = proxy.send_event(UserEvent::StateChanged);
