@@ -349,6 +349,13 @@ pub fn on_requests(view: &wry::WebView, decide: impl Fn(&str, Load) -> bool + 's
 
 /// Lets the view's pages run scripts or not. WebView2 applies it to the next navigation, so
 /// it is set when a navigation starts (see `on_navigation_start`). Runs on the event-loop thread.
+/// Closes the view for good (`ICoreWebView2Controller::Close`): its renderer ends and the page can
+/// no longer write anything. True when WebView2 accepted the call.
+pub fn close_view(view: &wry::WebView) -> bool {
+    // SAFETY: a plain call on the view's own controller; the view is dropped right after.
+    unsafe { view.controller().Close() }.is_ok()
+}
+
 pub fn set_scripts_enabled(view: &wry::WebView, enabled: bool) {
     // SAFETY: plain calls on the view's own settings object.
     let _ = unsafe { view.webview().Settings().and_then(|settings| settings.SetIsScriptEnabled(enabled)) };

@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::store;
 
-const FILE: &str = "session.json";
+pub(crate) const FILE: &str = "session.json";
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
