@@ -15,7 +15,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::store;
 
-const FILE_NAME: &str = "site-reuse.json";
+pub(crate) const FILE_NAME: &str = "site-reuse.json";
 /// Most sites kept.
 pub const MAX_HOSTS: usize = 500;
 /// A file bigger than this is not ours (500 sites need about 40 KB).

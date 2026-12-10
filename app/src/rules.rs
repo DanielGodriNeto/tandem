@@ -39,9 +39,11 @@ impl Rules {
 
 // ---- persistence (I/O edge) ----
 
+pub(crate) const FILE: &str = "engine-rules.json";
+
 fn rules_path() -> Option<PathBuf> {
     let base = std::env::var_os("APPDATA")?;
-    Some(PathBuf::from(base).join("Tandem").join("engine-rules.json"))
+    Some(PathBuf::from(base).join("Tandem").join(FILE))
 }
 
 pub fn load() -> Rules {

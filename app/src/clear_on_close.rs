@@ -138,18 +138,30 @@ pub fn marker_path() -> Option<PathBuf> {
     store::path(MARKER)
 }
 
-/// Erases the Godri files a plan names. The history file and the reuse memory go with
-/// `history`; the permission file goes with `permissions` only. Never touches anything outside
-/// the Godri data folder (`store::path`).
-pub fn erase_files(plan: &Plan) {
+/// Erases the Godri files a plan names, under `dir` (each with its `.corrupt` and `.tmp` copies).
+/// `history` takes everything that records where the user went: the history file, the site-reuse
+/// memory, the last session (`session.json`, whose tabs are not restored afterwards) and the
+/// engine choices learned per site. `permissions` takes the permission file and nothing else.
+/// Kept on purpose, because the user made or asked for them: bookmarks, notes, the reading list,
+/// named sessions, tile layouts, web panels, per-site zoom and settings, the tab-grouping model and
+/// the agent audit log (`agent.log`). Never touches anything outside `dir`.
+pub fn erase_files_in(dir: &Path, plan: &Plan) {
+    let mut names: Vec<&str> = Vec::new();
     if plan.history {
-        if let Some(file) = store::path("history.json") {
-            crate::reuse::erase_at(&file);
-        }
-        crate::reuse::erase();
+        names.extend(["history.json", crate::reuse::FILE_NAME, crate::session::FILE, crate::rules::FILE]);
     }
     if plan.permissions {
-        crate::permissions::erase_file();
+        names.push(crate::permissions::FILE);
+    }
+    for name in names {
+        crate::reuse::erase_at(&dir.join(name));
+    }
+}
+
+/// `erase_files_in` on the Godri data folder.
+pub fn erase_files(plan: &Plan) {
+    if let Some(dir) = store::data_dir() {
+        erase_files_in(&dir, plan);
     }
 }
 
@@ -201,6 +213,62 @@ mod tests {
             assert_eq!(kinds & forbidden, 0, "bit {forbidden} must stay out");
         }
         assert_ne!(kinds & COREWEBVIEW2_BROWSING_DATA_KINDS_COOKIES.0, 0);
+    }
+
+    const ALL_FILES: [&str; 12] = [
+        "history.json", "site-reuse.json", "session.json", "engine-rules.json", "permissions.json", "bookmarks.json", "notes.json", "reading.json", "sessions.json", "tilelayouts.json", "webpanels.json", "site_prefs.json",
+    ];
+
+    /// A data folder with every file (and a `.corrupt` and `.tmp` copy of each) present.
+    fn full_folder(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("tandem-erase-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        for name in ALL_FILES.into_iter().chain(["groups.json", "agent.log", "settings.json"]) {
+            for suffix in ["", ".corrupt", ".tmp"] {
+                std::fs::write(dir.join(format!("{name}{suffix}")), "https://secret.example/").unwrap();
+            }
+        }
+        dir
+    }
+
+    fn left(dir: &Path) -> Vec<String> {
+        let mut names: Vec<String> = std::fs::read_dir(dir).unwrap().map(|e| e.unwrap().file_name().to_string_lossy().into_owned()).collect();
+        names.sort();
+        names
+    }
+
+    #[test]
+    fn history_takes_the_session_and_every_leftover_copy() {
+        let dir = full_folder("history");
+        erase_files_in(&dir, &Plan { history: true, ..Plan::default() });
+        let kept = left(&dir);
+        for gone in ["history.json", "site-reuse.json", "session.json", "engine-rules.json"] {
+            assert!(!kept.iter().any(|n| n.starts_with(gone)), "{gone} must go, with its .tmp and .corrupt");
+        }
+        for stay in ["permissions.json", "bookmarks.json", "notes.json", "reading.json", "sessions.json", "tilelayouts.json", "webpanels.json", "site_prefs.json", "groups.json", "agent.log", "settings.json"] {
+            assert!(kept.contains(&stay.to_string()), "{stay} must stay");
+        }
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn permissions_take_only_their_own_file() {
+        let dir = full_folder("perm");
+        erase_files_in(&dir, &Plan { permissions: true, ..Plan::default() });
+        let kept = left(&dir);
+        assert!(!kept.iter().any(|n| n.starts_with("permissions.json")));
+        assert!(kept.contains(&"session.json".to_string()) && kept.contains(&"history.json".to_string()));
+        std::fs::remove_dir_all(&dir).unwrap();
+    }
+
+    #[test]
+    fn cookies_cache_and_site_data_touch_no_godri_file() {
+        let dir = full_folder("engine-only");
+        let before = left(&dir);
+        erase_files_in(&dir, &Plan { cookies: true, cache: true, site_data: true, ..Plan::default() });
+        assert_eq!(left(&dir), before);
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     fn temp_marker(tag: &str) -> PathBuf {

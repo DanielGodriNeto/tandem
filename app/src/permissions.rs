@@ -15,7 +15,7 @@ use serde::Serialize;
 
 use crate::store;
 
-const FILE: &str = "permissions.json";
+pub(crate) const FILE: &str = "permissions.json";
 /// Most origins with a remembered decision; a new origin is refused above this.
 pub const MAX_ORIGINS: usize = 1000;
 /// A prompt nobody answered within this time is denied.
@@ -205,13 +205,6 @@ pub fn save_to(file: &Path, permissions: &Permissions) {
 
 pub fn file_path() -> Option<PathBuf> {
     store::path(FILE)
-}
-
-/// Deletes the permissions file and its leftovers ("clear on close" with permissions ticked).
-pub fn erase_file() {
-    if let Some(file) = file_path() {
-        crate::reuse::erase_at(&file);
-    }
 }
 
 // ---- prompts waiting for an answer ----
