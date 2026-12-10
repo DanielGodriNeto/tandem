@@ -40,6 +40,7 @@ mod memory;
 mod omnibox;
 mod model;
 mod page_menu;
+mod permissions;
 mod popup_layer;
 mod print;
 mod protocol;

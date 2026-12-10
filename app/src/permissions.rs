@@ -1,0 +1,446 @@
+//! Per-site permissions (camera, microphone, location, notifications, clipboard): the pure rules
+//! and the remembered decisions. The default is to ask, and nothing is ever granted without the
+//! user's answer. The WebView2 event handler lives in `webview2_ext`; the prompt in the UI.
+//!
+//! Decisions are kept per origin (scheme + host + port) in `permissions.json` in the Godri data
+//! folder, written atomically. A corrupt file counts as empty (and is set aside, not deleted).
+//! `file:` pages, extension pages and anything that is not plain http(s) get the strictest rule:
+//! refused without a prompt and never remembered.
+
+use std::collections::BTreeMap;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use serde::Serialize;
+
+use crate::store;
+
+const FILE: &str = "permissions.json";
+/// Most origins with a remembered decision; a new origin is refused above this.
+pub const MAX_ORIGINS: usize = 1000;
+/// A prompt nobody answered within this time is denied.
+pub const ASK_TTL: Duration = Duration::from_secs(45);
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Camera,
+    Microphone,
+    Geolocation,
+    Notifications,
+    Clipboard,
+}
+
+impl Kind {
+    pub fn key(self) -> &'static str {
+        match self {
+            Self::Camera => "camera",
+            Self::Microphone => "microphone",
+            Self::Geolocation => "geolocation",
+            Self::Notifications => "notifications",
+            Self::Clipboard => "clipboard",
+        }
+    }
+
+    pub fn parse(key: &str) -> Option<Self> {
+        [Self::Camera, Self::Microphone, Self::Geolocation, Self::Notifications, Self::Clipboard].into_iter().find(|k| k.key() == key)
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Decision {
+    Allow,
+    Block,
+}
+
+impl Decision {
+    fn key(self) -> &'static str {
+        match self {
+            Self::Allow => "allow",
+            Self::Block => "block",
+        }
+    }
+
+    fn parse(key: &str) -> Option<Self> {
+        match key {
+            "allow" => Some(Self::Allow),
+            "block" => Some(Self::Block),
+            _ => None,
+        }
+    }
+}
+
+/// The origin of `url` as the key for a decision: `scheme://host[:port]`, host lowercase, the
+/// scheme's default port left out. `None` for anything that is not an http(s) origin with a host.
+pub fn origin_key(url: &str) -> Option<String> {
+    let parsed = url::Url::parse(url).ok()?;
+    if !matches!(parsed.scheme(), "http" | "https") {
+        return None;
+    }
+    let host = parsed.host_str()?.trim_end_matches('.').to_ascii_lowercase();
+    if host.is_empty() {
+        return None;
+    }
+    Some(match parsed.port() {
+        Some(port) => format!("{}://{host}:{port}", parsed.scheme()),
+        None => format!("{}://{host}", parsed.scheme()),
+    })
+}
+
+/// What to do with one permission request.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Verdict {
+    Allow,
+    Block,
+    /// Ask the user (and offer "remember").
+    Ask,
+    /// Deny with no prompt and nothing remembered: `file:`, extensions, opaque origins.
+    Refuse,
+}
+
+#[derive(Debug, Default, Clone, PartialEq, Eq)]
+pub struct Permissions {
+    sites: BTreeMap<String, BTreeMap<Kind, Decision>>,
+}
+
+/// One remembered decision, as the settings page lists it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Entry {
+    pub origin: String,
+    pub kind: Kind,
+    pub decision: Decision,
+}
+
+impl Permissions {
+    /// Parses the file text; anything unreadable is empty, and invalid entries are dropped.
+    pub fn parse(text: &str) -> Self {
+        let Ok(raw) = serde_json::from_str::<BTreeMap<String, BTreeMap<String, String>>>(text) else { return Self::default() };
+        let mut sites = BTreeMap::new();
+        for (origin, kinds) in raw.into_iter().take(MAX_ORIGINS) {
+            // A stored key must already be a canonical origin, or it could never match a request.
+            if origin_key(&origin).as_deref() != Some(origin.as_str()) {
+                continue;
+            }
+            let kept: BTreeMap<Kind, Decision> = kinds.iter().filter_map(|(k, d)| Some((Kind::parse(k)?, Decision::parse(d)?))).collect();
+            if !kept.is_empty() {
+                sites.insert(origin, kept);
+            }
+        }
+        Self { sites }
+    }
+
+    fn to_text(&self) -> String {
+        let raw: BTreeMap<&str, BTreeMap<&str, &str>> = self.sites.iter().map(|(o, ks)| (o.as_str(), ks.iter().map(|(k, d)| (k.key(), d.key())).collect())).collect();
+        serde_json::to_string(&raw).unwrap_or_else(|_| "{}".into())
+    }
+
+    /// What to do when the page at `page_url` asks for `kind`.
+    pub fn decide(&self, page_url: &str, kind: Kind) -> Verdict {
+        let Some(origin) = origin_key(page_url) else { return Verdict::Refuse };
+        match self.sites.get(&origin).and_then(|kinds| kinds.get(&kind)) {
+            Some(Decision::Allow) => Verdict::Allow,
+            Some(Decision::Block) => Verdict::Block,
+            None => Verdict::Ask,
+        }
+    }
+
+    /// Remembers a decision. False when the origin is not storable or the list is full.
+    pub fn remember(&mut self, origin: &str, kind: Kind, decision: Decision) -> bool {
+        if origin_key(origin).as_deref() != Some(origin) {
+            return false;
+        }
+        if !self.sites.contains_key(origin) && self.sites.len() >= MAX_ORIGINS {
+            return false;
+        }
+        self.sites.entry(origin.to_string()).or_default().insert(kind, decision);
+        true
+    }
+
+    /// Forgets one decision (back to asking). True when there was one.
+    pub fn revoke(&mut self, origin: &str, kind: Kind) -> bool {
+        let Some(kinds) = self.sites.get_mut(origin) else { return false };
+        let removed = kinds.remove(&kind).is_some();
+        if kinds.is_empty() {
+            self.sites.remove(origin);
+        }
+        removed
+    }
+
+    /// Forgets everything about one origin.
+    pub fn revoke_origin(&mut self, origin: &str) -> bool {
+        self.sites.remove(origin).is_some()
+    }
+
+    pub fn clear(&mut self) {
+        self.sites.clear();
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.sites.is_empty()
+    }
+
+    pub fn entries(&self) -> Vec<Entry> {
+        self.sites.iter().flat_map(|(origin, kinds)| kinds.iter().map(|(kind, decision)| Entry { origin: origin.clone(), kind: *kind, decision: *decision })).collect()
+    }
+}
+
+// ---- the file edge ----
+
+pub fn load_from(file: &Path) -> Permissions {
+    let Ok(text) = std::fs::read_to_string(file) else { return Permissions::default() };
+    let parsed = Permissions::parse(&text);
+    if parsed.is_empty() && !text.trim().is_empty() && serde_json::from_str::<BTreeMap<String, BTreeMap<String, String>>>(&text).is_err() {
+        store::set_aside(file);
+    }
+    parsed
+}
+
+pub fn save_to(file: &Path, permissions: &Permissions) {
+    if let Some(dir) = file.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let _ = store::write_atomic(file, permissions.to_text().as_bytes());
+}
+
+pub fn file_path() -> Option<PathBuf> {
+    store::path(FILE)
+}
+
+pub fn load() -> Permissions {
+    file_path().map(|f| load_from(&f)).unwrap_or_default()
+}
+
+pub fn save(permissions: &Permissions) {
+    if let Some(file) = file_path() {
+        save_to(&file, permissions);
+    }
+}
+
+/// Deletes the permissions file and its leftovers ("clear on close" with permissions ticked).
+pub fn erase_file() {
+    if let Some(file) = file_path() {
+        crate::reuse::erase_at(&file);
+    }
+}
+
+// ---- prompts waiting for an answer ----
+
+/// A question shown to the user: which site wants what.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct Prompt {
+    pub id: u64,
+    pub origin: String,
+    pub kind: Kind,
+    /// Whether "remember" is offered: only for http(s) origins.
+    pub can_remember: bool,
+}
+
+/// The user's reply. The default, with no reply, is a refusal.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Answer {
+    pub allow: bool,
+    pub remember: bool,
+}
+
+impl Default for Answer {
+    fn default() -> Self {
+        Self { allow: false, remember: false }
+    }
+}
+
+/// Prompts waiting for an answer, each with the engine's handle `T` (the deferred request).
+#[derive(Debug)]
+pub struct Pending<T> {
+    next: u64,
+    items: Vec<(Prompt, T, Instant)>,
+}
+
+impl<T> Default for Pending<T> {
+    fn default() -> Self {
+        Self { next: 1, items: Vec::new() }
+    }
+}
+
+impl<T> Pending<T> {
+    pub fn add(&mut self, origin: &str, kind: Kind, handle: T, now: Instant) -> Prompt {
+        let prompt = Prompt { id: self.next, origin: origin.to_string(), kind, can_remember: true };
+        self.next += 1;
+        self.items.push((prompt.clone(), handle, now));
+        prompt
+    }
+
+    /// Takes the prompt `id` out; `None` for an unknown or already answered one.
+    pub fn take(&mut self, id: u64) -> Option<(Prompt, T)> {
+        let at = self.items.iter().position(|(p, _, _)| p.id == id)?;
+        let (prompt, handle, _) = self.items.remove(at);
+        Some((prompt, handle))
+    }
+
+    /// Takes out every prompt older than `ttl`; the caller denies them.
+    pub fn expire(&mut self, now: Instant, ttl: Duration) -> Vec<(Prompt, T)> {
+        let (old, fresh): (Vec<_>, Vec<_>) = std::mem::take(&mut self.items).into_iter().partition(|(_, _, at)| now.duration_since(*at) >= ttl);
+        self.items = fresh;
+        old.into_iter().map(|(p, h, _)| (p, h)).collect()
+    }
+
+    /// Takes out all of them (a tab closed, the app is quitting); the caller denies them.
+    pub fn drain(&mut self) -> Vec<(Prompt, T)> {
+        std::mem::take(&mut self.items).into_iter().map(|(p, h, _)| (p, h)).collect()
+    }
+
+    pub fn first(&self) -> Option<&Prompt> {
+        self.items.first().map(|(p, _, _)| p)
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.items.is_empty()
+    }
+}
+
+/// Applies the user's answer for `prompt`: remembers it when asked to, and returns the decision
+/// for this one request.
+pub fn apply_answer(store: &mut Permissions, prompt: &Prompt, answer: Answer) -> Decision {
+    let decision = if answer.allow { Decision::Allow } else { Decision::Block };
+    if answer.remember && prompt.can_remember {
+        store.remember(&prompt.origin, prompt.kind, decision);
+    }
+    decision
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn temp_file(tag: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("tandem-perm-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        dir.join("permissions.json")
+    }
+
+    #[test]
+    fn origin_key_is_scheme_host_port_and_a_different_port_is_another_origin() {
+        assert_eq!(origin_key("https://Example.com/a?b#c").as_deref(), Some("https://example.com"));
+        assert_eq!(origin_key("https://example.com:443/x").as_deref(), Some("https://example.com"));
+        assert_eq!(origin_key("https://example.com:8443/").as_deref(), Some("https://example.com:8443"));
+        assert_ne!(origin_key("https://example.com/"), origin_key("https://example.com:8443/"));
+        assert_ne!(origin_key("http://example.com/"), origin_key("https://example.com/"));
+        assert_ne!(origin_key("https://a.example.com/"), origin_key("https://example.com/"));
+        assert_eq!(origin_key("http://localhost:3000/").as_deref(), Some("http://localhost:3000"));
+        assert_eq!(origin_key("http://[::1]:80/").as_deref(), Some("http://[::1]"));
+    }
+
+    #[test]
+    fn only_web_origins_have_a_key() {
+        for url in ["file:///C:/a.html", "chrome-extension://abc/page.html", "edge://settings", "about:blank", "data:text/html,hi", "godri://app/index.html", "not a url", ""] {
+            assert_eq!(origin_key(url), None, "{url}");
+        }
+    }
+
+    #[test]
+    fn the_default_is_to_ask_and_unsafe_origins_are_refused_without_a_prompt() {
+        let p = Permissions::default();
+        assert_eq!(p.decide("https://example.com/", Kind::Camera), Verdict::Ask);
+        assert_eq!(p.decide("file:///C:/a.html", Kind::Camera), Verdict::Refuse);
+        assert_eq!(p.decide("chrome-extension://abc/x.html", Kind::Geolocation), Verdict::Refuse);
+    }
+
+    #[test]
+    fn a_decision_is_per_origin_and_per_kind() {
+        let mut p = Permissions::default();
+        assert!(p.remember("https://example.com", Kind::Camera, Decision::Allow));
+        assert!(p.remember("https://example.com", Kind::Microphone, Decision::Block));
+        assert_eq!(p.decide("https://example.com/page", Kind::Camera), Verdict::Allow);
+        assert_eq!(p.decide("https://example.com/page", Kind::Microphone), Verdict::Block);
+        assert_eq!(p.decide("https://example.com/", Kind::Geolocation), Verdict::Ask);
+        assert_eq!(p.decide("https://example.com:8443/", Kind::Camera), Verdict::Ask);
+        assert_eq!(p.decide("http://example.com/", Kind::Camera), Verdict::Ask);
+        assert_eq!(p.decide("https://other.com/", Kind::Camera), Verdict::Ask);
+    }
+
+    #[test]
+    fn only_canonical_web_origins_can_be_remembered() {
+        let mut p = Permissions::default();
+        assert!(!p.remember("file:///C:/a.html", Kind::Camera, Decision::Allow));
+        assert!(!p.remember("https://Example.com/path", Kind::Camera, Decision::Allow));
+        assert!(!p.remember("https://example.com:443", Kind::Camera, Decision::Allow));
+        assert!(p.is_empty());
+    }
+
+    #[test]
+    fn revoking_returns_to_asking_and_drops_empty_origins() {
+        let mut p = Permissions::default();
+        p.remember("https://a.com", Kind::Camera, Decision::Allow);
+        assert!(p.revoke("https://a.com", Kind::Camera));
+        assert!(!p.revoke("https://a.com", Kind::Camera));
+        assert!(p.is_empty());
+        assert_eq!(p.decide("https://a.com/", Kind::Camera), Verdict::Ask);
+    }
+
+    #[test]
+    fn a_corrupt_file_is_empty_and_kept_aside() {
+        let file = temp_file("corrupt");
+        std::fs::write(&file, "{ this is not json").unwrap();
+        assert!(load_from(&file).is_empty());
+        assert!(!file.exists());
+        assert!(file.with_extension("json.corrupt").exists());
+        std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn wrong_shapes_and_bad_entries_are_dropped_not_granted() {
+        assert!(Permissions::parse("[]").is_empty());
+        assert!(Permissions::parse("null").is_empty());
+        assert!(Permissions::parse(r#"{"https://a.com": "allow"}"#).is_empty());
+        let p = Permissions::parse(r#"{"https://a.com":{"camera":"allow","camera2":"allow","microphone":"maybe"},"file:///x":{"camera":"allow"},"https://B.com":{"camera":"allow"}}"#);
+        assert_eq!(p.entries(), vec![Entry { origin: "https://a.com".into(), kind: Kind::Camera, decision: Decision::Allow }]);
+    }
+
+    #[test]
+    fn save_and_load_round_trip_atomically() {
+        let file = temp_file("roundtrip");
+        let mut p = Permissions::default();
+        p.remember("https://a.com", Kind::Notifications, Decision::Block);
+        p.remember("http://localhost:3000", Kind::Clipboard, Decision::Allow);
+        save_to(&file, &p);
+        assert_eq!(load_from(&file), p);
+        assert!(!file.with_extension("json.tmp").exists());
+        std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn no_answer_means_no() {
+        assert_eq!(Answer::default(), Answer { allow: false, remember: false });
+        let mut pending: Pending<&str> = Pending::default();
+        let t0 = Instant::now();
+        pending.add("https://a.com", Kind::Camera, "h1", t0);
+        // Before the TTL nothing expires; after it, the prompt is handed back to be denied.
+        assert!(pending.expire(t0 + Duration::from_secs(10), ASK_TTL).is_empty());
+        let expired = pending.expire(t0 + ASK_TTL, ASK_TTL);
+        assert_eq!(expired.len(), 1);
+        assert!(pending.is_empty());
+        // An unknown id never resolves to anything that could be granted.
+        assert!(pending.take(99).is_none());
+    }
+
+    #[test]
+    fn a_reply_remembers_only_when_asked_and_a_deny_is_a_block() {
+        let mut store = Permissions::default();
+        let prompt = Prompt { id: 1, origin: "https://a.com".into(), kind: Kind::Geolocation, can_remember: true };
+        assert_eq!(apply_answer(&mut store, &prompt, Answer { allow: true, remember: false }), Decision::Allow);
+        assert!(store.is_empty());
+        assert_eq!(apply_answer(&mut store, &prompt, Answer::default()), Decision::Block);
+        assert!(store.is_empty());
+        assert_eq!(apply_answer(&mut store, &prompt, Answer { allow: false, remember: true }), Decision::Block);
+        assert_eq!(store.decide("https://a.com/", Kind::Geolocation), Verdict::Block);
+    }
+
+    #[test]
+    fn a_prompt_is_answered_once() {
+        let mut pending: Pending<u8> = Pending::default();
+        let p = pending.add("https://a.com", Kind::Camera, 7, Instant::now());
+        assert!(pending.take(p.id).is_some());
+        assert!(pending.take(p.id).is_none());
+    }
+}
