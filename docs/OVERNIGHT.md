@@ -140,3 +140,10 @@ Em série, por disputarem `tabs.rs`, `settings.js` ou `webview2_ext.rs`: M2, P4.
 - Teste real do prompt (app com APPDATA e WEBVIEW2_USER_DATA_FOLDER isolados, área de trabalho oculta, página local pedindo geolocalização, `ui-drive`): a barra aparece com a origem certa; Bloquear nega (erro 1) e não grava; Lembrar+Bloquear grava `permissions.json` e o reload nega sem perguntar; `localhost:8765` pergunta separado de `127.0.0.1:8765`. Limpar ao fechar com cookies, dados de sites e permissões: a saída levou 0,3 s, cookie, localStorage e `permissions.json` sumiram e a barra voltou a perguntar. Não testado: o caminho de timeout (marcador) e a segunda instância (só testes unitários).
 - Testes: 549 passam, 0 falham, 3 ignorados.
 - Riscos: "dados de sites" também zera o localStorage da UI do Tandem, porque o WebView2 não limpa por origem; o bombeamento de mensagens Win32 dentro do winit só foi testado no smoke; o Servo não guarda nada em disco, então não há o que limpar nele. Tipos de permissão fora da lista (MIDI, sensores) seguem o padrão do WebView2, não o do Godri.
+
+### 2026-12-10: S3 (zoom padrão) e S5 (Desempenho e "Liberar memória") entraram no main
+- Entrou: S3, zoom padrão para sites novos (`defaultZoom`, aplicado por `set_default_zoom` em `site_prefs`). S5, categoria "Desempenho" nas configurações (teto de memória `memoryCeilingMb`) e a ação "Liberar memória" com proteções.
+- Pulado: fonte mínima (o WebView2 não tem API para isso) e "imagens por padrão" (muda o formato dos dados salvos; decisão do dono).
+- Merge: conflitos em `app/src/main.rs` (criação de `permissions` do S2 e `set_default_zoom`) e `app/ui/js/state.js` (lista de `DEFAULT_SETTINGS`); mantidos os dois lados.
+- Testes: 552 passam, 0 falham, 3 ignorados. Páginas de UI headless perfsettings, vivsettings, smoke, statusbar e app passam. O app não foi aberto.
+- Risco: abas já abertas só pegam o novo zoom padrão na próxima navegação.
