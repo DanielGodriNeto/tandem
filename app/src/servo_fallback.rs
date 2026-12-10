@@ -25,7 +25,6 @@ pub struct Probe {
 
 /// Sentences a site shows when it turns a browser away, lower case.
 const REFUSALS: &[&str] = &[
-    "your browser can't play this video",
     "your browser isn't supported",
     "your browser is not supported",
     "unsupported browser",
@@ -35,6 +34,14 @@ const REFUSALS: &[&str] = &[
     "navegador não é suportado",
     "seu navegador não é compatível",
 ];
+
+/// What a player says when it cannot play; trusted on long pages when a video with no
+/// source sits beside it.
+const VIDEO_REFUSAL: &str = "your browser can't play this video";
+
+/// A page with more text than this is an article or an app, not a "your browser is not
+/// supported" wall; a phrase on it is only a mention. The probe text holds 2000 characters.
+const WALL_MAX_CHARS: usize = 1500;
 
 /// Reads the probe's JSON; `None` for anything that is not one.
 pub fn parse(json: &str) -> Option<Probe> {
@@ -49,7 +56,10 @@ pub fn verdict(probe: &Probe) -> Option<&'static str> {
         return Some("abriu em branco");
     }
     let text = probe.text.to_lowercase();
-    if REFUSALS.iter().any(|phrase| text.contains(phrase)) {
+    let short = text.chars().count() <= WALL_MAX_CHARS;
+    let refused = REFUSALS.iter().any(|phrase| text.contains(phrase));
+    let video_refused = probe.mse_videos > 0 && text.contains(VIDEO_REFUSAL);
+    if (refused && short) || video_refused {
         return Some("não foi aceito");
     }
     if probe.mse_videos > 0 && !probe.has_mse {
@@ -91,6 +101,15 @@ mod tests {
         assert_eq!(verdict(&probe(50, 1, false, "Watch")), Some("não toca vídeo"));
         assert_eq!(verdict(&probe(50, 1, true, "Watch")), None);
         assert_eq!(verdict(&probe(50, 0, false, "Watch")), None);
+    }
+
+    #[test]
+    fn a_long_page_that_mentions_the_phrases_stays() {
+        let article = format!("{} unsupported browser {}", "word ".repeat(400), "text ".repeat(100));
+        assert_eq!(verdict(&probe(500, 0, true, &article)), None);
+        let player = format!("{} Your browser can't play this video", "word ".repeat(400));
+        assert_eq!(verdict(&probe(500, 0, true, &player)), None);
+        assert_eq!(verdict(&probe(500, 1, true, &player)), Some("não foi aceito"));
     }
 
     #[test]
