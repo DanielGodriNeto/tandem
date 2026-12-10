@@ -43,26 +43,40 @@
     return out.length === v.length ? out : undefined;
   }
 
-  /* Shortcuts: only known action ids; a value is "" (unbound) or a combination T.shortcuts.valid() accepts.
-     A combination already used by another action (a default or an earlier import) is dropped. */
+  /* Shortcuts: only known action ids; a value is "" (unbound) or a short combination T.shortcuts.valid() accepts
+     (at most two steps, so no huge or free-form text is stored). After the import every binding must still be
+     unique, counting the defaults of actions the import does not touch and the defaults an action falls back to
+     when its own value was dropped. The first of two clashing imports wins. */
+  const SHORTCUT_STEP = /^(?:(?:Ctrl|Alt|Shift)\+)*\S{1,12}$/;
+  const sane = (c) => c.length <= 40 && c.split(" ").length <= 2 && c.split(" ").every((s) => SHORTCUT_STEP.test(s)) && T.shortcuts.valid(c);
+  const defaultKeys = (a) => [a.kbd].concat(a.alt || []).filter(Boolean);
+
+  function clashes(out, id, actions) {
+    const others = new Map();
+    actions.forEach((a) => {
+      if (a.id === id) return;
+      const keys = Object.hasOwn(out, a.id) ? [out[a.id]].filter(Boolean) : defaultKeys(a);
+      keys.forEach((k) => { if (!others.has(k)) others.set(k, a.id); });
+    });
+    return T.shortcuts.conflictOf(out[id], others) !== null;
+  }
+
   function shortcutMap(v) {
     if (v === null || typeof v !== "object" || Array.isArray(v)) return undefined;
     const actions = T.actions.list();
     const ids = new Set(actions.map((a) => a.id));
-    const used = new Map();
-    actions.forEach((a) => { if (!(a.id in v)) [a.kbd].concat(a.alt || []).filter(Boolean).forEach((k) => used.set(k, a.id)); });
     const out = {};
     Object.keys(v).forEach((id) => {
       const c = v[id];
-      if (!ids.has(id) || typeof c !== "string") return;
-      if (c === "") { out[id] = ""; return; }
-      if (!T.shortcuts.valid(c) || used.has(c)) return;
-      used.set(c, id);
-      out[id] = c;
+      if (ids.has(id) && typeof c === "string" && (c === "" || sane(c))) out[id] = c;
     });
+    for (let again = true; again;) {
+      const loser = Object.keys(out).reverse().find((id) => out[id] !== "" && clashes(out, id, actions));
+      again = loser !== undefined;
+      if (again) delete out[loser];
+    }
     return out;
   }
-
   /* The allowed, well-shaped part of `source`, as a new object. */
   function pick(source) {
     const out = {};

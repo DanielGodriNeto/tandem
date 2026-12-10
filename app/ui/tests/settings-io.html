@@ -51,6 +51,22 @@ T_TEST(async () => {
   assert(!(acts[3].id in sc) && !(acts[4].id in sc), 'invalid combination and non-string dropped');
   assert(!(acts[5].id in sc), 'combination used by another action dropped');
   assert(IO.parse(JSON.stringify({ shortcuts: [1] , newTabAt: 'end' })).settings.shortcuts === undefined, 'shortcuts must be an object');
+  // A dropped override falls back to its default, so it must not leave a clash behind.
+  const [b1, b2] = acts;
+  const fb = IO.parse(JSON.stringify({ shortcuts: { [b1.id]: 'zzz', [b2.id]: b1.kbd } })).settings.shortcuts;
+  assert(!(b1.id in fb) && !(b2.id in fb), 'a binding that would clash with a fallback default is dropped');
+  // Chords: a single key may not equal a chord first step, and size is capped.
+  const chordOwner = T.actions.list().find((a) => a.kbd && a.kbd.includes(' '));
+  const longChord = 'Ctrl+K ' + 'x'.repeat(5000);
+  const big = IO.parse(JSON.stringify({ shortcuts: { [acts[7].id]: longChord, [acts[8].id]: 'Ctrl+A Ctrl+B Ctrl+C', [acts[9].id]: 'Ctrl+Shift+F8 Ctrl+B' } })).settings.shortcuts;
+  assert(!(acts[7].id in big) && !(acts[8].id in big), 'oversized or three-step combinations dropped');
+  assert(big[acts[9].id] === 'Ctrl+Shift+F8 Ctrl+B', 'a normal chord kept');
+  // Hostile JSON shapes.
+  const proto = IO.parse('{"__proto__":{"polluted":1},"constructor":{"prototype":{"polluted":1}},"gestureMap":{"__proto__":{"polluted":1}},"shortcuts":{"__proto__":"Ctrl+Q","constructor":"Ctrl+Q"},"newTabAt":"end"}');
+  assert(!proto.error && ({}).polluted === undefined && proto.settings.polluted === undefined && Object.keys(proto.settings).join() === 'newTabAt,shortcuts', 'no prototype pollution');
+  assert(Object.keys(proto.settings.shortcuts).length === 0, 'proto keys are not actions');
+  const huge = IO.parse(JSON.stringify({ panels: new Array(50000).fill('notes'), newTabAt: 'end' }));
+  assert(!huge.error && !('panels' in huge.settings), 'a giant panels array is dropped');
 
   // The settings page applies it.
   d.querySelector('#statusbar button').click();
