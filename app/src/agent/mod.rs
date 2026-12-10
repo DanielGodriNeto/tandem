@@ -192,7 +192,7 @@ impl Gateway {
                 let budget = proto::wait_budget(timeout_ms);
                 self.wait(id, &target, budget)
             }
-            Cmd::Eval { id, js } => self.step(Op::Eval { id, js, host: log::host_of(&real_href) }),
+            Cmd::Eval { id, js } => self.eval(id, js, &real_href),
             other => self.step(Op::Cmd(other)),
         }
     }
@@ -367,6 +367,17 @@ Scripts rodam dentro da página com as suas sessões abertas nesse site. Você p
             return Response::err(refusal);
         }
         self.step(Op::TypeApply { id, nonce, text })
+    }
+
+    /// `eval`: a script that names cookies or page storage needs the user's yes for that
+    /// run; without it the page's cookie and storage getters throw while the script runs.
+    fn eval(&self, id: u32, js: String, page_href: &str) -> Response {
+        let host = log::host_of(page_href);
+        let secrets = guard::reads_secrets(&js);
+        if secrets && !self.confirm_effect(Some(id), guard::SideEffect::ReadSecrets, &host, "script") {
+            return Response::err("denied_by_user");
+        }
+        self.step(Op::Eval { id, js, host, secrets })
     }
 
     /// `click` in two steps: look at the control, ask the human when the click has a

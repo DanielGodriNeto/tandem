@@ -35,7 +35,7 @@ pub enum Op {
     /// Whether `eval` is already allowed on `host` (the page's real host).
     EvalHost { host: String },
     /// `eval` bound to `host`: the page must still be on that host when it runs.
-    Eval { id: u32, js: String, host: String },
+    Eval { id: u32, js: String, host: String, secrets: bool },
     /// Replaces the page of a tab that landed somewhere not allowed with a blank one.
     Quarantine { id: u32 },
     /// Remembers that the user allowed `eval` on `host` (saved in settings).
@@ -119,9 +119,9 @@ pub fn execute(tabs: &mut Tabs, settings: &mut Settings, job: AgentJob, now: i64
             send(&reply, Response::ok(json!({ "allowed": settings.agent_eval_allowed(&host), "host": host })));
             Effects::default()
         }
-        Op::Eval { id, js, host } => {
+        Op::Eval { id, js, host, secrets } => {
             note(tabs, now, "eval", Some(id));
-            eval_checked(tabs, settings, id, &js, &host, &reply);
+            eval_checked(tabs, settings, id, &js, (&host, secrets), &reply);
             Effects::default()
         }
         Op::Quarantine { id } => {
@@ -239,7 +239,7 @@ fn open(tabs: &mut Tabs, settings: &Settings, url: &str, reply: &Sender<Response
 /// `eval` only where the user allowed scripts. `host` is the host of the
 /// page's real location when the gateway looked; the script itself refuses
 /// to run if the page has moved to another host since.
-fn eval_checked(tabs: &Tabs, settings: &Settings, id: u32, js: &str, host: &str, reply: &Sender<Response>) {
+fn eval_checked(tabs: &Tabs, settings: &Settings, id: u32, js: &str, (host, secrets): (&str, bool), reply: &Sender<Response>) {
     if let Err(refusal) = check_tab(tabs, id, &Cmd::Eval { id, js: String::new() }) {
         send(reply, refusal);
         return;
@@ -248,7 +248,7 @@ fn eval_checked(tabs: &Tabs, settings: &Settings, id: u32, js: &str, host: &str,
         send(reply, Response::err("eval_denied"));
         return;
     }
-    eval_on(tabs, id, script::eval(js, host), reply, script::shape_action);
+    eval_on(tabs, id, script::eval(js, host, secrets), reply, script::shape_action);
 }
 
 /// Scope check for every tab-bound command: user tabs look like missing ones,

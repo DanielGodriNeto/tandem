@@ -81,20 +81,26 @@ return '';}catch(x){return '';}}"#
 /// Runs the agent's script. While it runs (synchronously), reading or writing
 /// a password or card field through the usual DOM paths throws. Async code and
 /// other realms (a new iframe's prototypes) are not covered.
-pub fn eval(js: &str, host: &str) -> String {
-    r#"(function(js,H){if(String(location.hostname).toLowerCase()!==H)return {ok:false,error:'eval_denied'};var S=__SENS__;var G=[];
+pub fn eval(js: &str, host: &str, secrets: bool) -> String {
+    r#"(function(js,H,A){if(String(location.hostname).toLowerCase()!==H)return {ok:false,error:'eval_denied'};var S=__SENS__;var G=[];
 var guard=function(o,k,mk){var d=Object.getOwnPropertyDescriptor(o,k);if(!d)return;G.push([o,k,d]);Object.defineProperty(o,k,mk(d));};
 var block=function(){throw new Error('refused_sensitive_field');};
+var deny=function(){throw new Error('refused_by_guard');};
+var acc=function(d){return {configurable:true,enumerable:d.enumerable,get:deny,set:d.set};};
 var IP=HTMLInputElement.prototype,TP=HTMLTextAreaElement.prototype;
 [IP,TP].forEach(function(P){guard(P,'value',function(d){return {configurable:true,enumerable:d.enumerable,
 get:function(){if(S(this))block();return d.get.call(this)},set:function(v){if(S(this))block();d.set.call(this,v)}};});
 guard(P,'setRangeText',function(d){return {configurable:true,writable:true,value:function(){if(S(this))block();return d.value.apply(this,arguments)}};});});
 guard(Element.prototype,'setAttribute',function(d){return {configurable:true,writable:true,value:function(n){if(String(n).toLowerCase()==='value'&&S(this))block();return d.value.apply(this,arguments)}};});
 guard(Document.prototype,'execCommand',function(d){return {configurable:true,writable:true,value:function(){var a=document.activeElement;if(a&&S(a))block();return d.value.apply(this,arguments)}};});
+if(!A){guard(Document.prototype,'cookie',acc);['cookieStore','localStorage','sessionStorage'].forEach(function(k){guard(window,k,acc);guard(Window.prototype,k,acc);});}
+['submit','requestSubmit'].forEach(function(k){guard(HTMLFormElement.prototype,k,function(d){return {configurable:true,writable:true,value:deny};});});
+[window,Window.prototype].forEach(function(o){guard(o,'open',function(d){return {configurable:true,writable:true,value:deny};});});
+guard(Navigator.prototype,'sendBeacon',function(d){return {configurable:true,writable:true,value:deny};});
 try{return {ok:true,value:(0,eval)(js)};}catch(x){return {ok:false,error:String(x&&x.message||x)};}
 finally{G.forEach(function(g){Object.defineProperty(g[0],g[1],g[2]);});}})(__ARGS__)"#
         .replace("__SENS__", &sensitive_fn())
-        .replace("__ARGS__", &format!("{},{}", lit(js), lit(&host.to_lowercase())))
+        .replace("__ARGS__", &format!("{},{},{secrets}", lit(js), lit(&host.to_lowercase())))
 }
 
 /// Marks the element `type` will write to and reports what it is.
@@ -265,8 +271,8 @@ mod tests {
     fn agent_text_that_looks_like_a_placeholder_stays_text() {
         let typed = type_apply(1, "__SENS__");
         assert!(typed.contains(r#""__SENS__""#));
-        let evaled = eval("'__SENS__'", "a.com");
-        assert!(evaled.ends_with(r#"("'__SENS__'","a.com")"#));
+        let evaled = eval("'__SENS__'", "a.com", false);
+        assert!(evaled.ends_with(r#"("'__SENS__'","a.com",false)"#));
     }
 
     #[test]
@@ -341,25 +347,36 @@ mod tests {
 
     #[test]
     fn eval_guards_sensitive_fields_and_restores_the_page() {
-        let js = eval("1+1", "a.com");
+        let js = eval("1+1", "a.com", false);
         assert!(js.contains("refused_sensitive_field"));
         assert!(js.contains("finally"), "the page's own setters must be restored");
-        assert!(js.ends_with(r#"("1+1","a.com")"#));
+        assert!(js.ends_with(r#"("1+1","a.com",false)"#));
         assert!(!js.contains("__"), "unfilled placeholder");
     }
 
     #[test]
+    fn eval_cannot_read_cookies_or_storage_unless_the_user_allowed_it_and_never_submit_or_open() {
+        let js = eval("document.cookie", "a.com", false);
+        for needle in ["'cookie'", "cookieStore", "localStorage", "sessionStorage", "'submit'", "'requestSubmit'", "'open'", "sendBeacon", "refused_by_guard"] {
+            assert!(js.contains(needle), "{needle}");
+        }
+        assert!(js.contains("if(!A){guard(Document.prototype,'cookie'"), "cookie guard must depend on the user's yes");
+        assert!(js.ends_with(r#"("document.cookie","a.com",false)"#));
+        assert!(eval("1", "a.com", true).ends_with(r#"("1","a.com",true)"#));
+    }
+
+    #[test]
     fn eval_refuses_when_the_page_is_on_another_host() {
-        let js = eval("1", "Bank.example");
+        let js = eval("1", "Bank.example", false);
         assert!(js.contains("location.hostname"), "{js}");
-        assert!(js.starts_with("(function(js,H){if(String(location.hostname).toLowerCase()!==H)return {ok:false,error:'eval_denied'};"));
-        assert!(js.ends_with(r#"("1","bank.example")"#));
+        assert!(js.starts_with("(function(js,H,A){if(String(location.hostname).toLowerCase()!==H)return {ok:false,error:'eval_denied'};"));
+        assert!(js.ends_with(r#"("1","bank.example",false)"#));
     }
 
     #[test]
     fn a_host_that_looks_like_a_placeholder_cannot_inject_script() {
-        let js = eval("1", "__ARGS__.example");
-        assert!(js.ends_with(r#"("1","__args__.example")"#), "{js}");
+        let js = eval("1", "__ARGS__.example", true);
+        assert!(js.ends_with(r#"("1","__args__.example",true)"#), "{js}");
     }
 
     #[test]
