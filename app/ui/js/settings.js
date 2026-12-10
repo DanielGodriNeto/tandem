@@ -482,10 +482,24 @@
     return map[r.type](r);
   }
 
-  function row(r) {
+  /* Text with every case-insensitive occurrence of `q` wrapped in <mark>; built from nodes, never from HTML. */
+  function marked(text, q) {
+    if (!q) return text;
+    const low = text.toLowerCase(), needle = q.toLowerCase(), out = [];
+    let at = 0;
+    for (let i = low.indexOf(needle); i !== -1; i = low.indexOf(needle, at)) {
+      if (i > at) out.push(text.slice(at, i));
+      out.push(h("mark", null, text.slice(i, i + needle.length)));
+      at = i + needle.length;
+    }
+    out.push(text.slice(at));
+    return out;
+  }
+
+  function row(r, q) {
     const ctl = control(r);
     const wide = r.col || r.type === "opts";
-    const title = r.type === "custom" && r.col && !r.desc ? null : h("div", { class: "st" }, h("b", null, r.label), r.desc ? h("span", null, r.desc) : null);
+    const title = r.type === "custom" && r.col && !r.desc ? null : h("div", { class: "st" }, h("b", null, marked(r.label, q)), r.desc ? h("span", null, marked(r.desc, q)) : null);
     if (wide) return h("div", { class: "srow col" }, title, h("div", { class: "ctl" }, ctl));
     return h("div", { class: "srow" }, title, ctl && !(ctl.classList && ctl.classList.contains("ctl")) ? h("div", { class: "ctl" }, ctl) : ctl);
   }
@@ -523,10 +537,10 @@
     if (q) {
       const secs = CATS.map((c) => ({ c, rows: c.rows.filter((r) => matches(r, q)) })).filter((s) => s.rows.length);
       mount(main, h("h2", null, "Resultados"), h("p", { class: "lead" }, "Para \"" + q + "\""),
-        secs.length ? secs.map((s) => h("div", { class: "set-sec" }, h("h3", null, s.c.title), s.rows.map(row))) : h("div", { class: "set-empty" }, T.icon("search", 24), h("p", { style: { marginTop: ".5rem" } }, "Nenhuma configuração encontrada.")));
+        secs.length ? secs.map((s) => h("div", { class: "set-sec" }, h("h3", null, s.c.title), s.rows.map((r) => row(r, q)))) : h("div", { class: "set-empty" }, T.icon("search", 24), h("p", { style: { marginTop: ".5rem" } }, "Nenhuma configuração encontrada.")));
     } else {
       const c = CATS.find((x) => x.id === S.ui.settingsCat) || CATS[0];
-      mount(main, h("h2", null, c.title), c.lead ? h("p", { class: "lead" }, c.lead) : null, h("div", null, c.rows.map(row), resetBar(c)));
+      mount(main, h("h2", null, c.title), c.lead ? h("p", { class: "lead" }, c.lead) : null, h("div", null, c.rows.map((r) => row(r)), resetBar(c)));
     }
     if (sc) sc.scrollTop = keepScroll ? keep : 0;
   }
