@@ -75,3 +75,10 @@ Em série, por disputarem `tabs.rs`, `settings.js` ou `webview2_ext.rs`: M2, P4.
 - Números: só sementes P 0,925 / R 0,902; treinado (5 dobras) P 0,855 / R 0,922. Portões logo abaixo disso (sementes 0,90/0,85; treinado 0,82/0,88). Meta de 0,90 de precisão após treino ainda não atingida: abas "-" sem rótulo são absorvidas pelos grupos treinados.
 - Testes: 445 passam, 0 falham, 1 ignorado.
 - Fica para o M1b: ampliar a fixture para 300 linhas, varrer `MIN_PROBABILITY` e avaliar o `groups.json`.
+
+### 2026-12-10: P4 cache do bloqueador (entregue)
+- Tempos: compilar as regras leva 135 ms; carregar do cache leva 6,7 ms. O arquivo do cache tem 8 MB.
+- Revisão: adicionado limite de 128 MiB. Um cache maior é recusado e apagado sem ser lido.
+- Risco aceito: o adblock 0.13.6 não verifica o flatbuffer. Quem escreve em %APPDATA% pode injetar regras.
+- verify.ps1 sem veredito (exit 2, o Antigravity sem permissão de leitura). Substituído por uma revisão Claude.
+- Não feito: medir a partida completa do app; refazer o cache em background quando só os scriptlets mudam.
