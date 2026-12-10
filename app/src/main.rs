@@ -248,8 +248,8 @@ impl clear_on_close::ExitSteps for ExitClear<'_> {
         clear_run::clear_engine_blocking(&self.browser.ui, &self.plan, clear_on_close::WAIT_AT_EXIT)
     }
 
-    fn erase_files(&mut self) {
-        clear_on_close::erase_files(&self.plan);
+    fn erase_files(&mut self) -> bool {
+        clear_on_close::erase_files(&self.plan)
     }
 }
 
@@ -543,7 +543,9 @@ fn clear_left_over(ui: &wry::WebView) -> bool {
             if !clear_run::clear_engine_blocking(ui, &plan, WAIT_AT_START) {
                 return false;
             }
-            erase_files(&plan);
+            if !erase_files(&plan) {
+                return false;
+            }
             mark_done_in(&marker);
             true
         }

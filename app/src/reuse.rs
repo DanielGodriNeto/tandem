@@ -185,11 +185,21 @@ pub fn erase() {
 /// Removes `file` plus the `.corrupt` copy (set aside by `load`) and the `.tmp` copy (left by a
 /// crash mid-save); both can hold site names.
 pub(crate) fn erase_at(file: &std::path::Path) {
+    erase_at_checked(file);
+}
+
+/// `erase_at`, saying whether every copy is gone (a copy that never existed counts as gone).
+pub(crate) fn erase_at_checked(file: &std::path::Path) -> bool {
+    let mut all = true;
     for suffix in ["", ".corrupt", ".tmp"] {
         let mut name = file.as_os_str().to_owned();
         name.push(suffix);
-        let _ = std::fs::remove_file(std::path::PathBuf::from(name));
+        match std::fs::remove_file(std::path::PathBuf::from(name)) {
+            Err(e) if e.kind() != std::io::ErrorKind::NotFound => all = false,
+            _ => {}
+        }
     }
+    all
 }
 
 #[cfg(test)]

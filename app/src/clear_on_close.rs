@@ -148,8 +148,8 @@ pub trait ExitSteps {
     fn destroy_views(&mut self) -> bool;
     /// Clears the engine data of the plan. True only when the engine said it finished.
     fn clear_engine(&mut self) -> bool;
-    /// Erases the Godri files of the plan.
-    fn erase_files(&mut self);
+    /// Erases the Godri files of the plan. False when one could not be removed.
+    fn erase_files(&mut self) -> bool;
 }
 
 /// The exit-time clear: save the session (when it is kept), mark pending, destroy the views, clear,
@@ -161,10 +161,7 @@ pub fn run_exit_in(marker: &Path, plan: &Plan, steps: &mut dyn ExitSteps) -> boo
     }
     mark_pending_in(marker, plan);
     steps.hide_window();
-    let finished = steps.destroy_views() && steps.clear_engine();
-    if finished {
-        steps.erase_files();
-    }
+    let finished = steps.destroy_views() && steps.clear_engine() && steps.erase_files();
     after_exit_in(marker, finished);
     finished
 }
@@ -186,7 +183,8 @@ const AGENT_LOG_OLD: &str = "agent.log.1";
 /// Kept on purpose, because the user made or asked for them: bookmarks, notes, the reading list,
 /// named sessions, tile layouts, web panels, per-site zoom and settings and the tab-grouping model.
 /// Never touches anything outside `dir`.
-pub fn erase_files_in(dir: &Path, plan: &Plan) {
+/// True when every file is gone.
+pub fn erase_files_in(dir: &Path, plan: &Plan) -> bool {
     let mut names: Vec<&str> = Vec::new();
     if plan.history {
         names.extend(["history.json", crate::reuse::FILE_NAME, crate::session::FILE, crate::rules::FILE, AGENT_LOG, AGENT_LOG_OLD]);
@@ -194,16 +192,12 @@ pub fn erase_files_in(dir: &Path, plan: &Plan) {
     if plan.permissions {
         names.push(crate::permissions::FILE);
     }
-    for name in names {
-        crate::reuse::erase_at(&dir.join(name));
-    }
+    names.into_iter().fold(true, |all, name| crate::reuse::erase_at_checked(&dir.join(name)) && all)
 }
 
 /// `erase_files_in` on the Godri data folder.
-pub fn erase_files(plan: &Plan) {
-    if let Some(dir) = store::data_dir() {
-        erase_files_in(&dir, plan);
-    }
+pub fn erase_files(plan: &Plan) -> bool {
+    store::data_dir().is_none_or(|dir| erase_files_in(&dir, plan))
 }
 
 #[cfg(test)]
@@ -318,11 +312,12 @@ mod tests {
         log: Vec<String>,
         destroys: bool,
         clears: bool,
+        erases: bool,
     }
 
     impl Recorder {
         fn new(marker: &Path, destroys: bool, clears: bool) -> Self {
-            Self { marker: marker.to_path_buf(), log: Vec::new(), destroys, clears }
+            Self { marker: marker.to_path_buf(), log: Vec::new(), destroys, clears, erases: true }
         }
         fn note(&mut self, step: &str) {
             let marked = if self.marker.exists() { "marked" } else { "unmarked" };
@@ -345,8 +340,9 @@ mod tests {
             self.note("clear");
             self.clears
         }
-        fn erase_files(&mut self) {
+        fn erase_files(&mut self) -> bool {
             self.note("erase");
+            self.erases
         }
     }
 
@@ -378,6 +374,27 @@ mod tests {
         assert_eq!(steps.log, ["save:unmarked", "hide:marked", "destroy:marked"]);
         assert_eq!(at_start_in(&marker, true), StartAction::ClearFirst(plan));
         std::fs::remove_dir_all(marker.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_erased_keeps_the_marker() {
+        let marker = temp_marker("noerase");
+        let mut steps = Recorder::new(&marker, true, true);
+        steps.erases = false;
+        assert!(!run_exit_in(&marker, &Plan { history: true, ..Plan::default() }, &mut steps));
+        assert!(marker.exists());
+        std::fs::remove_dir_all(marker.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn erasing_reports_a_copy_that_stays() {
+        let dir = full_folder("stuck");
+        // a directory named like a copy cannot be removed as a file
+        std::fs::remove_file(dir.join("history.json.tmp")).unwrap();
+        std::fs::create_dir(dir.join("history.json.tmp")).unwrap();
+        assert!(!erase_files_in(&dir, &Plan { history: true, ..Plan::default() }));
+        assert!(erase_files_in(&dir, &Plan { cookies: true, ..Plan::default() }));
+        std::fs::remove_dir_all(&dir).unwrap();
     }
 
     #[test]
