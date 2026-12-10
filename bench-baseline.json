@@ -1,0 +1,12 @@
+{
+  "measuredAt": "2026-12-10",
+  "runs": 3,
+  "settleSecs": 15,
+  "metrics": {
+    "exeMB": 116.2,
+    "example.startMs": 283.0,
+    "example.privateMB": 200.0,
+    "wikipedia.startMs": 261.0,
+    "wikipedia.privateMB": 296.0
+  }
+}
