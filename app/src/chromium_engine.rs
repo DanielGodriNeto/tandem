@@ -364,8 +364,11 @@ impl Engine for ChromiumEngine {
     }
 
     fn set_visible(&self, visible: bool) {
-        self.visible.set(visible);
+        let changed = self.visible.replace(visible) != visible;
         let _ = self.view.set_visible(visible);
+        if changed {
+            crate::webview2_ext::apply_memory_level(&self.view, visible);
+        }
     }
 
     fn suspend(&self) {
