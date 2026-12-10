@@ -10,6 +10,10 @@ const SEED_WEIGHT: u32 = 20;
 /// User feedback counts as much as a seed keyword: heavier feedback let trained groups absorb
 /// unrelated tabs (see `grouping_sweep`).
 const USER_WEIGHT: u32 = SEED_WEIGHT;
+/// User feedback weighed this many times a seed keyword before `FORMAT_VERSION` 1.
+const LEGACY_USER_WEIGHT: u32 = 3 * SEED_WEIGHT;
+/// Saved-file format: 1 stores user feedback at `USER_WEIGHT`; files without it used the legacy weight.
+const FORMAT_VERSION: u32 = 1;
 /// Minimum posterior probability needed to suggest a group. Above ~0.81 seeds-only recall collapses.
 const MIN_PROBABILITY: f64 = 0.8;
 
@@ -115,6 +119,8 @@ impl Group {
 /// Multinomial naive Bayes over URL and title tokens, one class per group.
 #[derive(Clone, Serialize, Deserialize)]
 pub struct GroupModel {
+    #[serde(default)]
+    version: u32,
     groups: BTreeMap<String, Group>,
 }
 
@@ -125,7 +131,7 @@ impl GroupModel {
     }
 
     fn with_seed_weight(seed_weight: u32) -> Self {
-        let mut model = Self { groups: BTreeMap::new() };
+        let mut model = Self { version: FORMAT_VERSION, groups: BTreeMap::new() };
         for (name, words) in SEEDS {
             let group = model.groups.entry((*name).to_string()).or_default();
             for word in *words {
@@ -230,7 +236,31 @@ impl GroupModel {
         serde_json::from_str::<Self>(text)
             .ok()
             .filter(|m| !m.groups.is_empty())
+            .map(Self::migrated)
             .unwrap_or_else(Self::with_seeds)
+    }
+
+    /// Rescales a file saved with the legacy user weight so old training keeps its relative
+    /// strength: the seed part of each count stays, the user part shrinks to `USER_WEIGHT`.
+    fn migrated(mut self) -> Self {
+        if self.version >= FORMAT_VERSION {
+            return self;
+        }
+        for (name, group) in self.groups.iter_mut() {
+            let seeds: BTreeSet<&str> = SEEDS
+                .iter()
+                .filter(|(n, _)| n == name)
+                .flat_map(|(_, words)| words.iter().copied())
+                .collect();
+            for (token, count) in group.counts.iter_mut() {
+                let seed_part = if seeds.contains(token.as_str()) { (*count).min(SEED_WEIGHT) } else { 0 };
+                let user_part = (*count - seed_part).div_ceil(LEGACY_USER_WEIGHT / USER_WEIGHT);
+                *count = seed_part + user_part;
+            }
+            group.total = group.counts.values().sum();
+        }
+        self.version = FORMAT_VERSION;
+        self
     }
 
     fn knows(&self, token: &str) -> bool {
@@ -360,6 +390,30 @@ mod tests {
         let m = GroupModel::with_seeds();
         assert!(m.why("https://github.com/", "x", "Nada").is_empty());
         assert!(m.why("https://zzqx.example.xyz/blorp", "Quux", "Dev").is_empty());
+    }
+
+    #[test]
+    fn legacy_file_is_rescaled_to_the_current_user_weight() {
+        // Saved before versioning: one user lesson on a seed word (20 + 60) and one on a new word (60).
+        let legacy = r#"{"groups":{"Dev":{"counts":{"github":80,"acme":60},"total":140}}}"#;
+        let m = GroupModel::from_json(legacy);
+        let fresh = {
+            let mut f = GroupModel::with_seeds();
+            f.learn("https://acme.com/", "x", "Dev");
+            f
+        };
+        assert_eq!(m.groups.get("Dev").map(|g| (g.counts["github"], g.counts["acme"], g.total)), Some((40, 20, 60)));
+        assert_eq!(fresh.groups["Dev"].counts["acme"], 20);
+        // already migrated files are left alone
+        let again = GroupModel::from_json(&m.to_json());
+        assert_eq!(again.groups["Dev"].counts["github"], 40);
+    }
+
+    #[test]
+    fn why_tokens_are_plain_alphanumerics() {
+        let m = GroupModel::with_seeds();
+        let why = m.why("https://github.com/a%3Cscript%3E", "<img src=x onerror=alert(1)> rust \"&", "Dev");
+        assert!(why.iter().all(|w| w.chars().all(char::is_alphanumeric)), "{why:?}");
     }
 
     #[test]
