@@ -113,3 +113,9 @@ Em série, por disputarem `tabs.rs`, `settings.js` ou `webview2_ext.rs`: M2, P4.
 - Pulado: aviso de página insegura, abrir link em segundo plano e dica com miniatura.
 - Decisão do dono (2026-12-10): o M2 pode guardar o histórico de uso por site, localmente.
 - Testes: 491 passam, 0 falham, 2 ignorados. Nada foi testado no app real; só testes unitários.
+
+### 2026-12-10: M2 histórico de reuso por site (entregue)
+- Entrou: `memory::tree_megabytes` (soma o WebView2 via Toolhelp), `app/src/reuse.rs` (chance de reuso por eTLD+1, dois contadores e o dia, em `site-reuse.json` no perfil) e o uso dela em `hibernate::plan`. `HistoryClear` apaga o arquivo e as cópias `.corrupt`/`.tmp`; apagar uma entrada do histórico esquece o site inteiro.
+- Limites: salva a cada 30 s (tick) e não ao sair; registra só em `select` de aba; sem UI; 500 sites, 256 KB; abas de agente não gravam.
+- O teto de 2048 MB agora inclui os processos do WebView2, então dispara antes do que dispararia.
+- O app não foi testado de verdade (só `cargo test`, 514 testes).
