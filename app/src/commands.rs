@@ -423,9 +423,20 @@ impl Model {
             C::NoteRemove { id } => lib.remove_note(id).then_some(Dirty::Notes),
             C::ReadingAdd { url, title } => lib.add_reading(&url, &title, now).then_some(Dirty::Reading),
             C::ReadingRemove { id } => lib.remove_reading(id).then_some(Dirty::Reading),
-            C::HistoryClear => lib.clear_history().then_some(Dirty::History),
-            C::HistoryRemove { id } => lib.remove_history(id).then_some(Dirty::History),
-            C::HistoryRemoveUrl { url } => lib.remove_history_url(&url).then_some(Dirty::History),
+            C::HistoryClear => {
+                self.tabs.clear_reuse();
+                lib.clear_history().then_some(Dirty::History)
+            }
+            C::HistoryRemove { id } => {
+                if let Some(url) = lib.history_url(id) {
+                    self.tabs.forget_reuse(&url);
+                }
+                lib.remove_history(id).then_some(Dirty::History)
+            }
+            C::HistoryRemoveUrl { url } => {
+                self.tabs.forget_reuse(&url);
+                lib.remove_history_url(&url).then_some(Dirty::History)
+            }
             C::OmniboxTyped { url } => lib.bump_typed(&url).then_some(Dirty::History),
             _ => None,
         };

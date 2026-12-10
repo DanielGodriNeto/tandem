@@ -201,6 +201,11 @@ impl Library {
         remove_by(&mut self.history, |h| h.id == id)
     }
 
+    /// The address of history entry `id`, if it exists.
+    pub fn history_url(&self, id: u64) -> Option<String> {
+        self.history.iter().find(|h| h.id == id).map(|h| h.url.clone())
+    }
+
     /// Forgets every visit of `url` (the address bar's ×).
     pub fn remove_history_url(&mut self, url: &str) -> bool {
         remove_by(&mut self.history, |h| h.url == url)

@@ -9,6 +9,7 @@ use crate::engine::{Bounds, Engine, EngineKind};
 use crate::factory::EngineFactory;
 use crate::gesture::ViewRole;
 use crate::hibernate::{self, Candidate};
+use crate::reuse::{self, Reuse};
 use crate::page_menu::{self, Goal, Placement};
 use crate::reader::{self, Article};
 use crate::router::{pick_engine, to_url};
@@ -104,6 +105,8 @@ pub struct Tabs {
     /// Small popups (menus, dropdowns, cards) over the page: the UI layer is raised and clipped to
     /// them, so the page stays visible. Servo tabs cannot be covered this way and hide instead.
     popups: Vec<Bounds>,
+    /// How likely the user is to come back to each site's tabs (local, counters only).
+    reuse: Reuse,
 }
 
 /// One open web panel: its list id and its Chromium view.
@@ -130,6 +133,7 @@ impl Tabs {
             panel_rect: None,
             overlay: false,
             popups: Vec::new(),
+            reuse: reuse::load(),
         }
     }
 
@@ -248,8 +252,49 @@ impl Tabs {
 
     pub fn select(&mut self, id: u32, settings: &Settings) {
         if let Some(i) = self.position(id) {
+            self.note_switch(i);
             self.activate(i, settings);
         }
+    }
+
+    /// Teaches the reuse chances that the front tab was left and tab `to` came back.
+    /// Agent tabs count as private: they write nothing. (There are no private windows yet.)
+    fn note_switch(&mut self, to: usize) {
+        if to == self.active {
+            return;
+        }
+        let today = reuse::today();
+        if let Some(from) = self.tabs.get(self.active) {
+            self.reuse.note_left(&from.url, today, from.agent.is_some());
+        }
+        if let Some(back) = self.tabs.get(to) {
+            self.reuse.note_returned(&back.url, today, back.agent.is_some());
+        }
+    }
+
+    /// Saves the reuse chances if they changed.
+    pub fn save_reuse(&mut self) {
+        if !self.reuse.take_dirty() {
+            return;
+        }
+        if self.reuse.len() == 0 {
+            reuse::erase();
+        } else {
+            reuse::save(&self.reuse);
+        }
+    }
+
+    /// A history entry for `url` was deleted: forget its site too (the next save writes it).
+    /// The whole site goes even if other entries of it remain; that is the safer side.
+    pub fn forget_reuse(&mut self, url: &str) {
+        self.reuse.forget(url);
+    }
+
+    /// Forgets what was learned about sites, in memory and on disk ("clear history").
+    pub fn clear_reuse(&mut self) {
+        self.reuse.clear();
+        self.reuse.take_dirty();
+        reuse::erase();
     }
 
     pub fn close(&mut self, id: u32, settings: &Settings) {
@@ -964,6 +1009,7 @@ impl Tabs {
                 last_active: t.last_active,
                 audible: t.engine.as_ref().is_some_and(|e| e.audible()),
                 dirty: t.engine.as_ref().is_some_and(|e| e.form_dirty()),
+                reuse: self.reuse.probability(&t.url),
             })
             .collect();
         let plan = hibernate::plan(&candidates, Instant::now(), minutes, used_mb, ceiling_mb, downloading);

@@ -46,6 +46,7 @@ mod protocol;
 mod reader;
 mod risky_download;
 mod router;
+mod reuse;
 mod rules;
 mod saved_sessions;
 #[cfg(test)]
