@@ -187,9 +187,9 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
 
 ## Privacidade: limpar ao fechar e permissões por site
 
-**Limpar ao fechar** (`clearOnClose`, desligado por padrão). Ao fechar, o núcleo pede ao WebView2 `ClearBrowsingData` e espera até 6 s. Se não terminar, grava `pending-clear.json` e limpa na próxima abertura, antes de qualquer aba carregar (espera até 20 s; se falhar, a sessão não é restaurada e o marcador fica). Não roda se outro Godri usa o mesmo perfil.
+**Limpar ao fechar** (`clearOnClose`, desligado por padrão). Ao fechar, o núcleo salva a sessão (só se o histórico não está marcado), grava `pending-clear.json`, esconde a janela, destrói todas as views (abas, painéis e abas da IA) e só então pede ao WebView2 `ClearBrowsingData`, esperando até 6 s. O marcador só some quando a limpeza termina de verdade; se as views não puderem ser destruídas ou o motor não terminar, ele fica e a próxima abertura limpa, antes de qualquer aba carregar (espera até 20 s; se falhar, a sessão não é restaurada e o marcador fica). Não roda se outro Godri usa o mesmo perfil.
 - `cookies`: cookies. `cache`: cache em disco e Cache Storage. `siteData`: localStorage, IndexedDB, WebSQL, FileSystem e service workers de **todos** os sites, incluindo o localStorage da própria interface do Godri (fundo da página inicial, preferências do leitor, recentes da paleta voltam ao padrão).
-- `history`: apaga `history.json`, o histórico do WebView2 e o arquivo de reuso. Não apaga a lista de abas da sessão salva.
+- `history`: apaga `history.json`, o histórico do WebView2, o arquivo de reuso, a sessão anterior (`session.json`, com `.tmp` e `.corrupt`; as abas não voltam) e as escolhas de motor por site (`engine-rules.json`). A lista de abas fechadas só existe na memória. Ficam: favoritos, notas, lista de leitura, sessões e layouts salvos, painéis, `site_prefs.json` (zoom e ajustes por site, escolhas explícitas), grupos de abas e `agent.log` (auditoria das ações da IA).
 - `permissions`: também apaga as decisões de permissões por site (só se marcado).
 - Nunca apaga senhas salvas, preenchimento automático, histórico de downloads, configurações nem nada fora do perfil do Godri.
 - **Abas do Servo**: o Servo roda sem pasta de dados; cookies, cache e armazenamento ficam só na memória e somem ao fechar. Não há nada em disco para limpar.
