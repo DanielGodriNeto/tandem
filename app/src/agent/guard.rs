@@ -179,6 +179,28 @@ fn registrable(host: &str) -> String {
     labels[labels.len() - keep..].join(".")
 }
 
+/// Sites the task is allowed to reach in this run: the first one the agent opens, and each one
+/// the user approved after. A page link or an injected instruction that sends the agent
+/// somewhere else needs a yes first.
+#[derive(Default)]
+pub struct TaskSites(std::collections::HashSet<String>);
+
+impl TaskSites {
+    /// Must the user be asked before the agent goes to `to_url`? `from_host` is where the tab is
+    /// now (`None` for a new tab). The first site of a run is the task's own and is free.
+    pub fn needs_question(&self, from_host: Option<&str>, to_url: &str) -> bool {
+        let site = registrable(&super::log::host_of(to_url));
+        if self.0.contains(&site) || from_host.is_some_and(|h| h != "-" && same_site(to_url, h)) {
+            return false;
+        }
+        !(from_host.is_none_or(|h| h == "-") && self.0.is_empty())
+    }
+
+    pub fn allow(&mut self, url: &str) {
+        self.0.insert(registrable(&super::log::host_of(url)));
+    }
+}
+
 /// Text of the box that asks the human. Only fixed words, the host and a short, cleaned label.
 pub fn question(effect: SideEffect, host: &str, label: &str) -> String {
     let shown: String = label.chars().map(|c| if c.is_control() || is_direction_mark(c) { ' ' } else { c }).take(60).collect();
@@ -273,6 +295,26 @@ mod tests {
         assert_eq!(classify_click(&f, "a.example"), Verdict::Refuse("refused_link"));
         f.form_action = "invalid:x".into();
         assert_eq!(classify_click(&f, "a.example"), Verdict::Refuse("refused_link"));
+    }
+
+    #[test]
+    fn the_first_site_is_the_task_and_other_sites_need_a_yes() {
+        let mut task = TaskSites::default();
+        assert!(!task.needs_question(None, "https://shop.example/"), "first open starts the task");
+        task.allow("https://shop.example/");
+        assert!(!task.needs_question(Some("www.shop.example"), "https://shop.example/cart"));
+        assert!(task.needs_question(Some("shop.example"), "https://evil.test/collect?c=1"), "page sent the agent away");
+        assert!(task.needs_question(None, "https://evil.test/"), "a second tab on a new site is asked");
+        task.allow("https://evil.test/");
+        assert!(!task.needs_question(Some("shop.example"), "https://evil.test/again"));
+    }
+
+    #[test]
+    fn a_blank_tab_may_go_to_a_site_the_task_already_uses() {
+        let mut task = TaskSites::default();
+        task.allow("https://a.example/");
+        assert!(!task.needs_question(Some("-"), "https://a.example/x"));
+        assert!(task.needs_question(Some("-"), "https://b.example/"));
     }
 
     #[test]
