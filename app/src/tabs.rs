@@ -137,8 +137,15 @@ impl Tabs {
         }
     }
 
-    pub fn servo_host(&self) -> &ServoHost {
-        &self.factory.servo
+    /// The Servo host; `None` until the first Servo tab builds it.
+    pub fn servo_host(&self) -> Option<&ServoHost> {
+        self.factory.servo.get().map(|h| &**h)
+    }
+
+    fn hide_servo(&self) {
+        if let Some(host) = self.servo_host() {
+            host.window.set_visible(false);
+        }
     }
 
     pub fn is_empty(&self) -> bool {
@@ -506,14 +513,14 @@ impl Tabs {
             }
         }
         if shown.is_empty() {
-            self.factory.servo.window.set_visible(false);
+            self.hide_servo();
             return;
         }
         for (i, bounds) in shown {
             let Some(engine) = self.tabs[i].engine.as_ref() else { continue };
             engine.set_bounds(bounds);
             if engine.kind() == EngineKind::Chromium {
-                self.factory.servo.window.set_visible(false);
+                self.hide_servo();
             }
             engine.set_visible(true);
         }
