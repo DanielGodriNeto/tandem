@@ -8,6 +8,7 @@ mod blocker;
 mod capture;
 mod chromium_engine;
 mod clear_on_close;
+mod clear_run;
 mod clipboard;
 mod closed;
 mod commands;
@@ -35,6 +36,7 @@ mod tab_policy;
 mod https_only;
 mod http_get;
 mod hibernate;
+mod instance;
 mod library;
 mod list_rules;
 mod memory;
@@ -247,7 +249,8 @@ impl Browser {
             .expect("ui webview");
         startup_trace::mark("ui webview built");
         let ui_hwnd = zorder::first_webview(&window);
-        let model = build_model(event_loop, &window, proxy.clone(), agent::start(proxy.clone(), settings::load().agent_mode()));
+        let restore = clear_left_over(&ui);
+        let model = build_model(event_loop, &window, proxy.clone(), agent::start(proxy.clone(), settings::load().agent_mode()), restore);
         startup_trace::mark("model built");
         hibernate::spawn_ticker(proxy.clone());
         let poll_proxy = proxy.clone();
@@ -291,6 +294,26 @@ impl Browser {
             return;
         }
         let _ = self.ui.evaluate_script("window.tandem && window.tandem.onPopupDismiss && window.tandem.onPopupDismiss()");
+    }
+
+    /// The user quits. With "clear on close" on (and no other Godri on this profile), the plan is
+    /// written to the marker first, the window is hidden, and the engine is cleared with a
+    /// timeout. Finished: the Godri files go and the marker is removed. Timed out: the marker
+    /// stays and the next start clears before loading any tab.
+    fn clear_before_exit(&mut self) {
+        use clear_on_close::{after_exit_in, erase_files, mark_pending_in, marker_path, may_clear, WAIT_AT_EXIT};
+        let Some(plan) = self.model.settings.clear_on_close() else { return };
+        let Some(marker) = marker_path() else { return };
+        if !may_clear(instance::is_first()) {
+            return;
+        }
+        mark_pending_in(&marker, &plan);
+        self.window.set_visible(false);
+        let finished = clear_run::clear_engine_blocking(&self.ui, &plan, WAIT_AT_EXIT);
+        if finished {
+            erase_files(&plan);
+        }
+        after_exit_in(&marker, finished);
     }
 
     /// Writes the open tabs to disk when they differ from the last write.
@@ -469,6 +492,26 @@ impl Browser {
     }
 }
 
+/// Finishes a "clear on close" a previous run left unfinished, before any tab exists. Returns
+/// whether the last session may be restored: false only when the clear did not finish in time
+/// (the marker stays, and the next start tries again), so no old page loads with data that was
+/// meant to be gone.
+fn clear_left_over(ui: &wry::WebView) -> bool {
+    use clear_on_close::{at_start_in, erase_files, mark_done_in, marker_path, StartAction, WAIT_AT_START};
+    let Some(marker) = marker_path() else { return true };
+    match at_start_in(&marker, instance::is_first()) {
+        StartAction::Normal | StartAction::Wait => true,
+        StartAction::ClearFirst(plan) => {
+            if !clear_run::clear_engine_blocking(ui, &plan, WAIT_AT_START) {
+                return false;
+            }
+            erase_files(&plan);
+            mark_done_in(&marker);
+            true
+        }
+    }
+}
+
 /// Builds Servo, the tab list and the saved data; restores the last session
 /// and opens the tabs named on the command line.
 fn build_model(
@@ -476,6 +519,7 @@ fn build_model(
     window: &Rc<Window>,
     proxy: EventLoopProxy<UserEvent>,
     agent: Option<Arc<agent::Gateway>>,
+    restore: bool,
 ) -> Model {
     let settings = settings::load();
     let model_proxy = proxy.clone();
@@ -501,7 +545,7 @@ fn build_model(
     };
     let mut tabs = Tabs::new(factory);
     startup_trace::mark("tabs created");
-    if settings.restore_session() {
+    if restore && settings.restore_session() {
         tabs.restore(&session::load(), &settings);
     }
     startup_trace::mark("session restored");
@@ -561,6 +605,7 @@ impl ApplicationHandler<UserEvent> for App {
             }
             UserEvent::Ui(body) => {
                 if b.on_ui(&body) {
+                    b.clear_before_exit();
                     event_loop.exit();
                 }
             }
@@ -621,7 +666,10 @@ impl ApplicationHandler<UserEvent> for App {
             return;
         }
         match event {
-            WindowEvent::CloseRequested => event_loop.exit(),
+            WindowEvent::CloseRequested => {
+                b.clear_before_exit();
+                event_loop.exit();
+            }
             WindowEvent::Resized(_) | WindowEvent::ScaleFactorChanged { .. } => b.on_resize(),
             _ => {}
         }
