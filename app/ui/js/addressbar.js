@@ -17,7 +17,7 @@
     el.sec = h("span", { class: "sec" });
     el.view = h("div", { class: "view", onMouseDown: (e) => { e.preventDefault(); focus(); } });
     el.input = h("input", { spellcheck: false, autocomplete: "off", "aria-label": "Endereço ou pesquisa", placeholder: "Pesquisar ou digitar um endereço" });
-    el.zoom = h("button", { class: "zoom-pill", title: "Redefinir zoom da página", onClick: () => T.actions.setZoom(1) });
+    el.zoom = h("button", { class: "zoom-pill", title: "Redefinir zoom da página", onClick: () => T.actions.setZoom(T.store.settings().defaultZoom || 1) });
     el.badge = h("button", { class: "eng-badge", onClick: () => T.actions.swapEngine() });
     el.shield = h("button", { class: "ibtn sm shield", title: "Bloqueador de anúncios e rastreadores", "aria-label": "Bloqueador de anúncios e rastreadores", onClick: () => shieldMenu() }, T.icon("shield", 16), h("span", { class: "count num" }));
     el.site = h("button", { class: "ibtn sm site-btn", title: "Ações deste site", "aria-label": "Ações deste site", onClick: () => T.siteActions.menu(el.site) }, T.icon("sliders", 16));
@@ -260,7 +260,7 @@
     el.reader.classList.toggle("on", reading);
     el.reader.title = reading ? "Sair do modo leitura (F9)" : "Modo leitura (F9)";
     const z = t ? t.zoom || 1 : 1;
-    el.zoom.style.display = !internal && Math.abs(z - 1) > 0.005 ? "" : "none";
+    el.zoom.style.display = !internal && Math.abs(z - (T.store.settings().defaultZoom || 1)) > 0.005 ? "" : "none";
     el.zoom.textContent = Math.round(z * 100) + "%";
     const loading = !!(t && t.loading);
     el.reload.replaceChildren(T.icon(loading ? "close" : "reload", NAV_ICON));

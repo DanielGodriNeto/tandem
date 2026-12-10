@@ -330,6 +330,9 @@
       R({ label: "Agrupar abas automaticamente", desc: "O Godri sugere grupos; você aceita ou recusa.", type: "toggle", path: "autoGroup" }),
       R({ label: "Grupos de abas", desc: "Renomeie os grupos existentes.", type: "custom", col: true, kw: "grupo rename renomear", render: groupsCtl }),
     ] },
+    { id: "paginas", title: "Páginas da web", icon: "globe", lead: "Como as páginas abrem, antes de qualquer ajuste por site.", rows: [
+      R({ label: "Zoom padrão das páginas", desc: "Vale para todo site sem zoom próprio. O zoom que você escolhe num site continua valendo para ele. Abas já abertas mudam na próxima navegação.", type: "slider", path: "defaultZoom", min: 50, max: 300, step: 5, kw: "zoom página tamanho letra acessibilidade", to: (v) => Math.round(v * 100), from: (v) => v / 100, fmt: (v) => v + "%" }),
+    ] },
     { id: "paineis", title: "Painéis", icon: "panel", lead: "O painel lateral e quais atalhos aparecem na barra.", rows: [
       R({ label: "Lado do painel", desc: "A barra de ícones e o painel ficam deste lado.", type: "seg", path: "panelSide", options: [["left", "Esquerda"], ["right", "Direita"]] }),
       R({ label: "Painéis visíveis", desc: "Escolha o que aparece na barra lateral.", type: "custom", col: true, kw: "favoritos downloads histórico notas leitura janela memória", render: panelsCtl }),

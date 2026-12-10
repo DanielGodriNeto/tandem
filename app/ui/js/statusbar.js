@@ -26,7 +26,7 @@
   function buildZoom() {
     el.zoom = h("input", { type: "range", min: 25, max: 300, step: 5, value: 100, "aria-label": "Zoom da página" });
     el.pct = h("span", { class: "pct num" }, "100%");
-    el.reset = h("button", { class: "btn ghost", title: tipOf("Voltar o zoom a 100%", "zoom-reset"), onClick: () => T.actions.setZoom(1) }, "Redefinir");
+    el.reset = h("button", { class: "btn ghost", title: tipOf("Voltar ao zoom padrão", "zoom-reset"), onClick: () => T.actions.setZoom(S.settings().defaultZoom || 1) }, "Redefinir");
     el.zoomBox = h("div", { class: "st-zoom" }, el.reset, el.zoom, el.pct);
   }
 
@@ -64,7 +64,7 @@
     el.zoom.value = Math.round(z * 100);
     el.zoom.style.setProperty("--p", ((U.clamp(z * 100, 25, 300) - 25) / 275) * 100 + "%");
     el.pct.textContent = Math.round(z * 100) + "%";
-    el.reset.style.visibility = Math.abs(z - 1) > 0.005 ? "visible" : "hidden";
+    el.reset.style.visibility = Math.abs(z - (S.settings().defaultZoom || 1)) > 0.005 ? "visible" : "hidden";
   }
 
   function tick() {
@@ -81,7 +81,7 @@
     const t = S.activeTab(), st = S.get(), m = st.memory;
     const internal = !t || t.engine === "internal";
     el.zoomBox.classList.toggle("off", internal);
-    if (!dragging) paintZoom(internal ? 1 : t.zoom || 1);
+    if (!dragging) paintZoom(internal ? (S.settings().defaultZoom || 1) : t.zoom || 1);
     el.progress.classList.toggle("on", !!(t && t.loading));
     const tech = !!S.settings().showTechDetails;
     mount(el.info, hoverSpan(t), tech ? engineLabel(t, internal) : null);

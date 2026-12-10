@@ -4,7 +4,7 @@
   const PANEL_IDS = ["bookmarks", "downloads", "history", "notes", "reading", "window", "memory"];
 
   const DEFAULT_SETTINGS = {
-    theme: "dark", themeStyle: "vivaldi", accent: "#4d7cfe", density: "comfortable", uiZoom: 1,
+    theme: "dark", themeStyle: "vivaldi", accent: "#4d7cfe", density: "comfortable", uiZoom: 1, defaultZoom: 1,
     tabPosition: "top", newTabAt: "end", closeTabTo: "neighbor", tabCycle: "recent", httpsOnly: false, stackStyle: "flat", panelSide: "left", themeSchedule: { enabled: false, light: "07:00", dark: "19:00", mode: "fixed", place: null }, showStatusBar: true, panels: PANEL_IDS.slice(), hiddenWebPanels: [],
     searchEngine: "duckduckgo", searchSuggest: false, customEngines: [], enginePolicy: "auto", hibernateMinutes: 10, autoGroup: true, gestures: true, passwords: true, showTechDetails: false,
     restoreSession: true, downloadDir: "", adblock: "off", adblockAllow: [], pdfOrientation: "portrait", pdfMargins: "normal", pdfBackgrounds: false, pdfPaper: "a4", pdfHeaderFooter: false, agentMode: false, agentEvalHosts: [], agentMaxTabs: 8, homePage: "tandem://start", showHomeButton: false, shortcuts: {},
