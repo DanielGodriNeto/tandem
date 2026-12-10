@@ -106,8 +106,8 @@ Três frentes paralelas, em arquivos separados:
 
 Detalhes, arquivos, riscos e testes de cada item em [PROPOSALS.md](PROPOSALS.md). Lista em ordem de execução: primeiro o que mede, depois o que muda comportamento. Esforço S/M/L entre parênteses.
 
-1. [ ] P1 Achar a causa dos ~4,8 s antes do `main()` com rastro (WPR ou Process Monitor); exclusão do Defender só com autorização (S)
-2. [ ] P2 Perfil de release: `strip`, `lto`, `codegen-units`, uma mudança por commit com exe e bench medidos; `panic=abort` só se não houver `catch_unwind` (S)
+1. [x] P1 Achar a causa dos ~4,8 s antes do `main()` com rastro (WPR ou Process Monitor); exclusão do Defender só com autorização (S)
+2. [ ] P2 Perfil de release: `strip`, `lto`, `codegen-units`, uma mudança por commit com exe e bench medidos; `panic=abort` só se não houver `catch_unwind` (S) (parcial: strip medido, sem ganho no MSVC; lto e codegen-units pendentes, ver PERFORMANCE.md)
 3. [ ] M1 Fixture rotulada de abas + teste de precisão e recall do agrupamento, com portões (S)
 4. [ ] M2 Hibernação por uso: proteções (som, formulário sujo, download) e teto de memória primeiro (S), depois probabilidade de volta por host e replay offline (M)
 5. [ ] P4.1 Matriz de compatibilidade Servo x Chromium (`scripts/compat.ps1`, `docs/COMPAT-SERVO.md`) (M)
@@ -124,7 +124,7 @@ Detalhes, arquivos, riscos e testes de cada item em [PROPOSALS.md](PROPOSALS.md)
 16. [ ] S4 Downloads: perguntar onde salvar, abrir ao terminar (S)
 17. [ ] P6 `MemoryUsageTargetLevel=Low` em abas fora de vista (S)
 18. [ ] P7 Teto de memória por aba Servo com troca para o Chromium (M)
-19. [ ] P8 Portão curto de regressão do bench (S)
+19. [x] P8 Portão curto de regressão do bench (S)
 20. [ ] S6 Rede: proxy e DoH (M; **aviso de privacidade**)
 21. [ ] S7 Gestos e atalhos configuráveis (M)
 22. [ ] S8 Acabamentos: restaurar padrões, exportar e importar configurações, "Tornar padrão" (S)
