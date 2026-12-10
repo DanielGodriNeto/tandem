@@ -289,6 +289,11 @@ mod tests {
         assert_eq!(reveal_arg(r"C:\Dl\a b.zip").as_deref(), Some(r#"/select,"C:\Dl\a b.zip""#));
         assert!(reveal_arg(r#"C:\Dl\a" /x.zip"#).is_none());
         assert!(reveal_arg("a.zip").is_none());
+        // Comma, ampersand, slash and a leading space stay inside the one quoted argument.
+        for name in ["a,b.zip", "a&b.zip", " lead.zip", "a /x.zip", "a/b.zip"] {
+            let file = format!(r"C:\Dl\{name}");
+            assert_eq!(reveal_arg(&file), Some(format!("/select,\"{file}\"")));
+        }
     }
 
     #[test]

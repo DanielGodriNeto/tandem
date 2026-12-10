@@ -365,9 +365,14 @@ impl Engine for ChromiumEngine {
 
     fn set_visible(&self, visible: bool) {
         let changed = self.visible.replace(visible) != visible;
+        // Back to Normal before the page shows, Low only once it is hidden: the page is never
+        // visible while WebView2 still trims it.
+        if changed && visible {
+            crate::webview2_ext::apply_memory_level(&self.view, true);
+        }
         let _ = self.view.set_visible(visible);
-        if changed {
-            crate::webview2_ext::apply_memory_level(&self.view, visible);
+        if changed && !visible {
+            crate::webview2_ext::apply_memory_level(&self.view, false);
         }
     }
 
