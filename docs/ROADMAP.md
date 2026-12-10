@@ -126,9 +126,9 @@ Detalhes, arquivos, riscos e testes de cada item em [PROPOSALS.md](PROPOSALS.md)
 18. [ ] P7 Teto de memória por aba Servo com troca para o Chromium (M)
 19. [x] P8 Portão curto de regressão do bench (S)
 20. [ ] S6 Rede: proxy e DoH (M; **aviso de privacidade**)
-21. [ ] S7 Gestos e atalhos configuráveis (M)
-22. [ ] S8 Acabamentos: restaurar padrões, exportar e importar configurações, "Tornar padrão" (S)
-23. [ ] P4.3 Lista `CHROMIUM_HOSTS` justificada pela matriz; GitHub só leitura no Servo se der verde (S)
+21. [x] S7 Gestos e atalhos configuráveis (M) (atalhos já eram remapeáveis com conflito; agora cada gesto do mouse tem ação própria em `gestureMap`)
+22. [~] S8 Acabamentos: restaurar padrões, exportar e importar configurações, "Tornar padrão" (S) (feitos: restaurar por categoria, exportar/importar por allowlist, destaque na busca; falta "Tornar padrão": o Godri não se registra como navegador, decisão do dono)
+23. [x] P4.3 Lista `CHROMIUM_HOSTS` justificada pela matriz; GitHub só leitura no Servo se der verde (S) (YouTube e WhatsApp citam a matriz; os outros 9 ficam "não medido"; GitHub continua no Servo, matriz amarela)
 
 Fora da fase 3: S9 sincronização (#20) e Servo em processo separado (P3, caminho 3).
 
