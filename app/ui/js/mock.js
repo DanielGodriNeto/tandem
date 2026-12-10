@@ -341,6 +341,16 @@
       t.reader = true;
       setTimeout(() => { emit(); window.tandem.onReader(t.id, sampleArticle(t)); }, 40);
     },
+    assistant_ask(m) {
+      const reply = (r) => setTimeout(() => window.tandem.onAssistant(Object.assign({ req: m.req }, r)), 400);
+      const tabs = m.ids.map((id) => S.tabs.find((t) => t.id === id)).filter(Boolean);
+      const held = tabs.filter((t) => t.agent && !(m.confirm || []).includes(t.id));
+      if (held.length) return reply({ status: "consent", tabs: held.map((t) => ({ id: t.id, title: t.title })) });
+      const first = tabs[0];
+      if (!first) return reply({ status: "error", message: "Não há aba para ler." });
+      const cite = (n) => ({ n, tab: first.id, title: first.title, url: first.url + "#:~:text=exemplo" + n });
+      reply({ status: "done", text: (m.mode === "summary" ? "A página apresenta o tema em três partes [1]. Os pontos principais são o contexto e os exemplos [2]." : "Segundo a página, a resposta está na seção inicial [1].") + "\n\nEsta resposta é simulada (modo de teste).", citations: [cite(1), cite(2)], skipped: [] });
+    },
     back() { const t = active(); if (t) load(t); },
     forward() { const t = active(); if (t) load(t); },
     reload() { const t = active(); if (t) load(t); },

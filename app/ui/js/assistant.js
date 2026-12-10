@@ -1,0 +1,183 @@
+/* Assistant panel: chat about the current page or several selected tabs (docs/IPC.md, assistant_ask / onAssistant).
+   Page text and model text are untrusted. Every piece of it reaches the DOM through text nodes (dom.js h/append),
+   never as HTML, and a citation opens only when the core's link is http(s). The thread lives in memory only. */
+(function (T) {
+  "use strict";
+  const { h, mount } = T.dom, S = T.store;
+  const send = (c, f) => T.ipc.send(c, f);
+  const MAX_TABS = 6;
+
+  let nextReq = 1;
+  let thread = [];            // {kind: "user"|"ai"|"err"|"note", text, citations?, skipped?}
+  let waiting = null;         // {req, mode, ids, question, confirm}
+  let consent = null;         // {req, tabs:[{id,title}]} shown until answered
+  let multi = false;
+  let picked = new Set();
+  let root, ctxEl, tabsEl, threadEl, input, sendBtn, sumBtn;
+
+  const isWeb = (t) => /^https?:\/\//.test(t.url || "");
+  const webLink = (u) => typeof u === "string" && /^https?:\/\//.test(u);
+  const titleOf = (t) => t.title || t.url || "Sem título";
+  const tabById = (id) => S.get().tabs.find((t) => t.id === id);
+  const workspaceTabs = () => S.wsTabs().filter(isWeb);
+
+  /* ---------- sending ---------- */
+  function targetIds() {
+    if (!multi) { const t = S.activeTab(); return t && isWeb(t) ? [t.id] : []; }
+    return workspaceTabs().map((t) => t.id).filter((id) => picked.has(id)).slice(0, MAX_TABS);
+  }
+
+  function ask(mode, question, confirm) {
+    if (waiting) return;
+    const ids = targetIds();
+    if (!ids.length) { add({ kind: "err", text: multi ? "Marque ao menos uma aba." : "Abra uma página da web para conversar sobre ela." }); return paint(); }
+    const req = nextReq++;
+    waiting = { req, mode, ids, question, confirm: confirm || null };
+    consent = null;
+    const msg = { req, mode, ids, question: mode === "ask" ? question : null };
+    if (confirm) msg.confirm = confirm;
+    send("assistant_ask", msg);
+    paint();
+  }
+
+  function submit() {
+    const q = input.value.trim();
+    if (!q || waiting) return;
+    add({ kind: "user", text: q });
+    input.value = "";
+    resize();
+    ask("ask", q);
+  }
+
+  function summarize() {
+    if (waiting) return;
+    add({ kind: "user", text: multi ? "Resumir as abas escolhidas" : "Resumir esta página" });
+    ask("summary", "");
+  }
+
+  function answerConsent(yes) {
+    const c = consent;
+    consent = null;
+    if (!c || !waiting) return paint();
+    if (!yes) { waiting = null; add({ kind: "note", text: "Nada foi enviado ao modelo." }); return paint(); }
+    const w = waiting;
+    waiting = null;
+    ask(w.mode, w.question, c.tabs.map((t) => t.id));
+  }
+
+  /* ---------- the core's reply ---------- */
+  function onAssistant(res) {
+    if (!res || !waiting || res.req !== waiting.req) return;
+    if (res.status === "consent") {
+      consent = { req: res.req, tabs: Array.isArray(res.tabs) ? res.tabs.slice(0, MAX_TABS).map((t) => ({ id: Number(t.id), title: String(t.title || "") })) : [] };
+      return paint();
+    }
+    waiting = null;
+    if (res.status === "done") add({ kind: "ai", text: String(res.text || ""), citations: Array.isArray(res.citations) ? res.citations : [], skipped: Array.isArray(res.skipped) ? res.skipped : [] });
+    else add({ kind: "err", text: String(res.message || "Não foi possível responder.") });
+    paint();
+  }
+
+  function add(m) { thread.push(m); if (thread.length > 60) thread = thread.slice(-60); }
+
+  /* ---------- drawing ---------- */
+  /* Text with [n] markers: markers backed by a citation with an http(s) link become buttons, everything else stays text. */
+  function withCitations(line, byN) {
+    const out = [];
+    let last = 0;
+    line.replace(/\[(\d{1,4})\]/g, (m, n, at) => {
+      const c = byN.get(Number(n));
+      out.push(line.slice(last, at));
+      out.push(c && webLink(c.url) ? h("button", { class: "as-cite", title: String(c.title || c.url), "aria-label": "Fonte " + n + ": " + (c.title || c.url), onClick: () => T.actions.navigate(c.url, true) }, String(n)) : m);
+      last = at + m.length;
+      return m;
+    });
+    out.push(line.slice(last));
+    return out;
+  }
+
+  function answerNodes(m) {
+    const byN = new Map(m.citations.map((c) => [Number(c.n), c]));
+    const paras = m.text.split(/\n{2,}/).filter((p) => p.trim()).map((p) => h("p", { class: "as-p" }, withCitations(p.trim(), byN)));
+    const used = m.citations.filter((c) => webLink(c.url));
+    const sources = used.length ? h("div", { class: "as-src" }, used.map((c) => h("button", { title: c.url, onClick: () => T.actions.navigate(c.url, true) }, h("i", { class: "as-n" }, String(c.n)), h("span", null, String(c.title || T.util.host(c.url) || c.url))))) : null;
+    const skipped = (m.skipped || []).map((id) => tabById(id)).filter(Boolean);
+    const note = skipped.length ? h("p", { class: "as-wait" }, "Sem texto legível: " + skipped.map(titleOf).join(", ")) : null;
+    return [paras, sources, note];
+  }
+
+  function msgNode(m) {
+    if (m.kind === "ai") return h("div", { class: "as-msg ai" }, answerNodes(m));
+    return h("div", { class: "as-msg " + m.kind, role: m.kind === "err" ? "alert" : null }, m.text);
+  }
+
+  function consentNode() {
+    const names = consent.tabs.map((t) => t.title || "Sem título").join(", ");
+    return h("div", { class: "as-msg note", role: "alertdialog", "aria-label": "Confirmar envio ao modelo" },
+      h("p", { class: "as-p" }, "Estas abas são da IA ou privadas. O texto delas só vai ao modelo se você permitir: " + names),
+      h("div", { class: "as-row" },
+        h("button", { class: "btn primary sm", "data-act": "consent-yes", onClick: () => answerConsent(true) }, "Enviar mesmo assim"),
+        h("button", { class: "btn sm", "data-act": "consent-no", onClick: () => answerConsent(false) }, "Cancelar")));
+  }
+
+  function tabsNode() {
+    const web = workspaceTabs();
+    if (!web.length) return h("p", { class: "as-wait" }, "Nenhuma página da web neste espaço.");
+    return web.map((t) => {
+      const box = h("input", { type: "checkbox", checked: picked.has(t.id), "aria-label": titleOf(t) });
+      box.addEventListener("change", () => {
+        if (box.checked && picked.size >= MAX_TABS) { box.checked = false; return T.toast.show("No máximo " + MAX_TABS + " abas por pergunta"); }
+        if (box.checked) picked.add(t.id); else picked.delete(t.id);
+        paintCtx();
+      });
+      return h("label", null, box, h("span", { title: t.url }, titleOf(t)), t.agent ? h("em", { class: "as-tag" }, "IA") : null);
+    });
+  }
+
+  function paintCtx() {
+    const t = S.activeTab();
+    ctxEl.textContent = multi ? picked.size + " de " + MAX_TABS + " abas escolhidas" : (t && isWeb(t) ? "Lendo: " + titleOf(t) : "Abra uma página da web para começar.");
+  }
+
+  function paint() {
+    root.querySelectorAll(".as-scope button").forEach((b) => b.setAttribute("aria-pressed", String((b.dataset.act === "multi") === multi)));
+    paintCtx();
+    if (multi) { tabsEl.hidden = false; mount(tabsEl, tabsNode()); } else tabsEl.hidden = true;
+    const keep = threadEl.scrollTop;
+    const nodes = thread.map(msgNode);
+    if (consent) nodes.push(consentNode());
+    if (waiting && !consent) nodes.push(h("p", { class: "as-wait", role: "status" }, "Lendo as páginas e pensando…"));
+    mount(threadEl, nodes.length ? nodes : h("div", { class: "as-empty" }, T.icon("sparkle", 32), h("b", null, "Pergunte sobre a página"), h("p", null, "Resuma, tire dúvidas ou compare abas. As respostas trazem fontes que levam ao trecho.")));
+    threadEl.scrollTop = nodes.length > thread.length || !keep ? threadEl.scrollHeight : keep;
+    const busy = !!waiting;
+    sendBtn.disabled = busy; sumBtn.disabled = busy;
+    input.disabled = busy;
+  }
+
+  function resize() { input.style.height = "auto"; input.style.height = Math.min(input.scrollHeight, 112) + "px"; }
+
+  function setScope(m) { multi = m; paint(); }
+
+  function build() {
+    if (root) { paint(); return root; }
+    ctxEl = h("div", { class: "as-ctx" });
+    tabsEl = h("div", { class: "as-tabs", hidden: true });
+    threadEl = h("div", { class: "as-thread", role: "log", "aria-live": "polite", "aria-label": "Conversa com o assistente" });
+    input = h("textarea", { class: "field as-input", rows: 1, placeholder: "Pergunte sobre a página…", "aria-label": "Pergunta ao assistente" });
+    input.addEventListener("input", resize);
+    input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } });
+    sendBtn = h("button", { class: "btn primary sm", "data-act": "send", onClick: submit }, "Enviar");
+    sumBtn = h("button", { class: "btn sm", "data-act": "summary", onClick: summarize }, T.icon("note", 14), "Resumir");
+    const clear = h("button", { class: "btn ghost sm", title: "Apagar a conversa", onClick: () => { if (!waiting) { thread = []; consent = null; paint(); } } }, "Limpar");
+    root = h("div", { class: "as" },
+      h("div", { class: "as-scope", role: "group", "aria-label": "O que o assistente lê" },
+        h("button", { "data-act": "page", onClick: () => setScope(false) }, "Esta página"),
+        h("button", { "data-act": "multi", onClick: () => setScope(true) }, "Várias abas")),
+      ctxEl, tabsEl, threadEl,
+      h("div", { class: "as-comp" }, input, h("div", { class: "row" }, sumBtn, clear, h("span", { style: { flex: 1 } }), sendBtn)));
+    paint();
+    return root;
+  }
+
+  T.assistant = { build, onAssistant };
+})((window.T = window.T || {}));

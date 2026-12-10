@@ -31,6 +31,7 @@
       onOmnibox: (n, answer) => T.addressbar.onAnswer(n, answer),
       onThumb: (id, url) => T.thumbs.onThumb(id, url),
       onReader: (id, article) => T.reader.onReader(id, article),
+      onAssistant: (res) => T.assistant.onAssistant(res),
       onCapture: (url, mode) => T.capture.onCapture(url, mode),
       onWindowState: (s) => T.windowFrame.onWindowState(s),
       onPopupDismiss: () => { T.menus.close(); T.addressbar.closeSuggestions(); },
