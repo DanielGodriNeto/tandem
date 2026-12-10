@@ -5,6 +5,7 @@
 
 mod agent;
 mod assistant;
+mod assistant_model;
 mod blocker;
 mod capture;
 mod chromium_engine;

@@ -9,6 +9,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::assistant_model::ModelError;
 use crate::reader::{self, Article};
 
 /// Most tabs one question may cover.
@@ -135,6 +136,25 @@ pub fn build_prompt(mode: Mode, question: &str, pages: &[Page], nonce: &str) -> 
     };
     let user = format!("{task}\n\n<<<DATA {nonce}>>>\n{data}<<<END DATA {nonce}>>>\n");
     Prompt { system: SYSTEM.to_string(), user, slots }
+}
+
+/// Fresh random marker for the data fence; `None` when the system has no random numbers (then nothing is sent).
+pub fn fresh_nonce() -> Option<String> {
+    let bytes = crate::agent::winsec::random_bytes(12).ok()?;
+    Some(bytes.iter().map(|b| format!("{b:02x}")).collect())
+}
+
+/// Builds the prompt for `pages`, asks the model through `ask` and reads the answer.
+pub fn answer(
+    mode: Mode,
+    question: &str,
+    pages: &[Page],
+    nonce: &str,
+    ask: impl FnOnce(&str, &str) -> Result<String, ModelError>,
+) -> Result<Answer, ModelError> {
+    let prompt = build_prompt(mode, question, pages, nonce);
+    let raw = ask(&prompt.system, &prompt.user)?;
+    Ok(read_answer(&raw, pages, &prompt.slots))
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -311,6 +331,27 @@ mod tests {
         assert!(a.text.starts_with("<script>"), "text is kept verbatim; the UI draws it with textContent");
         assert!(!a.text.contains('\u{0}'));
         assert_eq!(read_answer(&"a".repeat(50_000), &[], &[]).text.chars().count(), MAX_ANSWER_CHARS);
+    }
+
+    #[test]
+    fn answer_runs_the_prompt_through_the_model_and_reads_citations() {
+        let pages = [page(1, "https://a.com/", &["fato"])];
+        let ok = answer(Mode::Ask, "Qual?", &pages, "n1", |system, user| {
+            assert!(system.contains("untrusted") && user.contains("[1] fato") && user.contains("n1"));
+            Ok("É isto [1]".into())
+        })
+        .unwrap();
+        assert_eq!(ok.citations.len(), 1);
+        let failed = answer(Mode::Ask, "Qual?", &pages, "n1", |_, _| Err(ModelError::Failed("rede".into())));
+        assert_eq!(failed, Err(ModelError::Failed("rede".into())));
+    }
+
+    #[test]
+    fn nonces_are_hex_and_differ() {
+        let (a, b) = (fresh_nonce().unwrap(), fresh_nonce().unwrap());
+        assert_eq!(a.len(), 24);
+        assert!(a.chars().all(|c| c.is_ascii_hexdigit()));
+        assert_ne!(a, b);
     }
 
     #[test]
