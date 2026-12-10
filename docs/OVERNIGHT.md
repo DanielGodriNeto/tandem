@@ -104,3 +104,12 @@ Em série, por disputarem `tabs.rs`, `settings.js` ou `webview2_ext.rs`: M2, P4.
 - Incidente: num teste manual anterior o `session.json` real em %APPDATA% foi reescrito. Nenhum código commitado nesta série lê ou grava o APPDATA real; os testes novos são puros. Abrir o app só com APPDATA isolado.
 - Limite conhecido: `memory::app_megabytes` mede só o processo do Tandem, não os processos do WebView2, então o teto vale mais para abas Servo.
 - Testes: 475 passam, 0 falham, 2 ignorados.
+
+### 2026-12-10: série 2, "Só HTTPS" e política de abas (entregue)
+- Entrou: modo "Só HTTPS" opt-in (`httpsOnly`, padrão desligado) nas abas Chromium. Promove `http://` para `https://` uma vez por endereço. Deixa como está localhost, IP privado, nomes de rede interna e endereço com porta explícita. Abas da IA e painéis ficam fora.
+- Entrou: `newTabAt`, `closeTabTo`, `tabCycle`, o módulo `tab_policy.rs` e o carimbo `used_at` nas abas. Todos com padrão que mantém o comportamento antigo; um `settings.json` antigo continua valendo.
+- Revisão: um redirecionamento do site de `https://` de volta para `http://` passava sem aviso (downgrade silencioso e possível laço). Agora é bloqueado por 10 s, com aviso; digitar o endereço de novo depois abre como http. Testes novos cobrem IP decimal, `localhost.`, IPv6 mapeado e o bloqueio.
+- Pulado, espera decisão do dono: limpar dados ao fechar e permissões por site.
+- Pulado: aviso de página insegura, abrir link em segundo plano e dica com miniatura.
+- Decisão do dono (2026-12-10): o M2 pode guardar o histórico de uso por site, localmente.
+- Testes: 491 passam, 0 falham, 2 ignorados. Nada foi testado no app real; só testes unitários.
