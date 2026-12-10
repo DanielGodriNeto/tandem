@@ -6,7 +6,7 @@
   const DEFAULT_SETTINGS = {
     theme: "dark", themeStyle: "vivaldi", accent: "#4d7cfe", density: "comfortable", uiZoom: 1, defaultZoom: 1,
     tabPosition: "top", newTabAt: "end", closeTabTo: "neighbor", tabCycle: "recent", httpsOnly: false, clearOnClose: { enabled: false, cookies: false, cache: false, history: false, siteData: false, permissions: false }, stackStyle: "flat", panelSide: "left", themeSchedule: { enabled: false, light: "07:00", dark: "19:00", mode: "fixed", place: null }, showStatusBar: true, panels: PANEL_IDS.slice(), hiddenWebPanels: [],
-    searchEngine: "duckduckgo", searchSuggest: false, customEngines: [], enginePolicy: "auto", hibernateMinutes: 10, memoryCeilingMb: 2048, proxyMode: "system", proxyServer: "", autoGroup: true, gestures: true, passwords: true, showTechDetails: false,
+    searchEngine: "duckduckgo", searchSuggest: false, customEngines: [], enginePolicy: "auto", hibernateMinutes: 10, memoryCeilingMb: 2048, proxyMode: "system", proxyServer: "", autoGroup: true, gestures: true, gestureMap: { L: "back", R: "forward", U: "new-tab", D: "none", DR: "close-tab", DL: "none", UL: "none", UR: "none" }, passwords: true, showTechDetails: false, remoteFavicons: false,
     restoreSession: true, downloadDir: "", askDownloadLocation: false, revealDownloads: false, adblock: "off", adblockAllow: [], pdfOrientation: "portrait", pdfMargins: "normal", pdfBackgrounds: false, pdfPaper: "a4", pdfHeaderFooter: false, agentMode: false, agentEvalHosts: [], agentMaxTabs: 8, homePage: "tandem://start", showHomeButton: false, shortcuts: {},
     startPage: {
       speedDial: [

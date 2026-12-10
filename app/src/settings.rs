@@ -135,6 +135,17 @@ impl Settings {
         self.0.get("gestures").and_then(Value::as_bool).unwrap_or(true)
     }
 
+    /// What a stroke pattern does. A pattern the user did not set, or set to an unknown name,
+    /// keeps its default; `"none"` turns the pattern off.
+    pub fn gesture_action(&self, strokes: &str) -> Option<crate::gesture::Gesture> {
+        let chosen = self.0.get("gestureMap").and_then(|m| m.get(strokes)).and_then(Value::as_str);
+        match chosen {
+            Some("none") => None,
+            Some(name) => crate::gesture::Gesture::from_name(name).or_else(|| crate::gesture::default_action(strokes)),
+            None => crate::gesture::default_action(strokes),
+        }
+    }
+
     /// The downloads folder the user chose, as text; empty means the default folder.
     /// Validation happens where it is used (`download_dir::resolve`).
     pub fn download_dir(&self) -> Option<&str> {
@@ -270,6 +281,21 @@ mod tests {
 
     fn settings(v: Value) -> Settings {
         Settings::from_value(v).unwrap()
+    }
+
+    #[test]
+    fn gesture_actions_default_then_follow_the_user() {
+        use crate::gesture::Gesture;
+        let plain = Settings::default();
+        assert_eq!(plain.gesture_action("L"), Some(Gesture::Back));
+        assert_eq!(plain.gesture_action("D"), None);
+        let own = settings(json!({"gestureMap": {"L": "reload", "D": "close-tab", "R": "none", "U": "bogus", "DR": 3}}));
+        assert_eq!(own.gesture_action("L"), Some(Gesture::Reload));
+        assert_eq!(own.gesture_action("D"), Some(Gesture::CloseTab));
+        assert_eq!(own.gesture_action("R"), None);
+        assert_eq!(own.gesture_action("U"), Some(Gesture::NewTab));
+        assert_eq!(own.gesture_action("DR"), Some(Gesture::CloseTab));
+        assert_eq!(settings(json!({"gestureMap": "x"})).gesture_action("L"), Some(Gesture::Back));
     }
 
     #[test]

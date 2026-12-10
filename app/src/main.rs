@@ -128,8 +128,8 @@ pub enum UserEvent {
     Shot(capture::Delivery, Option<Vec<u8>>),
     /// A Godri shortcut pressed while a Chromium page had the keyboard.
     Key(shortcut_keys::KeyPress),
-    /// A gesture message: the sending view's id and the gesture.
-    Gesture(u64, gesture::Gesture),
+    /// A gesture message: the sending view's id and the stroke pattern.
+    Gesture(u64, String),
     /// The view of tab `id` took the keyboard focus (a click inside a tile).
     TileFocus(u32),
     /// The page menu of the Chromium view `u64` asks to open a page.
@@ -418,7 +418,8 @@ impl Browser {
     }
 
     /// Runs what a mouse gesture on the active page asks for.
-    fn page_gesture(&mut self, sender: u64, gesture: gesture::Gesture) {
+    fn page_gesture(&mut self, sender: u64, strokes: &str) {
+        let Some(gesture) = self.model.settings.gesture_action(strokes) else { return };
         let (on, active) = (self.model.tabs.gestures_on(), self.model.tabs.active_view_id());
         if !self.gestures.admit(on, sender, active, gesture, Instant::now()) {
             return;
@@ -426,6 +427,7 @@ impl Browser {
         let command = match gesture {
             gesture::Gesture::Back => UiCommand::Back,
             gesture::Gesture::Forward => UiCommand::Forward,
+            gesture::Gesture::Reload => UiCommand::Reload,
             gesture::Gesture::NewTab => UiCommand::NewTab { url: None },
             gesture::Gesture::CloseTab => match self.model.tabs.active_id() {
                 Some(id) => UiCommand::Close { id },
@@ -677,7 +679,7 @@ impl ApplicationHandler<UserEvent> for App {
                     b.push_state();
                 }
             }
-            UserEvent::Gesture(sender, gesture) => b.page_gesture(sender, gesture),
+            UserEvent::Gesture(sender, strokes) => b.page_gesture(sender, &strokes),
             UserEvent::ServoMenu { seq, selection } => b.show_servo_menu(seq, selection),
             UserEvent::PageMenuOpen(view_id, placement, goal) => b.page_menu_open(view_id, placement, &goal),
             UserEvent::HttpsUpgrade(view_id, url) => {

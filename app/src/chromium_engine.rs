@@ -107,8 +107,8 @@ fn with_gestures(
     let form_nonce = crate::gesture::new_nonce();
     let form_script = crate::form_guard::script(&form_nonce);
     builder.with_initialization_script(script).with_initialization_script(form_script).with_ipc_handler(move |request| {
-        if let Some(gesture) = crate::gesture::from_message(&nonce, request.body()) {
-            let _ = proxy.send_event(UserEvent::Gesture(view_id, gesture));
+        if let Some(strokes) = crate::gesture::from_message(&nonce, request.body()) {
+            let _ = proxy.send_event(UserEvent::Gesture(view_id, strokes.to_string()));
         } else if let Some(dirty) = crate::form_guard::from_message(&form_nonce, request.body()) {
             form_dirty.set(dirty);
         }

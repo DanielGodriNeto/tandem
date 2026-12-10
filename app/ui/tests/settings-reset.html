@@ -1,0 +1,46 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><script src="harness.js"></script>
+<style>iframe{width:1400px;height:800px;border:0}</style></head>
+<body>
+<iframe id="f" src="../index.html"></iframe>
+<script>
+// "Restaurar padrões desta categoria": two clicks, only that category's options, never the user's lists.
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+T_TEST(async () => {
+  const f = document.getElementById('f');
+  await wait(1500);
+  const w = f.contentWindow, d = f.contentDocument, T = w.T, S = T.store;
+  d.querySelector('#statusbar button').click();
+  await wait(300);
+  T.content.render();
+  for (let i = 0; i < 40 && !d.querySelector('.set-nav'); i++) await wait(100);
+  S.updateSettings((s) => { s.newTabAt = 'next'; s.theme = 'light'; s.startPage.speedDial.push({ title: 'Meu', url: 'https://meu.example' }); });
+  T.settingsPage.goto('abas');
+  await wait(300);
+  const btn = () => d.querySelector('button[data-reset="abas"]');
+  assert(btn(), 'reset button on Abas');
+  btn().click();
+  await wait(100);
+  assert(S.settings().newTabAt === 'next', 'one click changes nothing');
+  assert(btn().textContent.includes('de novo'), 'button asks to confirm');
+  btn().click();
+  await wait(300);
+  assert(S.settings().newTabAt === S.DEFAULT_SETTINGS.newTabAt, 'newTabAt restored');
+  assert(S.settings().theme === 'light', 'other categories untouched');
+  assert(S.settings().startPage.speedDial.some((x) => x.title === 'Meu'), 'speed dial untouched');
+  for (const c of T.settingsPage.categories()) {
+    T.settingsPage.goto(c.id);
+    await wait(100);
+    if (d.querySelector('button[data-reset]')) {
+      d.querySelector('button[data-reset]').click();
+      d.querySelector('button[data-reset]').click();
+      await wait(100);
+    }
+  }
+  assert(S.settings().remoteFavicons === false, 'a path with a default (remoteFavicons) is restorable');
+  T.settingsPage.goto('sobre');
+  await wait(300);
+  assert(!d.querySelector('button[data-reset]'), 'no reset on Sobre');
+});
+</script>
+</body></html>

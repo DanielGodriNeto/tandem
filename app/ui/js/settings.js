@@ -113,6 +113,39 @@
     return h("div", { style: { display: "flex", gap: ".5rem", alignItems: "center", flexWrap: "wrap" } }, shown, pick, reset);
   }
 
+  /* One row per stroke pattern; the page only reports strokes, the core decides what they do. */
+  const GESTURES = [["L", "Para a esquerda"], ["R", "Para a direita"], ["U", "Para cima"], ["D", "Para baixo"], ["DR", "Baixo e direita"], ["DL", "Baixo e esquerda"], ["UL", "Cima e esquerda"], ["UR", "Cima e direita"]];
+  const GESTURE_ACTIONS = [["none", "Nada"], ["back", "Voltar"], ["forward", "Avançar"], ["new-tab", "Nova aba"], ["close-tab", "Fechar aba"], ["reload", "Recarregar"]];
+  function gesturesCtl() {
+    const rows = GESTURES.map(([strokes, label]) => {
+      const sel = h("select", { class: "field", "aria-label": "Gesto: " + label, dataset: { strokes } }, GESTURE_ACTIONS.map(([v, l]) => h("option", { value: v }, l)));
+      sel.value = get("gestureMap." + strokes) || "none";
+      sel.addEventListener("change", () => {
+        S.updateSettings((s) => { s.gestureMap = Object.assign({}, s.gestureMap, { [strokes]: sel.value }); });
+        lastKey = keyOf();
+      });
+      return h("div", { class: "k" }, h("span", null, label), sel);
+    });
+    const reset = h("div", { class: "k" }, h("span", null, "Voltar tudo ao padrão"), h("button", { class: "btn", onClick: () => { S.updateSettings((s) => { s.gestureMap = U.clone(S.DEFAULT_SETTINGS.gestureMap); }); lastKey = keyOf(); renderMain(true); } }, "Restaurar gestos"));
+    return h("div", { class: "keys" }, rows, reset);
+  }
+
+  /* Settings as text: copy them out, paste them in. No file dialog, so nothing leaves the window unless the user pastes it somewhere. */
+  function transferCtl() {
+    const box = h("textarea", { class: "field mono", rows: 6, placeholder: "Cole aqui as configurações exportadas", "aria-label": "Configurações para importar", spellcheck: false, style: { width: "100%" } });
+    const copy = h("button", { class: "btn", onClick: () => U.copyText(T.settingsIO.exportText(S.settings())).then(() => T.toast.show("Configurações copiadas"), () => T.toast.show("Não foi possível copiar")) }, "Copiar configurações");
+    const apply = h("button", { class: "btn", onClick: () => {
+      const r = T.settingsIO.parse(box.value);
+      if (r.error) return T.toast.show(r.error);
+      S.updateSettings((s) => { Object.assign(s, U.deepMerge(s, r.settings)); if (r.settings.shortcuts) s.shortcuts = r.settings.shortcuts; });
+      box.value = "";
+      lastKey = keyOf();
+      renderMain(true);
+      T.toast.show("Configurações importadas (" + r.count + " itens)");
+    } }, "Importar");
+    return h("div", { class: "list-ed" }, h("div", { class: "ed" }, copy), box, h("div", { class: "ed" }, apply));
+  }
+
   function scheduleCtl() {
     const time = (path, label) => {
       const i = h("input", { class: "field", type: "time", value: get(path), "aria-label": label, style: { width: "7rem" } });
@@ -372,6 +405,7 @@
       R({ label: "PDF: papel", desc: "Tamanho da folha ao salvar como PDF.", type: "seg", path: "pdfPaper", kw: "pdf imprimir papel a4 carta letter legal oficio", options: [["a4", "A4"], ["letter", "Carta"], ["legal", "Ofício"]] }),
       R({ label: "PDF: cabeçalho e rodapé", desc: "Imprime título, endereço, data e número da página nas bordas.", type: "toggle", path: "pdfHeaderFooter", kw: "pdf imprimir cabecalho rodape header footer" }),
       R({ label: "PDF: imprimir fundos", desc: "Inclui cores e imagens de fundo da página.", type: "toggle", path: "pdfBackgrounds", kw: "pdf imprimir fundo background cores" }),
+      R({ label: "Exportar e importar configurações", desc: "Copia suas opções como texto ou cola um texto copiado de outro computador. Só entram opções de aparência e comportamento. Ficam de fora busca, página inicial, HTTPS, bloqueador, limpeza ao fechar, pasta de downloads, cidade e agente de IA: essas você muda aqui, à mão.", type: "custom", col: true, kw: "exportar importar backup configurações json copiar colar", render: transferCtl }),
       R({ label: "Pasta de downloads", desc: "Onde os arquivos baixados e os PDFs são salvos. Só pastas locais deste computador; se a pasta sumir, o Godri volta para Downloads.", type: "custom", kw: "download baixar pasta folder diretorio salvar pdf", render: downloadDirCtl }),
       R({ label: "Perguntar onde salvar cada arquivo", desc: "Abre a janela \"Salvar como\" a cada download. Cancelar a janela cancela o download. Um arquivo que já existe nunca é substituído: o novo ganha um número no nome.", type: "toggle", path: "askDownloadLocation", kw: "download baixar perguntar onde salvar como pasta" }),
       R({ label: "Mostrar o arquivo ao terminar", desc: "Abre a pasta com o arquivo selecionado quando o download termina. O arquivo em si nunca é aberto.", type: "toggle", path: "revealDownloads", kw: "download baixar abrir pasta terminar concluído" }),
@@ -434,7 +468,8 @@
         ["servo", "Sempre Servo", "Motor em Rust, leve e independente. Algumas páginas complexas podem quebrar.", "servo"],
         ["chromium", "Sempre Chromium", "Máxima compatibilidade com a web, com mais memória.", "chromium"]] }),
       R({ label: "Mostrar detalhes técnicos", desc: "Mostra o motor da página (Servo ou Chromium) na barra de endereço e na barra de status, e o uso de memória. Desligado, o Godri escolhe o motor sozinho.", type: "toggle", path: "showTechDetails", kw: "motor engine memória chromium servo técnico" }),
-      R({ label: "Gestos do mouse", desc: "Segure o botão direito e arraste: para a esquerda volta, para a direita avança, para cima abre uma aba, para baixo e depois para a direita fecha a aba. Só em abas Chromium; o Servo não tem gestos.", type: "toggle", path: "gestures", kw: "gesto mouse arrastar gesture" }),
+      R({ label: "Gestos do mouse", desc: "Segure o botão direito e arraste. Só em abas Chromium; o Servo não tem gestos.", type: "toggle", path: "gestures", kw: "gesto mouse arrastar gesture" }),
+      R({ label: "O que cada gesto faz", desc: "Escolha a ação de cada movimento. Ações iguais em movimentos diferentes são permitidas.", type: "custom", col: true, kw: "gesto mouse arrastar gesture ação voltar avançar recarregar", render: gesturesCtl, paths: ["gestureMap"] }),
     ] },
     { id: "privacidade", title: "Privacidade", icon: "shield", lead: "O que o Godri guarda e o que sai da sua máquina.", rows: [
       R({ label: "Bloqueador de anúncios e rastreadores", desc: "Bloqueia pedidos de rede por listas públicas (EasyList e EasyPrivacy), em abas Chromium e Servo. Ao ligar, o Godri baixa as listas por HTTPS e as atualiza toda semana. Em abas Chromium, o modo com anúncios também esconde os espaços vazios que sobram.", type: "seg", path: "adblock", kw: "anuncios ads rastreadores trackers bloqueador adblock privacidade", options: [["off", "Desligado"], ["trackers", "Só rastreadores"], ["ads", "Rastreadores e anúncios"]] }),
@@ -476,15 +511,52 @@
     return map[r.type](r);
   }
 
-  function row(r) {
+  /* Text with every case-insensitive occurrence of `q` wrapped in <mark>; built from nodes, never from HTML. */
+  function marked(text, q) {
+    if (!q) return text;
+    const low = text.toLowerCase(), needle = q.toLowerCase(), out = [];
+    let at = 0;
+    for (let i = low.indexOf(needle); i !== -1; i = low.indexOf(needle, at)) {
+      if (i > at) out.push(text.slice(at, i));
+      out.push(h("mark", null, text.slice(i, i + needle.length)));
+      at = i + needle.length;
+    }
+    out.push(text.slice(at));
+    return out;
+  }
+
+  function row(r, q) {
     const ctl = control(r);
     const wide = r.col || r.type === "opts";
-    const title = r.type === "custom" && r.col && !r.desc ? null : h("div", { class: "st" }, h("b", null, r.label), r.desc ? h("span", null, r.desc) : null);
+    const title = r.type === "custom" && r.col && !r.desc ? null : h("div", { class: "st" }, h("b", null, marked(r.label, q)), r.desc ? h("span", null, marked(r.desc, q)) : null);
     if (wide) return h("div", { class: "srow col" }, title, h("div", { class: "ctl" }, ctl));
     return h("div", { class: "srow" }, title, ctl && !(ctl.classList && ctl.classList.contains("ctl")) ? h("div", { class: "ctl" }, ctl) : ctl);
   }
 
   const matches = (r, q) => [r.label, r.desc, r.kw].filter(Boolean).join(" ").toLowerCase().includes(q.toLowerCase());
+
+  /* Settings a category owns: every row with a `path` (or `paths`). Rows that hold the user's own lists (sites, speed dial) have none, so a reset never deletes them. */
+  const defaultAt = (path) => path.split(".").reduce((o, k) => (o == null ? o : o[k]), S.DEFAULT_SETTINGS);
+  const ownedPaths = (c) => [].concat(...c.rows.map((r) => r.paths || (r.path ? [r.path] : []))).filter((p) => defaultAt(p) !== undefined);
+
+  function resetCategory(c) {
+    S.updateSettings((s) => ownedPaths(c).forEach((p) => setIn(s, p, U.clone(defaultAt(p)))));
+    lastKey = keyOf();
+    renderMain(true);
+  }
+
+  /* Two clicks: the first arms the button for a few seconds, the second restores. */
+  function resetBar(c) {
+    if (!ownedPaths(c).length) return null;
+    const btn = h("button", { class: "btn", "data-reset": c.id }, "Restaurar padrões desta categoria");
+    let armed = null;
+    btn.addEventListener("click", () => {
+      if (armed) { clearTimeout(armed); return resetCategory(c); }
+      btn.textContent = "Clique de novo para confirmar";
+      armed = setTimeout(() => { armed = null; btn.textContent = "Restaurar padrões desta categoria"; }, 4000);
+    });
+    return h("div", { class: "srow" }, h("div", { class: "st" }, h("b", null, "Restaurar padrões"), h("span", null, "Volta só as opções desta categoria. Listas suas (sites, atalhos da página inicial, grupos) ficam como estão.")), btn);
+  }
 
   function renderMain(keepScroll) {
     if (!main) return;
@@ -494,10 +566,10 @@
     if (q) {
       const secs = CATS.map((c) => ({ c, rows: c.rows.filter((r) => matches(r, q)) })).filter((s) => s.rows.length);
       mount(main, h("h2", null, "Resultados"), h("p", { class: "lead" }, "Para \"" + q + "\""),
-        secs.length ? secs.map((s) => h("div", { class: "set-sec" }, h("h3", null, s.c.title), s.rows.map(row))) : h("div", { class: "set-empty" }, T.icon("search", 24), h("p", { style: { marginTop: ".5rem" } }, "Nenhuma configuração encontrada.")));
+        secs.length ? secs.map((s) => h("div", { class: "set-sec" }, h("h3", null, s.c.title), s.rows.map((r) => row(r, q)))) : h("div", { class: "set-empty" }, T.icon("search", 24), h("p", { style: { marginTop: ".5rem" } }, "Nenhuma configuração encontrada.")));
     } else {
       const c = CATS.find((x) => x.id === S.ui.settingsCat) || CATS[0];
-      mount(main, h("h2", null, c.title), c.lead ? h("p", { class: "lead" }, c.lead) : null, h("div", null, c.rows.map(row)));
+      mount(main, h("h2", null, c.title), c.lead ? h("p", { class: "lead" }, c.lead) : null, h("div", null, c.rows.map((r) => row(r)), resetBar(c)));
     }
     if (sc) sc.scrollTop = keepScroll ? keep : 0;
   }

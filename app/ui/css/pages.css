@@ -134,3 +134,5 @@
 .wl-row:hover{background:var(--bg3)}
 .wl-host{margin-left:auto;flex:0 1 7rem;text-align:right;font-size:.6875rem;color:var(--text-3)}
 .net-err{color:var(--danger);font-size:.85em}.net-err:empty{display:none}
+/* Search results: the matched words. */
+.srow .st mark{background:color-mix(in srgb,var(--accent) 35%,transparent);color:inherit;border-radius:.125rem}

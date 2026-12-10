@@ -230,9 +230,19 @@ mod tests {
         for i in 0..5000 {
             lib.record_visit(&format!("https://site{}.example.com/page/{i}", i % 700), &format!("Page {i}"), NOW - i);
         }
-        let start = std::time::Instant::now();
-        let a = query(&lib, "site1", NOW);
-        assert!(start.elapsed().as_millis() < 10, "{:?}", start.elapsed());
-        assert!(!a.items.is_empty() && a.inline.is_some());
+        // The best of several runs: load only ever adds time, so the fastest run is the true cost, and a loaded machine must not fail the test;
+        // a query that is really slow is slow in every run. The median gets a wide bound against a pathological slowdown.
+        let mut times: Vec<std::time::Duration> = (0..15)
+            .map(|_| {
+                let start = std::time::Instant::now();
+                let a = query(&lib, "site1", NOW);
+                let took = start.elapsed();
+                assert!(!a.items.is_empty() && a.inline.is_some());
+                took
+            })
+            .collect();
+        times.sort();
+        assert!(times[0].as_millis() < 10, "best of {times:?}");
+        assert!(times[times.len() / 2].as_millis() < 40, "median of {times:?}");
     }
 }

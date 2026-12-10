@@ -4,20 +4,30 @@ use crate::engine::EngineKind;
 use crate::rules::Rules;
 use crate::settings::EnginePolicy;
 
-/// Sites known to need Chromium (DRM, heavy web apps, WebRTC).
-const CHROMIUM_HOSTS: &[&str] = &[
-    "docs.google.com",
-    "mail.google.com",
-    "drive.google.com",
-    "accounts.google.com",
-    "web.whatsapp.com",
-    "youtube.com",
-    "netflix.com",
-    "open.spotify.com",
-    "discord.com",
-    "meet.google.com",
-    "figma.com",
+/// Sites known to need Chromium, each with the reason. `Measured` entries point to the
+/// Servo x Chromium matrix (`docs/COMPAT-SERVO.md`, `scripts/compat.ps1`): a host that turns
+/// green there is a candidate to leave the list. `Reasoned` entries have not been measured
+/// yet; they stay for a technical reason (DRM, WebRTC, heavy web app) until the matrix covers them.
+const CHROMIUM_HOSTS: &[(&str, Basis, &str)] = &[
+    ("web.whatsapp.com", Basis::Measured, "matriz: tela do QR vermelha, o site recusa o navegador (pede Firefox 115+)"),
+    ("youtube.com", Basis::Measured, "matriz: início e busca vermelhos (esqueleto ou branco); /watch vermelho (player diz que não toca o vídeo)"),
+    ("docs.google.com", Basis::Reasoned, "editor pesado; não medido"),
+    ("mail.google.com", Basis::Reasoned, "app pesado; não medido"),
+    ("drive.google.com", Basis::Reasoned, "app pesado; não medido"),
+    ("accounts.google.com", Basis::Reasoned, "login do Google recusa navegadores desconhecidos; não medido"),
+    ("netflix.com", Basis::Reasoned, "DRM (Widevine); não medido"),
+    ("open.spotify.com", Basis::Reasoned, "DRM (Widevine); não medido"),
+    ("discord.com", Basis::Reasoned, "WebRTC e app pesado; não medido"),
+    ("meet.google.com", Basis::Reasoned, "WebRTC; não medido"),
+    ("figma.com", Basis::Reasoned, "WebGL e WebAssembly pesados; não medido"),
 ];
+
+/// Whether the matrix has measured a host on the built-in list.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Basis {
+    Measured,
+    Reasoned,
+}
 
 /// Chooses the engine for `url` under the user's policy.
 /// Auto: learned rules, then the built-in list, else Servo.
@@ -48,7 +58,7 @@ fn default_engine(url: &str) -> EngineKind {
     };
     let needs_chromium = CHROMIUM_HOSTS
         .iter()
-        .any(|h| host == *h || host.ends_with(&format!(".{h}")));
+        .any(|(h, _, _)| host == *h || host.ends_with(&format!(".{h}")));
     if needs_chromium {
         EngineKind::Chromium
     } else {
@@ -111,6 +121,26 @@ mod tests {
     fn routes_known_hosts_to_chromium() {
         assert_eq!(pick("https://www.youtube.com/watch"), EngineKind::Chromium);
         assert_eq!(pick("https://docs.google.com/x"), EngineKind::Chromium);
+    }
+
+    #[test]
+    fn every_listed_host_says_why_and_measured_ones_cite_the_matrix() {
+        for (host, basis, why) in CHROMIUM_HOSTS {
+            assert!(why.len() > 12, "{host} needs a reason");
+            assert_eq!(why.starts_with("matriz:"), *basis == Basis::Measured, "{host}: the reason and the basis disagree");
+        }
+        let mut hosts: Vec<_> = CHROMIUM_HOSTS.iter().map(|(h, _, _)| *h).collect();
+        hosts.sort_unstable();
+        hosts.dedup();
+        assert_eq!(hosts.len(), CHROMIUM_HOSTS.len(), "a host is listed twice");
+    }
+
+    #[test]
+    fn github_stays_on_servo_because_the_matrix_has_no_green_page() {
+        // docs/COMPAT-SERVO.md: every GitHub page is yellow or worse. Move it only with a green row.
+        for url in ["https://github.com/", "https://github.com/login", "https://github.com/a/b/pull/1/files"] {
+            assert_eq!(pick(url), EngineKind::Servo, "{url}");
+        }
     }
 
     #[test]
