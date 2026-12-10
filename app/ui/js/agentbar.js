@@ -27,10 +27,39 @@
     return [h("span", { class: "ab-tag" }, "IA"), h("span", { class: "ab-msg" }, "IA parada. Reinicie o Godri para liberar de novo.")];
   }
 
+  const KIND_LABEL = { camera: "a câmera", microphone: "o microfone", geolocation: "sua localização", notifications: "enviar notificações", clipboard: "ler a área de transferência" };
+
+  let shownPrompt = null;
+
+  /* A site asks for a permission: nothing is granted unless the user says yes. */
+  function permissionRow(p) {
+    const answer = (allow, remember) => T.ipc.send("permission_answer", { id: p.id, allow, remember });
+    const box = h("input", { type: "checkbox", id: "perm-remember", "aria-label": "Lembrar esta escolha para este site" });
+    const row = [
+      h("span", { class: "ab-tag" }, "SITE"),
+      h("span", { class: "ab-msg" }, p.origin + " quer usar " + (KIND_LABEL[p.kind] || p.kind)),
+    ];
+    if (p.canRemember) row.push(h("label", { class: "ab-note", style: { display: "flex", gap: ".25rem", alignItems: "center", cursor: "pointer" } }, box, "Lembrar"));
+    row.push(h("button", { class: "btn sm primary", onClick: () => answer(true, box.checked) }, "Permitir"));
+    row.push(h("button", { class: "btn sm", onClick: () => answer(false, box.checked) }, "Bloquear"));
+    return row;
+  }
+
   function render() {
     const bar = el();
     if (!bar) return;
     const st = S.get(), agentTabs = st.tabs.filter((t) => t.agent);
+    if (st.permissionPrompt) {
+      bar.hidden = false;
+      bar.classList.remove("waiting");
+      bar.classList.add("perm");
+      // Same question: keep the bar as it is, so a ticked "Lembrar" survives routine state pushes.
+      if (shownPrompt !== st.permissionPrompt.id) mount(bar, ...permissionRow(st.permissionPrompt));
+      shownPrompt = st.permissionPrompt.id;
+      return;
+    }
+    shownPrompt = null;
+    bar.classList.remove("perm");
     const waiting = waitingTab(agentTabs);
     let rows = null;
     if (st.agent.enabled && !st.agent.active) rows = stoppedRow();

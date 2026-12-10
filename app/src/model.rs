@@ -35,6 +35,7 @@ pub struct ModelParts {
     pub tile_layouts: TileLayouts,
     pub downloads: Rc<RefCell<Downloads>>,
     pub sites: Rc<RefCell<SitePrefs>>,
+    pub permissions: crate::permissions::Shared,
     pub agent: Option<Arc<Gateway>>,
     pub blocker: Arc<Blocker>,
     pub proxy: EventLoopProxy<UserEvent>,
@@ -53,6 +54,8 @@ pub struct Model {
     pub downloads: Rc<RefCell<Downloads>>,
     /// Per-site preferences, shared with the tabs.
     pub sites: Rc<RefCell<SitePrefs>>,
+    /// Remembered site permissions and the prompts waiting for the user.
+    pub permissions: crate::permissions::Shared,
     /// `None` when the pipe could not start (for example another Godri owns it).
     /// The pipe exists from launch but refuses everything until agent mode is on.
     pub agent: Option<Arc<Gateway>>,
@@ -84,8 +87,8 @@ impl Model {
     }
 
     pub fn new(parts: ModelParts) -> Self {
-        let ModelParts { tabs, library, settings, sessions, webpanels, tile_layouts, downloads, sites, agent, blocker, proxy } = parts;
-        let mut model = Self { tabs, library, settings, sessions, webpanels, tile_layouts, downloads, sites, agent, blocker, proxy, blocker_checked: None };
+        let ModelParts { tabs, library, settings, sessions, webpanels, tile_layouts, downloads, sites, permissions, agent, blocker, proxy } = parts;
+        let mut model = Self { tabs, library, settings, sessions, webpanels, tile_layouts, downloads, sites, permissions, agent, blocker, proxy, blocker_checked: None };
         model.sync_blocker();
         model.sync_download_dir();
         model
@@ -100,6 +103,8 @@ impl Model {
 
     /// Hibernates idle tabs and renews old filter lists; true when any engine was unloaded.
     pub fn tick(&mut self) -> bool {
+        let expired = self.permissions.borrow_mut().expire(Instant::now());
+        crate::permissions::deny_all(expired);
         if self.settings.adblock_mode() != blocker::Mode::Off && filter_lists::recheck_due(self.blocker_checked, Instant::now()) {
             self.load_blocker_rules();
         }
@@ -177,7 +182,10 @@ impl Model {
     pub fn state_json(&self) -> String {
         let downloads = self.downloads.borrow();
         let (live_tabs, hibernated_tabs) = self.tabs.counts();
+        let hub = self.permissions.borrow();
         let state = State {
+            permission_prompt: hub.current_prompt(),
+            permissions: hub.entries(),
             tabs: self.tabs.view(),
             closed_count: self.tabs.closed_count(),
             workspaces: self.tabs.workspaces(),

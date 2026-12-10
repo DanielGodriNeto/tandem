@@ -66,6 +66,8 @@ pub struct EngineFactory {
     pub blocker: Arc<Blocker>,
     /// Per-site preferences (zoom, images, scripts); the model changes them, the tabs read them.
     pub sites: Rc<RefCell<SitePrefs>>,
+    /// Remembered site permissions and the prompts waiting for the user.
+    pub permissions: crate::permissions::Shared,
 }
 
 impl EngineFactory {
@@ -93,6 +95,7 @@ impl EngineFactory {
                     self.sites.clone(),
                     self.passwords.get(),
                     self.https_only.clone(),
+                    self.permissions.clone(),
                 )?;
                 Ok(Box::new(engine))
             }

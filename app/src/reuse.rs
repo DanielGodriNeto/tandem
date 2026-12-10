@@ -184,7 +184,7 @@ pub fn erase() {
 
 /// Removes `file` plus the `.corrupt` copy (set aside by `load`) and the `.tmp` copy (left by a
 /// crash mid-save); both can hold site names.
-fn erase_at(file: &std::path::Path) {
+pub(crate) fn erase_at(file: &std::path::Path) {
     for suffix in ["", ".corrupt", ".tmp"] {
         let mut name = file.as_os_str().to_owned();
         name.push(suffix);

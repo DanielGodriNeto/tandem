@@ -63,6 +63,9 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
 | `hibernate` | `id` | unload engine now, keep tab |
 | `agent_resume` | `id` | the human hands an agent tab back ("Devolver para a IA") |
 | `agent_stop` | | "Parar IA": revoke the agent until restart, rotate the token |
+| `permission_answer` | `id, allow, remember?` | answers the site permission prompt `id` (`state.permissionPrompt`). Without an answer, within 45 s, or when the tab closes, the request is denied. `remember` is honoured only for http(s) origins |
+| `permission_revoke` | `origin, kind?` | forgets a remembered decision; without `kind`, all of the origin's. An unknown `kind` is ignored |
+| `permission_revoke_all` | | forgets every remembered site permission |
 | `settings_set` | `settings` (full object) | persisted to `%APPDATA%\Tandem\settings.json` |
 | `bookmark_add` | `url, title, folder?` | |
 | `bookmark_remove` | `id` | |
@@ -140,6 +143,8 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
   "tileLayouts": [{ "id": 1, "name": "…", "workspace": "…", "count": 2 }],   // saved tile layouts
   "memory": { "appMB": 480, "liveTabs": 3, "hibernatedTabs": 2 },
   "agent": { "enabled": true, "active": true },   // enabled: pipe is up; active: not revoked
+  "permissionPrompt": null,     // or { id, origin, kind: "camera"|"microphone"|"geolocation"|"notifications"|"clipboard", canRemember }
+  "permissions": [],            // remembered decisions: [{ origin, kind, decision: "allow"|"block" }]
   "site": { "host": "example.com", "zoom": 1.25, "images": true, "scripts": true, "scriptsSupported": true },   // page actions of the active tab; zoom is null when unset
   "settings": { /* see below */ }
 }
@@ -163,6 +168,7 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
   "showTechDetails": false,          // UI only: engine badge, status bar engine name and memory pill
   "showHomeButton": false,           // UI only: Home button in the toolbar, after Reload
   "restoreSession": true,
+  "clearOnClose": { "enabled": false, "cookies": false, "cache": false, "history": false, "siteData": false, "permissions": false },   // opt-in; see "Limpar ao fechar" below
   "adblock": "off" | "trackers" | "ads",   // blocker mode; core reads it as a string, anything else means off
   "pdfOrientation": "portrait" | "landscape",   // Save as PDF layout; anything else means portrait
   "pdfMargins": "normal" | "small" | "none",     // about 1 cm, 0.5 cm, edge to edge
@@ -178,6 +184,17 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
   }
 }
 ```
+
+## Privacidade: limpar ao fechar e permissões por site
+
+**Limpar ao fechar** (`clearOnClose`, desligado por padrão). Ao fechar, o núcleo pede ao WebView2 `ClearBrowsingData` e espera até 6 s. Se não terminar, grava `pending-clear.json` e limpa na próxima abertura, antes de qualquer aba carregar (espera até 20 s; se falhar, a sessão não é restaurada e o marcador fica). Não roda se outro Godri usa o mesmo perfil.
+- `cookies`: cookies. `cache`: cache em disco e Cache Storage. `siteData`: localStorage, IndexedDB, WebSQL, FileSystem e service workers de **todos** os sites, incluindo o localStorage da própria interface do Godri (fundo da página inicial, preferências do leitor, recentes da paleta voltam ao padrão).
+- `history`: apaga `history.json`, o histórico do WebView2 e o arquivo de reuso. Não apaga a lista de abas da sessão salva.
+- `permissions`: também apaga as decisões de permissões por site (só se marcado).
+- Nunca apaga senhas salvas, preenchimento automático, histórico de downloads, configurações nem nada fora do perfil do Godri.
+- **Abas do Servo**: o Servo roda sem pasta de dados; cookies, cache e armazenamento ficam só na memória e somem ao fechar. Não há nada em disco para limpar.
+
+**Permissões por site.** Câmera, microfone, localização, notificações e leitura da área de transferência chegam pelo evento `PermissionRequested` do WebView2. O padrão é perguntar; nada é liberado sem clique. A decisão é guardada por origem (esquema + host + porta) em `permissions.json` (escrita atômica; arquivo corrompido vale como vazio e é posto de lado). Abas da IA sempre negam. Painéis web só usam o que já foi lembrado e nunca perguntam. `file:`, extensões e qualquer origem que não seja http(s) são negados sem perguntar e nunca lembrados. O WebView2 não guarda a resposta no perfil (`SavesInProfile` desligado): a única memória é a do Godri.
 
 ## Extensões (Parte 3)
 
