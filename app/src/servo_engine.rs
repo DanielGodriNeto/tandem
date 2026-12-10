@@ -71,9 +71,12 @@ struct PendingMenu {
 /// Asks the page for the selected text, capped; empty when nothing is selected.
 const SELECTION_SCRIPT: &str = "(function(){var s=String(window.getSelection?window.getSelection():'');return s.length>2000?s.slice(0,2000):s})()";
 
-/// The selected text out of the script's answer; `None` when the script failed or gave no text.
 /// Servo's preferences: the defaults, plus the network proxy of this run when the settings
 /// chose one (Servo's own default reads the proxy variables, which "system" keeps).
+///
+/// Known limit: Servo's proxy connector tunnels every request with `CONNECT`, and for a plain
+/// `http://` address without a port it asks for port 443. A manual proxy therefore works for
+/// https pages only; http pages need Chromium.
 fn servo_preferences() -> servo::Preferences {
     let mut preferences = servo::Preferences::default();
     if let Some((http, https)) = crate::net_proxy::current().servo_uris() {
@@ -84,6 +87,7 @@ fn servo_preferences() -> servo::Preferences {
     preferences
 }
 
+/// The selected text out of the script's answer; `None` when the script failed or gave no text.
 fn selection_of(result: &Result<JSValue, servo::JavaScriptEvaluationError>) -> Option<String> {
     match result {
         Ok(JSValue::String(text)) if !text.trim().is_empty() => Some(text.clone()),
