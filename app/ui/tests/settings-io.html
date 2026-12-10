@@ -4,36 +4,53 @@
 <body>
 <iframe id="f" src="../index.html"></iframe>
 <script>
-// Export and import of settings as text: no local paths, no agent switches, only known well-shaped values.
+// Export and import of settings as text: an allowlist of harmless options, typed per path, shortcuts checked.
 const wait = (ms) => new Promise((r) => setTimeout(r, ms));
 T_TEST(async () => {
   const f = document.getElementById('f');
   await wait(1500);
   const w = f.contentWindow, d = f.contentDocument, T = w.T, S = T.store, IO = T.settingsIO;
   const D = S.DEFAULT_SETTINGS;
+  const sensitive = ['searchEngine', 'customEngines', 'homePage', 'httpsOnly', 'adblock', 'adblockAllow', 'searchSuggest', 'remoteFavicons', 'clearOnClose', 'passwords', 'enginePolicy', 'downloadDir', 'agentMode', 'agentEvalHosts', 'agentMaxTabs', 'hiddenWebPanels'];
 
-  // Export drops what stays on this computer and keeps the rest.
+  // Nothing sensitive is on the allowlist.
+  sensitive.forEach((k) => assert(!IO.allowed().some((p) => p === k || p.startsWith(k + '.')), 'not allowed: ' + k));
+  assert(!IO.allowed().some((p) => p.startsWith('startPage.speedDial') || p === 'startPage.city' || p === 'themeSchedule.place'), 'no lists, city or place');
+
+  // Export carries only the allowlist.
   const mine = JSON.parse(JSON.stringify(D));
-  Object.assign(mine, { downloadDir: 'C:/Users/x/Dl', agentMode: true, agentEvalHosts: ['a.com'], agentMaxTabs: 3, newTabAt: 'next', unknownKey: 1 });
+  Object.assign(mine, { downloadDir: 'C:/Users/x/Dl', agentMode: true, searchEngine: 'google', httpsOnly: true, adblock: 'ads', newTabAt: 'afterActive' });
   mine.startPage.city = 'Salvador';
-  mine.themeSchedule.place = { lat: 1, lon: 2 };
-  const out = JSON.parse(IO.exportText(mine, D));
-  assert(!('downloadDir' in out) && !('agentMode' in out) && !('agentEvalHosts' in out) && !('agentMaxTabs' in out), 'local keys not exported');
-  assert(!('city' in out.startPage) && !('place' in out.themeSchedule), 'nested local keys not exported');
-  assert(!('unknownKey' in out), 'unknown key not exported');
-  assert(out.newTabAt === 'next' && out.startPage.columns === D.startPage.columns, 'normal keys exported');
+  const out = JSON.parse(IO.exportText(mine));
+  sensitive.forEach((k) => assert(!(k in out), 'not exported: ' + k));
+  assert(!('city' in out.startPage) && !('speedDial' in out.startPage), 'start page lists not exported');
+  assert(out.newTabAt === 'afterActive' && out.startPage.columns === D.startPage.columns, 'allowed keys exported');
 
-  // Import keeps only known, well-shaped values.
-  const r = IO.parse(JSON.stringify({ newTabAt: 'next', theme: 5, agentMode: true, downloadDir: 'C:/x', evil: 1, gestureMap: { L: 'reload', D: 7 }, adblockAllow: 'x', uiZoom: null, startPage: { columns: 6, city: 'Rio' } }), D);
+  // Import: sensitive keys are ignored, even when well-formed.
+  const hostile = { searchEngine: 'custom:x', customEngines: [{ name: 'x', nick: 'x', url: 'https://evil.example/?q=%s' }], homePage: 'https://evil.example', httpsOnly: false, adblock: 'off', adblockAllow: ['a.com'], searchSuggest: true, remoteFavicons: true, clearOnClose: { enabled: true }, passwords: false, enginePolicy: 'servo', agentMode: true, downloadDir: 'C:/x' };
+  assert(IO.parse(JSON.stringify(hostile)).error, 'a file of only sensitive keys is refused');
+  const r = IO.parse(JSON.stringify(Object.assign({ newTabAt: 'afterActive', theme: 5, accent: 'red', uiZoom: 9, hibernateMinutes: 1.5, 'x': 1, gestureMap: { L: 'reload', D: 'launch', Z: 'back' }, panels: ['notes', 'notes'], startPage: { columns: 6, speedDial: [{ title: 'x', url: 'https://evil.example' }], city: 'Rio' }, themeSchedule: { light: '07:30', dark: '25:99', place: { lat: 1 } } }, hostile)));
   assert(!r.error, 'parses: ' + r.error);
   const s = r.settings;
-  assert(s.newTabAt === 'next', 'string kept');
-  assert(!('theme' in s), 'wrong type dropped');
-  assert(!('agentMode' in s) && !('downloadDir' in s) && !('evil' in s), 'local and unknown dropped');
-  assert(s.gestureMap.L === 'reload' && !('D' in s.gestureMap), 'nested kept by shape');
-  assert(!('adblockAllow' in s) && !('uiZoom' in s), 'array and number shape enforced');
-  assert(s.startPage.columns === 6 && !('city' in s.startPage), 'nested number kept, city dropped');
-  ['not json', '[]', '"x"', '{"evil":1}', '{"agentMode":true}'].forEach((t) => assert(IO.parse(t, D).error, 'refused: ' + t));
+  sensitive.forEach((k) => assert(!(k in s), 'ignored: ' + k));
+  assert(s.newTabAt === 'afterActive', 'valid enum kept');
+  ['theme', 'accent', 'uiZoom', 'hibernateMinutes', 'x', 'panels'].forEach((k) => assert(!(k in s), 'bad value dropped: ' + k));
+  assert(s.gestureMap.L === 'reload' && !('D' in s.gestureMap) && !('Z' in s.gestureMap), 'gesture map typed per key');
+  assert(s.startPage.columns === 6 && !('speedDial' in s.startPage) && !('city' in s.startPage), 'start page: number kept, lists dropped');
+  assert(s.themeSchedule.light === '07:30' && !('dark' in s.themeSchedule) && !('place' in s.themeSchedule), 'schedule typed');
+  assert(IO.parse(JSON.stringify({ panels: ['notes', 'history'], accent: '#aabbcc' })).settings.panels.length === 2, 'valid panels kept');
+  ['not json', '[]', '"x"', '{"evil":1}'].forEach((t) => assert(IO.parse(t).error, 'refused: ' + t));
+
+  // Shortcuts: known actions, valid combinations, no conflicts.
+  const acts = T.actions.list().filter((a) => a.kbd);
+  const [a1, a2] = acts;
+  const sc = IO.parse(JSON.stringify({ shortcuts: { [a1.id]: '', nope: 'Ctrl+Q', [a2.id]: 'Ctrl+Shift+F9', [acts[2].id]: 'Ctrl+Shift+F9', [acts[3].id]: 'a', [acts[4].id]: 7, [acts[5].id]: acts[6].kbd } })).settings.shortcuts;
+  assert(sc[a1.id] === '', 'unbinding kept');
+  assert(!('nope' in sc), 'unknown action dropped');
+  assert(sc[a2.id] === 'Ctrl+Shift+F9' && !(acts[2].id in sc), 'duplicate combination dropped');
+  assert(!(acts[3].id in sc) && !(acts[4].id in sc), 'invalid combination and non-string dropped');
+  assert(!(acts[5].id in sc), 'combination used by another action dropped');
+  assert(IO.parse(JSON.stringify({ shortcuts: [1] , newTabAt: 'end' })).settings.shortcuts === undefined, 'shortcuts must be an object');
 
   // The settings page applies it.
   d.querySelector('#statusbar button').click();
@@ -45,11 +62,12 @@ T_TEST(async () => {
   const box = d.querySelector('textarea[aria-label="Configurações para importar"]');
   assert(box, 'import box on Geral');
   const before = JSON.stringify(S.settings().startPage.speedDial);
-  box.value = JSON.stringify({ newTabAt: 'next', agentMode: true });
+  box.value = JSON.stringify({ newTabAt: 'afterActive', agentMode: true, searchEngine: 'google', shortcuts: { [a1.id]: '' } });
   [...d.querySelectorAll('.set-main button')].find((b) => b.textContent === 'Importar').click();
   await wait(300);
-  assert(S.settings().newTabAt === 'next', 'import applied');
-  assert(S.settings().agentMode === false, 'agent stays off');
+  assert(S.settings().newTabAt === 'afterActive', 'import applied');
+  assert(S.settings().agentMode === false && S.settings().searchEngine === D.searchEngine, 'agent and search untouched');
+  assert(S.settings().shortcuts[a1.id] === '', 'shortcuts applied');
   assert(JSON.stringify(S.settings().startPage.speedDial) === before, 'other settings kept');
 });
 </script>
