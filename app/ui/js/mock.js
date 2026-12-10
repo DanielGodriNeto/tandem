@@ -16,8 +16,8 @@
       tab(4, "https://news.ycombinator.com/", "Hacker News", "servo", { pinned: true }),
       tab(5, "https://mail.google.com/", "Caixa de entrada (12) - Gmail", "chromium", { pinned: true, audible: true, muted: true }),
       tab(6, "https://www.youtube.com/watch?v=abc", "Lo-fi Rust coding mix - YouTube", "chromium", { hibernated: true }),
-      tab(7, "https://en.wikipedia.org/wiki/Web_browser", "Web browser - Wikipedia", "servo", { group: "Estudos", groupSuggested: true }),
-      tab(8, "https://developer.mozilla.org/en-US/docs/Web/CSS", "CSS: Cascading Style Sheets | MDN", "servo", { group: "Estudos", groupSuggested: true }),
+      tab(7, "https://en.wikipedia.org/wiki/Web_browser", "Web browser - Wikipedia", "servo", { group: "Estudos", groupSuggested: true, groupWhy: ["wikipedia", "browser"] }),
+      tab(8, "https://developer.mozilla.org/en-US/docs/Web/CSS", "CSS: Cascading Style Sheets | MDN", "servo", { group: "Estudos", groupSuggested: true, groupWhy: ["docs", "css"] }),
       tab(9, "tandem://start", "Nova aba", "internal", {}),
       tab(10, "https://www.mercadolivre.com.br/", "Monitor ultrawide 34 polegadas curvo 165Hz com um título muito comprido para testar a elipse", "chromium", { group: "Mercado", hibernated: true }),
       tab(11, "https://www.amazon.com.br/", "Amazon.com.br", "chromium", { group: "Mercado" }),
@@ -96,7 +96,7 @@
   ].map((r, i) => ({ id: i + 1, url: r[0], title: r[1], time: now - i * 2400 - (i > 7 ? 86400 : 0) }));
 
   function tab(id, url, title, engine, o) {
-    return Object.assign({ id, url, title, engine, active: false, pinned: false, hibernated: false, loading: false, group: null, groupSuggested: false, workspace: "Geral", zoom: 1, reader: false, canBack: true, canForward: false, audible: false, muted: false, blocked: 0 }, o);
+    return Object.assign({ id, url, title, engine, active: false, pinned: false, hibernated: false, loading: false, group: null, groupSuggested: false, groupWhy: [], workspace: "Geral", zoom: 1, reader: false, canBack: true, canForward: false, audible: false, muted: false, blocked: 0 }, o);
   }
   function bm(id, url, title, folder) { return { id, url, title, folder }; }
 
@@ -270,7 +270,7 @@
     reopen_closed() { const t = closed.pop(); if (!t) return toast("Nenhuma aba fechada"); t.id = nextId++; S.tabs.push(t); setActive(t.id); },
     move_tab(m) { const i = S.tabs.findIndex((t) => t.id === m.id); if (i < 0) return; const [t] = S.tabs.splice(i, 1); S.tabs.splice(U.clamp(m.index, 0, S.tabs.length), 0, t); },
     pin(m) { const t = find(m.id); if (t) t.pinned = !!m.pinned; },
-    set_group(m) { const t = find(m.id); if (t) { t.group = m.group; t.groupSuggested = false; } },
+    set_group(m) { const t = find(m.id); if (t) { t.group = m.group; t.groupSuggested = false; t.groupWhy = []; } },
     set_workspace(m) { const t = find(m.id); if (t) t.workspace = m.workspace; },
     swap() { const t = active(); if (!t || t.engine === "internal") return; t.engine = t.engine === "servo" ? "chromium" : "servo"; toast("Aba movida para " + (t.engine === "servo" ? "Servo" : "Chromium")); load(t); },
     session_save(m) {

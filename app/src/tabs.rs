@@ -1160,6 +1160,7 @@ impl Tabs {
                 loading: t.loading,
                 group: t.group.clone(),
                 group_suggested: t.group_suggested,
+                group_why: self.suggestion_reason(t),
                 workspace: t.workspace.clone(),
                 zoom: t.zoom,
                 agent: t.agent.is_some(),
@@ -1175,6 +1176,14 @@ impl Tabs {
                 agent_waiting_by: t.agent.as_ref().and_then(|a| a.waiting.as_ref()).map(|w| if w.by_agent { "ai" } else { "godri" }),
             })
             .collect()
+    }
+
+    /// The words behind a suggested group; empty for tabs the user grouped themselves.
+    fn suggestion_reason(&self, tab: &Tab) -> Vec<String> {
+        match tab.group.as_deref() {
+            Some(group) if tab.group_suggested => self.model.why(&tab.url, &tab.title, group),
+            _ => Vec::new(),
+        }
     }
 
     pub fn workspaces(&self) -> &[String] {
