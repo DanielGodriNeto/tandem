@@ -174,17 +174,22 @@ pub fn marker_path() -> Option<PathBuf> {
     store::path(MARKER)
 }
 
+/// The agent audit log and the copy it rotates to: each line holds the host the agent worked on.
+const AGENT_LOG: &str = "agent.log";
+const AGENT_LOG_OLD: &str = "agent.log.1";
+
 /// Erases the Godri files a plan names, under `dir` (each with its `.corrupt` and `.tmp` copies).
 /// `history` takes everything that records where the user went: the history file, the site-reuse
-/// memory, the last session (`session.json`, whose tabs are not restored afterwards) and the
-/// engine choices learned per site. `permissions` takes the permission file and nothing else.
+/// memory, the last session (`session.json`, whose tabs are not restored afterwards), the
+/// engine choices learned per site and the agent audit log (`agent.log`, which lists hosts).
+/// `permissions` takes the permission file and nothing else.
 /// Kept on purpose, because the user made or asked for them: bookmarks, notes, the reading list,
-/// named sessions, tile layouts, web panels, per-site zoom and settings, the tab-grouping model and
-/// the agent audit log (`agent.log`). Never touches anything outside `dir`.
+/// named sessions, tile layouts, web panels, per-site zoom and settings and the tab-grouping model.
+/// Never touches anything outside `dir`.
 pub fn erase_files_in(dir: &Path, plan: &Plan) {
     let mut names: Vec<&str> = Vec::new();
     if plan.history {
-        names.extend(["history.json", crate::reuse::FILE_NAME, crate::session::FILE, crate::rules::FILE]);
+        names.extend(["history.json", crate::reuse::FILE_NAME, crate::session::FILE, crate::rules::FILE, AGENT_LOG, AGENT_LOG_OLD]);
     }
     if plan.permissions {
         names.push(crate::permissions::FILE);
@@ -260,7 +265,7 @@ mod tests {
         let dir = std::env::temp_dir().join(format!("tandem-erase-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
-        for name in ALL_FILES.into_iter().chain(["groups.json", "agent.log", "settings.json"]) {
+        for name in ALL_FILES.into_iter().chain(["groups.json", "agent.log", "agent.log.1", "settings.json"]) {
             for suffix in ["", ".corrupt", ".tmp"] {
                 std::fs::write(dir.join(format!("{name}{suffix}")), "https://secret.example/").unwrap();
             }
@@ -279,10 +284,10 @@ mod tests {
         let dir = full_folder("history");
         erase_files_in(&dir, &Plan { history: true, ..Plan::default() });
         let kept = left(&dir);
-        for gone in ["history.json", "site-reuse.json", "session.json", "engine-rules.json"] {
+        for gone in ["history.json", "site-reuse.json", "session.json", "engine-rules.json", "agent.log"] {
             assert!(!kept.iter().any(|n| n.starts_with(gone)), "{gone} must go, with its .tmp and .corrupt");
         }
-        for stay in ["permissions.json", "bookmarks.json", "notes.json", "reading.json", "sessions.json", "tilelayouts.json", "webpanels.json", "site_prefs.json", "groups.json", "agent.log", "settings.json"] {
+        for stay in ["permissions.json", "bookmarks.json", "notes.json", "reading.json", "sessions.json", "tilelayouts.json", "webpanels.json", "site_prefs.json", "groups.json", "settings.json"] {
             assert!(kept.contains(&stay.to_string()), "{stay} must stay");
         }
         std::fs::remove_dir_all(&dir).unwrap();
