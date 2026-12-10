@@ -274,9 +274,20 @@ impl Tabs {
 
     /// Saves the reuse chances if they changed.
     pub fn save_reuse(&mut self) {
-        if self.reuse.take_dirty() {
+        if !self.reuse.take_dirty() {
+            return;
+        }
+        if self.reuse.len() == 0 {
+            reuse::erase();
+        } else {
             reuse::save(&self.reuse);
         }
+    }
+
+    /// A history entry for `url` was deleted: forget its site too (the next save writes it).
+    /// The whole site goes even if other entries of it remain; that is the safer side.
+    pub fn forget_reuse(&mut self, url: &str) {
+        self.reuse.forget(url);
     }
 
     /// Forgets what was learned about sites, in memory and on disk ("clear history").

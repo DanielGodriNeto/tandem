@@ -108,6 +108,13 @@ impl Reuse {
         ((returned + 1) * 1000 / (left + 2)) as u32
     }
 
+    /// Forgets the site of `url` (its history entry was deleted). True when it was known.
+    pub fn forget(&mut self, url: &str) -> bool {
+        let known = site_of(url).is_some_and(|site| self.hosts.remove(&site).is_some());
+        self.dirty |= known;
+        known
+    }
+
     /// Forgets everything. True when there was something.
     pub fn clear(&mut self) -> bool {
         let had = !self.hosts.is_empty();
@@ -303,6 +310,19 @@ mod tests {
         let p = r.probability("https://alpha-example.com/");
         assert!(p < 10, "{p}");
         assert!(r.to_json().contains("\"left\":"));
+    }
+
+    #[test]
+    fn forgetting_a_url_drops_its_whole_site_and_marks_the_file_dirty() {
+        let mut r = learned();
+        r.take_dirty();
+        assert!(!r.forget("https://never-seen-example.net/x"));
+        assert!(!r.take_dirty());
+        assert!(r.forget("https://www.alpha-example.com/some/page?q=1"));
+        assert!(r.take_dirty());
+        assert_eq!(r.probability("https://alpha-example.com/"), NEUTRAL);
+        assert_ne!(r.probability("https://beta-example.org/"), NEUTRAL, "other sites stay");
+        assert!(!r.forget("tandem://start"));
     }
 
     #[test]

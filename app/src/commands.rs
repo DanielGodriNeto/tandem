@@ -427,8 +427,16 @@ impl Model {
                 self.tabs.clear_reuse();
                 lib.clear_history().then_some(Dirty::History)
             }
-            C::HistoryRemove { id } => lib.remove_history(id).then_some(Dirty::History),
-            C::HistoryRemoveUrl { url } => lib.remove_history_url(&url).then_some(Dirty::History),
+            C::HistoryRemove { id } => {
+                if let Some(url) = lib.history_url(id) {
+                    self.tabs.forget_reuse(&url);
+                }
+                lib.remove_history(id).then_some(Dirty::History)
+            }
+            C::HistoryRemoveUrl { url } => {
+                self.tabs.forget_reuse(&url);
+                lib.remove_history_url(&url).then_some(Dirty::History)
+            }
             C::OmniboxTyped { url } => lib.bump_typed(&url).then_some(Dirty::History),
             _ => None,
         };
