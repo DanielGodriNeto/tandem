@@ -288,6 +288,39 @@
     return h("button", { class: "btn danger", onClick: () => T.panels.clearHistory() }, T.icon("trash", 14), "Limpar histórico…");
   }
 
+  /* Clear on close: opt-in. Turning it on asks first; the data kinds are chosen one by one. */
+  const CLEAR_KINDS = [
+    ["cookies", "Cookies", "Sai de todos os sites e o Godri esquece os logins."],
+    ["cache", "Cache", "Arquivos guardados para abrir os sites mais rápido."],
+    ["history", "Histórico do Godri", "Páginas visitadas, o que o Godri aprendeu sobre os sites e o histórico do motor."],
+    ["siteData", "Armazenamento de sites", "Dados locais dos sites. Também zera ajustes locais da interface, como o fundo da página inicial."],
+    ["permissions", "Permissões de sites", "As escolhas de câmera, microfone e outras. Só são apagadas se você marcar aqui."],
+  ];
+
+  function clearOnCloseCtl() {
+    const cur = () => get("clearOnClose") || {};
+    const wrap = h("div", { style: { display: "grid", gap: ".625rem", width: "100%" } });
+    const save = (patch) => { set("clearOnClose", Object.assign({}, cur(), patch)); paint(); };
+    async function turnOn() {
+      const ok = await T.dialog.confirm({ title: "Limpar ao fechar", text: "Ao fechar o Godri, os dados que você marcar abaixo serão apagados e não dá para desfazer. Abas do Servo não guardam dados em disco, então não entram nisso.", ok: "Ligar" });
+      if (ok) save({ enabled: true });
+      else paint();
+    }
+    function paint() {
+      const c = cur();
+      const sw = h("button", { class: "toggle", role: "switch", "aria-label": "Limpar ao fechar", "aria-checked": String(!!c.enabled) });
+      sw.addEventListener("click", () => { if (c.enabled) save({ enabled: false }); else turnOn(); });
+      const rows = c.enabled ? CLEAR_KINDS.map(([k, label, hint]) => {
+        const box = h("input", { type: "checkbox", checked: !!c[k], "aria-label": label, onChange: (ev) => save({ [k]: ev.target.checked }) });
+        return h("label", { style: { display: "flex", gap: ".5rem", alignItems: "flex-start", cursor: "pointer" } }, box, h("span", null, h("b", null, label), h("span", { style: { color: "var(--text-3)" } }, " " + hint)));
+      }) : [];
+      const none = c.enabled && !CLEAR_KINDS.some(([k]) => c[k]);
+      mount(wrap, h("div", null, sw), ...rows, none ? h("div", { class: "mono-note" }, "Marque pelo menos um item; sem isso nada é apagado.") : null);
+    }
+    paint();
+    return wrap;
+  }
+
   function aboutCtl() {
     return h("div", { style: { display: "grid", gap: ".875rem", width: "100%" } },
       h("div", { style: { display: "flex", gap: ".875rem", alignItems: "center" } }, h("div", { class: "about-mark" }), h("div", null, h("b", { style: { fontSize: "1.125rem", fontFamily: "var(--font-display)" } }, "Godri"), h("div", { class: "sub", style: { color: "var(--text-3)" } }, "Navegador híbrido: Servo e Chromium lado a lado."))),
@@ -365,6 +398,7 @@
       R({ label: "Ícones dos sites", desc: "Busca o ícone de cada site no DuckDuckGo. Desligado, mostra a inicial e nada sai da sua máquina.", type: "toggle", path: "remoteFavicons", kw: "favicon icone" }),
       R({ label: "Salvar e preencher senhas", desc: "O Chromium oferece salvar a senha ao entrar num site e preenche depois. As senhas ficam neste computador, cifradas pelo Windows; o Godri não as lê nem as envia. Só abas Chromium suas: abas da IA e painéis nunca preenchem.", type: "toggle", path: "passwords", kw: "senha password autofill preencher salvar login" }),
       R({ label: "Só HTTPS", desc: "Abre páginas http:// da web como https://. Endereços locais, redes internas e portas explícitas (como localhost:3000) ficam como estão. Se o site não tiver HTTPS, digite o endereço de novo para abri-lo como http. Vale só para abas Chromium.", type: "toggle", path: "httpsOnly", kw: "https http seguro criptografia upgrade só https" }),
+      R({ label: "Limpar ao fechar", desc: "Desligado por padrão. Ao fechar o Godri, apaga o que você marcar. Se o motor não terminar a tempo, a limpeza acontece na próxima abertura, antes de qualquer aba carregar. Não roda se outro Godri estiver aberto no mesmo perfil. Senhas salvas e preenchimento nunca são apagados.", type: "custom", col: true, kw: "limpar ao fechar cookies cache apagar sair privacidade", render: clearOnCloseCtl }),
       R({ label: "Histórico de navegação", desc: "Apaga todas as páginas visitadas. Não dá para desfazer.", type: "custom", kw: "limpar clear history", render: privacyCtl }),
       R({ label: "Ícones dos sites", desc: "Os favicons vêm do DuckDuckGo (icons.duckduckgo.com), que recebe o domínio de cada site que você abre. O clima, se ativo, envia a cidade ao Open-Meteo.", type: "info" }),
     ] },
