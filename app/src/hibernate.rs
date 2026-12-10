@@ -9,6 +9,9 @@ use crate::UserEvent;
 
 const TICK: Duration = Duration::from_secs(30);
 
+/// Hidden pages are paused (not unloaded) after this long, whatever the user setting.
+pub const SUSPEND_MINUTES: u64 = 1;
+
 /// What the policy needs to know about one tab.
 pub struct Candidate {
     pub id: u32,

@@ -45,6 +45,9 @@ pub trait Engine {
     /// True while the page is still loading.
     fn loading(&self) -> bool;
     fn set_visible(&self, visible: bool);
+    /// Pauses a page that is not on screen to save CPU and memory; showing it
+    /// resumes it. A no-op where the engine cannot.
+    fn suspend(&self) {}
     fn set_bounds(&self, bounds: Bounds);
     /// Latest URL and title the engine knows, if it tracks them itself.
     fn snapshot(&self) -> (Option<String>, Option<String>);

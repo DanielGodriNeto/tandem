@@ -307,6 +307,7 @@ impl Tabs {
 
     /// Makes `index` the active tab, reviving it if needed.
     fn activate(&mut self, index: usize, settings: &Settings) {
+        self.touch_shown();
         self.active = index;
         if let Some(tab) = self.tabs.get_mut(index) {
             tab.last_active = Instant::now();
@@ -400,6 +401,17 @@ impl Tabs {
     /// A tab can sit in a tile when a Chromium view shows its page.
     fn tile_ready(&self, tab: &Tab) -> bool {
         tab.agent.is_none() && tab.reader.is_none() && tab.engine.as_ref().is_some_and(|e| e.kind() == EngineKind::Chromium)
+    }
+
+    /// Marks every tab on screen as used now, so idle time counts from when it leaves the screen.
+    fn touch_shown(&mut self) {
+        let now = Instant::now();
+        if let Some(tab) = self.tabs.get_mut(self.active) {
+            tab.last_active = now;
+        }
+        for (i, _) in self.shown_views() {
+            self.tabs[i].last_active = now;
+        }
     }
 
     /// Tabs on screen now with the rect each one fills.
@@ -633,6 +645,7 @@ impl Tabs {
     }
 
     pub fn untile(&mut self) {
+        self.touch_shown();
         self.tile.clear();
         self.sync_views();
     }
@@ -911,6 +924,8 @@ impl Tabs {
 
     /// Hibernates tabs idle longer than `minutes`; true when any was unloaded.
     pub fn hibernate_idle(&mut self, minutes: u64) -> bool {
+        // Idle time counts from when a tab left the screen, not from when it was opened.
+        self.touch_shown();
         let candidates: Vec<Candidate> = self
             .tabs
             .iter()
@@ -923,7 +938,13 @@ impl Tabs {
                 last_active: t.last_active,
             })
             .collect();
-        let due = hibernate::due(&candidates, Instant::now(), minutes);
+        let now = Instant::now();
+        for id in hibernate::due(&candidates, now, hibernate::SUSPEND_MINUTES) {
+            if let Some(engine) = self.position(id).and_then(|i| self.tabs[i].engine.as_ref()) {
+                engine.suspend();
+            }
+        }
+        let due = hibernate::due(&candidates, now, minutes);
         let mut any = false;
         for id in due {
             any |= self.hibernate(id);

@@ -277,6 +277,13 @@ impl Engine for ChromiumEngine {
         let _ = self.view.set_visible(visible);
     }
 
+    fn suspend(&self) {
+        // WebView2 only suspends hidden views, and a page playing sound must go on.
+        if !self.visible.get() && !self.audible() {
+            crate::webview2_ext::try_suspend(&self.view);
+        }
+    }
+
     fn set_bounds(&self, bounds: Bounds) {
         self.bounds.set(bounds);
         let _ = self.view.set_bounds(to_rect(bounds));
@@ -288,6 +295,8 @@ impl Engine for ChromiumEngine {
     }
 
     fn eval(&self, js: &str, done: Box<dyn Fn(String) + Send>) -> bool {
+        // Scripts do not run in a suspended page.
+        crate::webview2_ext::resume(&self.view);
         self.view.evaluate_script_with_callback(js, done).is_ok()
     }
 
