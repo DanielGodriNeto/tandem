@@ -156,6 +156,22 @@ impl Settings {
         self.0.get("passwords").and_then(Value::as_bool).unwrap_or(true)
     }
 
+    /// Opens `http://` pages on the open web as `https://`; opt-in, because a site without
+    /// HTTPS then needs a second try.
+    pub fn https_only(&self) -> bool {
+        self.0.get("httpsOnly").and_then(Value::as_bool).unwrap_or(false)
+    }
+
+    /// Where a new tab opens: `end` (default) or `afterActive`.
+    pub fn new_tab_at(&self) -> crate::tab_policy::NewTabAt {
+        crate::tab_policy::NewTabAt::parse(self.0.get("newTabAt").and_then(Value::as_str))
+    }
+
+    /// Which tab takes over when the active one is closed: `neighbor` (default) or `recent`.
+    pub fn close_to(&self) -> crate::tab_policy::CloseTo {
+        crate::tab_policy::CloseTo::parse(self.0.get("closeTabTo").and_then(Value::as_str))
+    }
+
     /// AI agent mode is opt-in: off unless the user turned it on in Settings.
     pub fn agent_mode(&self) -> bool {
         self.0.get("agentMode").and_then(Value::as_bool).unwrap_or(false)
@@ -240,6 +256,13 @@ mod tests {
         assert!(s.set_download_dir(Some("E:/x")));
         assert!(!s.set_download_dir(None));
         assert_eq!(s.download_dir(), None);
+    }
+
+    #[test]
+    fn only_https_is_off_unless_turned_on() {
+        assert!(!Settings::default().https_only());
+        assert!(!settings(json!({"httpsOnly": "yes"})).https_only());
+        assert!(settings(json!({"httpsOnly": true})).https_only());
     }
 
     #[test]

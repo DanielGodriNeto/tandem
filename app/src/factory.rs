@@ -26,6 +26,8 @@ pub struct EngineFactory {
     pub gestures: Cell<bool>,
     /// The user's "save and fill passwords" setting; only user tabs ever get it.
     pub passwords: Cell<bool>,
+    /// The user's "only HTTPS" setting; shared with the navigation handlers of normal tabs.
+    pub https_only: Rc<Cell<bool>>,
     pub downloads: Rc<RefCell<Downloads>>,
     /// Drops ad and tracker requests in normal Chromium tabs.
     pub blocker: Arc<Blocker>,
@@ -53,6 +55,7 @@ impl EngineFactory {
                     self.blocker.clone(),
                     self.sites.clone(),
                     self.passwords.get(),
+                    self.https_only.clone(),
                 )?;
                 Ok(Box::new(engine))
             }

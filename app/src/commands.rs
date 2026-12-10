@@ -441,6 +441,7 @@ impl Model {
         settings::save(&self.settings);
         self.tabs.set_gestures(self.settings.gestures());
         self.tabs.set_passwords(self.settings.passwords());
+        self.tabs.set_https_only(self.settings.https_only());
         self.sync_blocker();
         if let Some(agent) = &self.agent {
             agent.set_enabled(self.settings.agent_mode());

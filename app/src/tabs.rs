@@ -19,6 +19,7 @@ use crate::settings::Settings;
 use crate::state::{GroupView, TabView, TileView};
 use crate::tile::{self, Tile};
 use crate::grouping::{self, GroupModel};
+use crate::tab_policy::{self, Remaining};
 use crate::tab_meta::{group_color, initial_title, is_internal};
 
 mod agent;
@@ -52,6 +53,8 @@ struct Tab {
     workspace: String,
     zoom: f64,
     last_active: Instant,
+    /// When the user last made this tab the active one (for "close to the most recent").
+    used_at: Option<Instant>,
     /// When the last thumbnail of this tab was requested.
     last_thumb: Option<Instant>,
     /// Set only on tabs the browser created for an AI agent.
@@ -148,6 +151,19 @@ impl Tabs {
         self.factory.gestures.set(on);
     }
 
+    /// Turns "only HTTPS" on or off for the open user tabs and the new ones.
+    pub fn set_https_only(&self, on: bool) {
+        self.factory.https_only.set(on);
+    }
+
+    /// Opens `url` in the user tab that owns Chromium view `view_id`. False when none does.
+    pub fn upgrade_view(&mut self, view_id: u64, url: &str) -> bool {
+        let owner = self.tabs.iter().find(|t| t.agent.is_none() && t.engine.as_ref().and_then(|e| e.view_id()) == Some(view_id));
+        let Some(engine) = owner.and_then(|t| t.engine.as_ref()) else { return false };
+        engine.load(url);
+        true
+    }
+
     /// Turns password saving and autofill on or off, in the open user tabs and the new ones.
     pub fn set_passwords(&self, on: bool) {
         self.factory.passwords.set(on);
@@ -177,8 +193,13 @@ impl Tabs {
     pub fn open(&mut self, text: &str, settings: &Settings) {
         let url = to_url(text, settings.search_engine());
         let workspace = self.active_workspace();
+        let beside = self.tabs.get(self.active).map(|t| (self.active, t.pinned));
         self.push_tab(url.clone(), initial_title(&url), workspace, false);
-        self.activate(self.tabs.len() - 1, settings);
+        let at = tab_policy::insert_index(settings.new_tab_at(), beside, self.tabs.len() - 1);
+        if let Some(tab) = self.tabs.pop() {
+            self.tabs.insert(at, tab);
+        }
+        self.activate(at, settings);
     }
 
     /// Opens a page from the page menu of the tab whose view has
@@ -247,8 +268,8 @@ impl Tabs {
             self.open(START_PAGE, settings);
             return;
         }
-        let last = self.tabs.len() - 1;
-        let active = if i < self.active { self.active - 1 } else { self.active.min(last) };
+        let remaining: Vec<Remaining> = self.tabs.iter().map(|t| Remaining { used_at: t.used_at, same_workspace: t.workspace == tab.workspace }).collect();
+        let active = tab_policy::active_after_close(i, self.active, &remaining, settings.close_to());
         self.activate(active, settings);
     }
 
@@ -289,6 +310,7 @@ impl Tabs {
             workspace,
             zoom: 1.0,
             last_active: Instant::now(),
+            used_at: None,
             last_thumb: None,
             agent: None,
             reader: None,
@@ -311,6 +333,7 @@ impl Tabs {
         self.active = index;
         if let Some(tab) = self.tabs.get_mut(index) {
             tab.last_active = Instant::now();
+            tab.used_at = Some(tab.last_active);
         }
         self.ensure_engine(index, settings);
         self.sync_views();

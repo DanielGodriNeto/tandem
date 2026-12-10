@@ -322,6 +322,9 @@
     ] },
     { id: "abas", title: "Abas", icon: "tabs", lead: "Posição, hibernação e agrupamento automático.", rows: [
       R({ label: "Posição das abas", desc: "Em barra no topo ou embaixo, ou em lista vertical à esquerda ou à direita.", type: "seg", path: "tabPosition", options: [["top", "Topo"], ["bottom", "Embaixo"], ["left", "Esquerda"], ["right", "Direita"]] }),
+      R({ label: "Onde abre a aba nova", desc: "No fim da barra ou logo depois da aba ativa. Abas fixadas nunca recebem a nova aba no meio delas.", type: "seg", path: "newTabAt", kw: "nova aba posição abrir ao lado fim", options: [["end", "No fim"], ["afterActive", "Ao lado da ativa"]] }),
+      R({ label: "Ao fechar a aba ativa", desc: "A vizinha da direita (ou a última) ou a que você usou por último no mesmo espaço de trabalho.", type: "seg", path: "closeTabTo", kw: "fechar aba ativa próxima recente vizinha", options: [["neighbor", "Vizinha"], ["recent", "Mais recente"]] }),
+      R({ label: "Ctrl+Tab", desc: "Alterna pelas abas na ordem de uso (a última que você viu primeiro) ou na ordem da barra.", type: "seg", path: "tabCycle", kw: "ctrl tab alternar ordem uso posição", options: [["recent", "Ordem de uso"], ["order", "Ordem da barra"]] }),
       R({ label: "Pilhas de abas", desc: "Em linha mostra todas as abas da pilha na barra. Dois níveis põe uma aba por pilha e as abas dela numa segunda linha; na lista vertical vira sanfona (só a pilha ativa fica aberta).", type: "seg", path: "stackStyle", options: [["flat", "Em linha"], ["two", "Dois níveis"]] }),
       R({ label: "Hibernar abas inativas", desc: "Descarrega o motor depois deste tempo sem uso. 0 = nunca.", type: "slider", path: "hibernateMinutes", min: 0, max: 120, step: 5, fmt: (v) => (v === 0 ? "Nunca" : v + " min") }),
       R({ label: "Agrupar abas automaticamente", desc: "O Godri sugere grupos; você aceita ou recusa.", type: "toggle", path: "autoGroup" }),
@@ -361,6 +364,7 @@
       R({ label: "Sites sem bloqueio", desc: "O bloqueador fica desligado nestes sites e nos subdomínios deles.", type: "custom", col: true, kw: "exceção site liberar permitir adblock", render: allowCtl }),
       R({ label: "Ícones dos sites", desc: "Busca o ícone de cada site no DuckDuckGo. Desligado, mostra a inicial e nada sai da sua máquina.", type: "toggle", path: "remoteFavicons", kw: "favicon icone" }),
       R({ label: "Salvar e preencher senhas", desc: "O Chromium oferece salvar a senha ao entrar num site e preenche depois. As senhas ficam neste computador, cifradas pelo Windows; o Godri não as lê nem as envia. Só abas Chromium suas: abas da IA e painéis nunca preenchem.", type: "toggle", path: "passwords", kw: "senha password autofill preencher salvar login" }),
+      R({ label: "Só HTTPS", desc: "Abre páginas http:// da web como https://. Endereços locais, redes internas e portas explícitas (como localhost:3000) ficam como estão. Se o site não tiver HTTPS, digite o endereço de novo para abri-lo como http. Vale só para abas Chromium.", type: "toggle", path: "httpsOnly", kw: "https http seguro criptografia upgrade só https" }),
       R({ label: "Histórico de navegação", desc: "Apaga todas as páginas visitadas. Não dá para desfazer.", type: "custom", kw: "limpar clear history", render: privacyCtl }),
       R({ label: "Ícones dos sites", desc: "Os favicons vêm do DuckDuckGo (icons.duckduckgo.com), que recebe o domínio de cada site que você abre. O clima, se ativo, envia a cidade ao Open-Meteo.", type: "info" }),
     ] },

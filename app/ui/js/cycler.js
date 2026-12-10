@@ -11,6 +11,10 @@
 
   function build() {
     const tabs = S.wsTabs();
+    if (S.settings().tabCycle === "order") {
+      const at = Math.max(0, tabs.findIndex((t) => t.active));
+      return tabs.slice(at).concat(tabs.slice(0, at));
+    }
     const byId = new Map(tabs.map((t) => [t.id, t]));
     const ordered = mru.filter((id) => byId.has(id)).map((id) => byId.get(id));
     return ordered.concat(tabs.filter((t) => !mru.includes(t.id)));
