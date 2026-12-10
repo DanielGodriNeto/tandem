@@ -413,3 +413,170 @@ mod tests {
         assert!(t.contains(&"guide".to_string()));
     }
 }
+
+/// Offline quality evaluation against a labelled fixture (public, invented data).
+/// Run `cargo test -p tandem grouping_eval -- --nocapture` for the per-group report.
+#[cfg(test)]
+mod eval {
+    use super::*;
+
+    const FIXTURE: &str = include_str!("grouping/fixtures/tabs.tsv");
+    const NONE: &str = "-";
+    const FOLDS: usize = 5;
+
+    struct Row {
+        url: String,
+        title: String,
+        label: String,
+    }
+
+    fn rows() -> Vec<Row> {
+        FIXTURE
+            .lines()
+            .filter(|l| !l.trim().is_empty() && !l.starts_with('#'))
+            .map(|l| {
+                let mut cols = l.split('\t');
+                let (url, title, label) = (cols.next(), cols.next(), cols.next());
+                Row {
+                    url: url.expect("url column").to_string(),
+                    title: title.expect("title column").to_string(),
+                    label: label.expect("label column").trim().to_string(),
+                }
+            })
+            .collect()
+    }
+
+    #[derive(Default)]
+    struct Tally {
+        hits: u32,
+        predicted: u32,
+        labelled: u32,
+        decided: u32,
+    }
+
+    #[derive(Default)]
+    struct Report {
+        by_group: BTreeMap<String, Tally>,
+        /// (expected, predicted) -> count, for the confusion list.
+        confusion: BTreeMap<(String, String), u32>,
+    }
+
+    impl Report {
+        fn record(&mut self, expected: &str, got: Option<&str>) {
+            let got_name = got.unwrap_or(NONE).to_string();
+            *self.confusion.entry((expected.to_string(), got_name)).or_insert(0) += 1;
+            if expected != NONE {
+                let t = self.by_group.entry(expected.to_string()).or_default();
+                t.labelled += 1;
+                t.decided += u32::from(got.is_some());
+            }
+            if let Some(g) = got {
+                let t = self.by_group.entry(g.to_string()).or_default();
+                t.predicted += 1;
+                t.hits += u32::from(g == expected);
+            }
+        }
+
+        fn ratio(num: u32, den: u32) -> Option<f64> {
+            (den > 0).then(|| f64::from(num) / f64::from(den))
+        }
+
+        /// Mean precision over groups that predicted something.
+        fn precision(&self) -> f64 {
+            mean(self.by_group.values().filter_map(|t| Self::ratio(t.hits, t.predicted)))
+        }
+
+        /// Mean recall over groups that have labelled rows.
+        fn recall(&self) -> f64 {
+            mean(self.by_group.values().filter_map(|t| Self::ratio(t.hits, t.labelled)))
+        }
+
+        fn print(&self, title: &str) {
+            println!("== {title}: precision {:.3}, recall {:.3}", self.precision(), self.recall());
+            for (name, t) in &self.by_group {
+                let p = Self::ratio(t.hits, t.predicted).unwrap_or(0.0);
+                let r = Self::ratio(t.hits, t.labelled).unwrap_or(0.0);
+                let c = Self::ratio(t.decided, t.labelled).unwrap_or(0.0);
+                println!("  {name:<10} P {p:.2}  R {r:.2}  cover {c:.2}  ({} rows)", t.labelled);
+            }
+            for ((want, got), n) in &self.confusion {
+                if want != got {
+                    println!("  confusion: {want} -> {got} x{n}");
+                }
+            }
+        }
+    }
+
+    fn mean(values: impl Iterator<Item = f64>) -> f64 {
+        let all: Vec<f64> = values.collect();
+        if all.is_empty() {
+            return 0.0;
+        }
+        all.iter().sum::<f64>() / all.len() as f64
+    }
+
+    fn judge(model: &GroupModel, test: &[&Row], report: &mut Report) {
+        for row in test {
+            let got = model.predict(&row.url, &row.title).map(|(g, _)| g);
+            report.record(&row.label, got.as_deref());
+        }
+    }
+
+    fn seeds_only(all: &[Row]) -> Report {
+        let mut report = Report::default();
+        let test: Vec<&Row> = all.iter().collect();
+        judge(&GroupModel::with_seeds(), &test, &mut report);
+        report
+    }
+
+    fn cross_validated(all: &[Row]) -> Report {
+        let mut report = Report::default();
+        for fold in 0..FOLDS {
+            let mut model = GroupModel::with_seeds();
+            for row in all.iter().enumerate().filter(|(i, _)| i % FOLDS != fold).map(|(_, r)| r) {
+                if row.label != NONE {
+                    model.learn(&row.url, &row.title, &row.label);
+                }
+            }
+            let test: Vec<&Row> = all.iter().enumerate().filter(|(i, _)| i % FOLDS == fold).map(|(_, r)| r).collect();
+            judge(&model, &test, &mut report);
+        }
+        report
+    }
+
+    #[test]
+    fn fixture_is_well_formed() {
+        let all = rows();
+        assert!(all.len() >= 150, "fixture too small: {}", all.len());
+        let groups: BTreeSet<&str> = all.iter().map(|r| r.label.as_str()).collect();
+        for name in SEEDS.iter().map(|(n, _)| *n).chain([NONE]) {
+            assert!(groups.contains(name), "no fixture rows for {name}");
+        }
+        assert!(groups.iter().all(|g| *g == NONE || SEEDS.iter().any(|(n, _)| n == g)), "unknown label");
+    }
+
+    #[test]
+    fn grouping_eval_seeds_only() {
+        let report = seeds_only(&rows());
+        report.print("seeds only");
+        assert!(report.precision() >= MIN_SEED_PRECISION, "precision {:.3}", report.precision());
+        assert!(report.recall() >= MIN_SEED_RECALL, "recall {:.3}", report.recall());
+    }
+
+    #[test]
+    fn grouping_eval_cross_validated() {
+        let report = cross_validated(&rows());
+        report.print("5-fold with simulated training");
+        assert!(report.precision() >= MIN_TRAINED_PRECISION, "precision {:.3}", report.precision());
+        assert!(report.recall() >= MIN_TRAINED_RECALL, "recall {:.3}", report.recall());
+    }
+
+    // Gates sit just under the numbers measured on this fixture (seeds only: P 0.925, R 0.902;
+    // 5-fold trained: P 0.855, R 0.922). Raise them when an improvement lifts the numbers; never lower.
+    // The target of 0.90 precision after training is not met yet (trained rows absorb unlabelled
+    // "-" tabs); the M1b improvements are judged against that gap.
+    const MIN_SEED_PRECISION: f64 = 0.90;
+    const MIN_SEED_RECALL: f64 = 0.85;
+    const MIN_TRAINED_PRECISION: f64 = 0.82;
+    const MIN_TRAINED_RECALL: f64 = 0.88;
+}
