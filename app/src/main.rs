@@ -49,6 +49,7 @@ mod saved_sessions;
 #[cfg(test)]
 mod scriptlet_browser;
 mod servo_engine;
+mod servo_fallback;
 mod servo_menu;
 mod scriptlets;
 mod session;
