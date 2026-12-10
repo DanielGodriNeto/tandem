@@ -71,15 +71,21 @@ fn with_gestures(
     role: ViewRole,
     view_id: u64,
     proxy: EventLoopProxy<UserEvent>,
+    form_dirty: Rc<Cell<bool>>,
 ) -> wry::WebViewBuilder {
     if !role.has_gestures() {
         return builder;
     }
     let nonce = crate::gesture::new_nonce();
     let script = crate::gesture::script(&nonce);
-    builder.with_initialization_script(script).with_ipc_handler(move |request| {
+    // Its own nonce: a page that sees this one (it is posted on every edit) must not be able to forge gestures.
+    let form_nonce = crate::gesture::new_nonce();
+    let form_script = crate::form_guard::script(&form_nonce);
+    builder.with_initialization_script(script).with_initialization_script(form_script).with_ipc_handler(move |request| {
         if let Some(gesture) = crate::gesture::from_message(&nonce, request.body()) {
             let _ = proxy.send_event(UserEvent::Gesture(view_id, gesture));
+        } else if let Some(dirty) = crate::form_guard::from_message(&form_nonce, request.body()) {
+            form_dirty.set(dirty);
         }
     })
 }
@@ -125,6 +131,8 @@ pub struct ChromiumEngine {
     info: Rc<RefCell<PageInfo>>,
     /// Requests dropped by the blocker on this page.
     guard: Rc<PageGuard>,
+    /// The page holds typed text nothing has sent yet.
+    form_dirty: Rc<Cell<bool>>,
 }
 
 impl ChromiumEngine {
@@ -153,7 +161,9 @@ impl ChromiumEngine {
         let guard_proxy = proxy.clone();
         let view_id = crate::gesture::new_view_id();
         let builder = with_downloads(crate::extensions::enable(crate::devtools::apply(wry::WebViewBuilder::new())), downloads, proxy, for_agent);
-        let view = with_gestures(builder, role, view_id, gesture_proxy)
+        let form_dirty = Rc::new(Cell::new(false));
+        let load_dirty = form_dirty.clone();
+        let view = with_gestures(builder, role, view_id, gesture_proxy, form_dirty.clone())
             .with_navigation_handler(move |next| !for_agent || crate::agent::rules::allows_navigation(&next))
             .with_url(first_url)
             .with_bounds(to_rect(bounds))
@@ -162,6 +172,9 @@ impl ChromiumEngine {
                 let _ = title_proxy.send_event(UserEvent::PageChanged);
             })
             .with_on_page_load_handler(move |event, url| {
+                if matches!(event, wry::PageLoadEvent::Started) {
+                    load_dirty.set(false);
+                }
                 let mut info = load_info.borrow_mut();
                 info.url = Some(url);
                 info.loading = matches!(event, wry::PageLoadEvent::Started);
@@ -202,7 +215,7 @@ impl ChromiumEngine {
             }
             view.load_url(url)?;
         }
-        Ok(Self { view, view_id, visible: Cell::new(true), bounds: Rc::new(Cell::new(bounds)), info, guard })
+        Ok(Self { view, view_id, visible: Cell::new(true), bounds: Rc::new(Cell::new(bounds)), info, guard, form_dirty })
     }
 
     fn run(&self, js: &str) {
@@ -337,6 +350,10 @@ impl Engine for ChromiumEngine {
 
     fn can_go_forward(&self) -> bool {
         crate::webview2_ext::history_flags(&self.view).1
+    }
+
+    fn form_dirty(&self) -> bool {
+        self.form_dirty.get()
     }
 
     fn audible(&self) -> bool {

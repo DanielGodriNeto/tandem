@@ -26,6 +26,7 @@ mod factory;
 mod filter_lists;
 mod find;
 mod folder_picker;
+mod form_guard;
 mod gesture;
 mod grouping;
 mod hover;

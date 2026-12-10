@@ -940,7 +940,7 @@ impl Tabs {
                 live_web: t.engine.is_some(),
                 last_active: t.last_active,
                 audible: t.engine.as_ref().is_some_and(|e| e.audible()),
-                dirty: false,
+                dirty: t.engine.as_ref().is_some_and(|e| e.form_dirty()),
             })
             .collect();
         let plan = hibernate::plan(&candidates, Instant::now(), minutes, used_mb, ceiling_mb, downloading);
