@@ -120,6 +120,12 @@ impl Settings {
         if level.is_finite() { level.clamp(crate::site_prefs::MIN_ZOOM, crate::site_prefs::MAX_ZOOM) } else { 1.0 }
     }
 
+    /// The network proxy: `proxyMode` (`system`, `none`, `manual`) and, for manual, `proxyServer`.
+    pub fn net_proxy(&self) -> crate::net_proxy::NetProxy {
+        let text = |key: &str| self.0.get(key).and_then(Value::as_str);
+        crate::net_proxy::NetProxy::from_settings(text("proxyMode"), text("proxyServer"))
+    }
+
     pub fn auto_group(&self) -> bool {
         self.0.get("autoGroup").and_then(Value::as_bool).unwrap_or(true)
     }
@@ -325,6 +331,16 @@ mod tests {
         hosts.sort();
         assert_eq!(hosts, ["a.b-c.org", "example.com"]);
         assert!(Settings::default().adblock_allow().is_empty());
+    }
+
+    #[test]
+    fn net_proxy_reads_mode_and_server() {
+        use crate::net_proxy::NetProxy;
+        assert_eq!(Settings::default().net_proxy(), NetProxy::System);
+        assert_eq!(Settings::from_value(json!({"proxyMode": "none"})).unwrap().net_proxy(), NetProxy::Direct);
+        let manual = Settings::from_value(json!({"proxyMode": "manual", "proxyServer": "p.example:8080"})).unwrap();
+        assert_eq!(manual.net_proxy().chromium_arg().as_deref(), Some("--proxy-server=http://p.example:8080"));
+        assert_eq!(Settings::from_value(json!({"proxyMode": "manual", "proxyServer": 5})).unwrap().net_proxy(), NetProxy::System);
     }
 
     #[test]

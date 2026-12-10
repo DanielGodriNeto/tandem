@@ -81,6 +81,7 @@ pub fn curl_args(url: &str, out: &Path) -> Vec<String> {
         .into_iter()
         .map(String::from)
         .collect();
+    args.extend(crate::net_proxy::current().curl_args());
     args.extend(["--max-filesize".into(), MAX_BYTES.to_string(), "--max-time".into(), DOWNLOAD_SECONDS.into(), "--output".into(), out.to_string_lossy().into_owned(), url.into()]);
     args
 }
