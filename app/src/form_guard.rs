@@ -24,7 +24,7 @@ pub fn from_message(nonce: &str, body: &str) -> Option<bool> {
 pub fn script(nonce: &str) -> String {
     r#"(function(){
 if(window.top!==window||!window.ipc)return;
-var S="__NONCE__",touched=new WeakSet(),last=false;
+var S="__NONCE__",post=window.ipc.postMessage.bind(window.ipc),touched=new WeakSet(),last=false;
 var SKIP={search:1,hidden:1,checkbox:1,radio:1,button:1,submit:1,reset:1,file:1,image:1,range:1,color:1};
 function counts(el){
 if(!touched.has(el))return false;
@@ -37,7 +37,7 @@ return false;}
 function scan(){
 var any=false,all=document.querySelectorAll("textarea,input,[contenteditable]");
 for(var i=0;i<all.length&&!any;i++)any=counts(all[i]);
-if(any!==last){last=any;window.ipc.postMessage("fd:"+S+":"+(any?"1":"0"));}}
+if(any!==last){last=any;post("fd:"+S+":"+(any?"1":"0"));}}
 document.addEventListener("input",function(e){if(!e.isTrusted)return;touched.add(e.target);scan();},true);
 document.addEventListener("submit",function(e){if(!e.isTrusted)return;touched=new WeakSet();scan();},true);
 window.addEventListener("pagehide",function(){touched=new WeakSet();scan();});
@@ -68,6 +68,13 @@ mod tests {
         assert!(!s.contains("__NONCE__"));
         assert_eq!(s.matches("isTrusted").count(), 2);
         assert!(s.contains("fd:"));
+    }
+
+    #[test]
+    fn the_script_keeps_its_own_reference_to_the_channel() {
+        let s = script("n");
+        assert!(s.contains("post=window.ipc.postMessage.bind(window.ipc)"));
+        assert_eq!(s.matches("window.ipc.postMessage").count(), 1);
     }
 
     #[test]

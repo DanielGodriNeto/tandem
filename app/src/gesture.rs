@@ -116,7 +116,7 @@ impl Gate {
 pub fn script(nonce: &str) -> String {
     r#"(function(){
 if(window.top!==window||!window.ipc)return;
-var S="__NONCE__",MIN=30,pts=null,eat=false;
+var S="__NONCE__",post=window.ipc.postMessage.bind(window.ipc),MIN=30,pts=null,eat=false;
 function strokes(p){var out="",ax=p[0][0],ay=p[0][1];
 for(var i=1;i<p.length;i++){var dx=p[i][0]-ax,dy=p[i][1]-ay;
 if(Math.max(Math.abs(dx),Math.abs(dy))<MIN)continue;
@@ -126,7 +126,7 @@ return out;}
 window.addEventListener("mousedown",function(e){if(!e.isTrusted)return;eat=false;pts=e.button===2?[[e.clientX,e.clientY]]:null;},true);
 window.addEventListener("mousemove",function(e){if(!e.isTrusted||!pts)return;if(!(e.buttons&2)){pts=null;return;}pts.push([e.clientX,e.clientY]);},true);
 window.addEventListener("mouseup",function(e){if(!e.isTrusted||e.button!==2||!pts)return;var s=strokes(pts);pts=null;
-if(s&&s.length<=4){eat=true;window.ipc.postMessage("tg:"+S+":"+s);}},true);
+if(s&&s.length<=4){eat=true;post("tg:"+S+":"+s);}},true);
 window.addEventListener("contextmenu",function(e){if(eat){eat=false;e.preventDefault();e.stopPropagation();}},true);
 })();"#
         .replace("__NONCE__", nonce)
