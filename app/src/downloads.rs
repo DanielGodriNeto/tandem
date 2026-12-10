@@ -87,6 +87,11 @@ impl Downloads {
         downloads_dir(self.folder.as_deref(), suggested)
     }
 
+    /// True while any download has not finished.
+    pub fn any_running(&self) -> bool {
+        self.items.iter().any(|d| d.state == DownloadState::Running)
+    }
+
     pub fn items(&self) -> &[Download] {
         &self.items
     }
@@ -166,6 +171,16 @@ mod tests {
         assert_ne!(d.dir(Path::new("")), Path::new(r"\\server\share"));
         d.set_folder(None);
         assert_eq!(d.dir(Path::new("a.zip")), downloads_dir(None, Path::new("a.zip")));
+    }
+
+    #[test]
+    fn any_running_is_true_only_until_every_download_finishes() {
+        let mut d = Downloads::default();
+        assert!(!d.any_running());
+        d.start("https://a/x.zip", Path::new("D"), "x.zip", |_| false).unwrap();
+        assert!(d.any_running());
+        d.finish("https://a/x.zip", None, true);
+        assert!(!d.any_running());
     }
 
     #[test]

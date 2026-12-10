@@ -10,6 +10,8 @@ const FILE: &str = "settings.json";
 const SEARCH_ENGINES: &[&str] = &["duckduckgo", "google", "bing", "brave", "startpage"];
 const DEFAULT_SEARCH: &str = "duckduckgo";
 const DEFAULT_HIBERNATE_MINUTES: u64 = 10;
+/// Private memory of Tandem (MB) above which the longest idle tab is unloaded; 0 means no ceiling.
+const DEFAULT_MEMORY_CEILING_MB: u64 = 2048;
 const DEFAULT_AGENT_MAX_TABS: usize = 8;
 const MAX_ADBLOCK_ALLOW: usize = 500;
 
@@ -101,6 +103,15 @@ impl Settings {
             .as_u64()
             .or_else(|| value.as_f64().filter(|f| *f >= 0.0).map(|f| f as u64))
             .unwrap_or(DEFAULT_HIBERNATE_MINUTES)
+    }
+
+    /// Memory ceiling in MB; 0 means none. Anything that is not a number uses the default.
+    pub fn memory_ceiling_mb(&self) -> u64 {
+        let Some(value) = self.0.get("memoryCeilingMb") else { return DEFAULT_MEMORY_CEILING_MB };
+        value
+            .as_u64()
+            .or_else(|| value.as_f64().filter(|f| *f >= 0.0).map(|f| f as u64))
+            .unwrap_or(DEFAULT_MEMORY_CEILING_MB)
     }
 
     pub fn auto_group(&self) -> bool {
@@ -290,6 +301,15 @@ mod tests {
         assert_eq!(s.engine_policy(), EnginePolicy::Auto);
         assert_eq!(s.hibernate_minutes(), 10);
         assert!(s.restore_session());
+    }
+
+    #[test]
+    fn memory_ceiling_defaults_to_2_gb_and_zero_turns_it_off() {
+        assert_eq!(settings(json!({})).memory_ceiling_mb(), 2048);
+        assert_eq!(settings(json!({"memoryCeilingMb": 0})).memory_ceiling_mb(), 0);
+        assert_eq!(settings(json!({"memoryCeilingMb": 1500})).memory_ceiling_mb(), 1500);
+        assert_eq!(settings(json!({"memoryCeilingMb": -1})).memory_ceiling_mb(), 2048);
+        assert_eq!(settings(json!({"memoryCeilingMb": "big"})).memory_ceiling_mb(), 2048);
     }
 
     #[test]
