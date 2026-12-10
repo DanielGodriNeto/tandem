@@ -31,6 +31,9 @@ $ErrorActionPreference = 'Stop'
 $stealth = Join-Path $env:USERPROFILE '.claude\scripts\stealth-run.ps1'
 $pages = [ordered]@{ example = 'https://example.com/'; wikipedia = 'https://en.wikipedia.org/wiki/Web_browser' }
 
+# Could not measure: throw, caught at the top level, which exits 2 (Write-Error under 'Stop' would end with exit 1 = regression).
+function Stop-Measure([string]$msg) { throw "MEASURE: $msg" }
+
 # Metrics where a bigger number is worse. name -> value, for the flat view of a measurement.
 function ConvertTo-FlatMetrics($m) {
   $flat = [ordered]@{ exeMB = $m.exeMB }
@@ -140,17 +143,21 @@ function Invoke-Run([string]$exe, [string]$name, [string]$url, [int]$n) {
     if ($null -eq $start) { return $null }
     Start-Sleep -Seconds $Settle
     @{ startMs = $start; privateMB = (Get-PrivateMB $root $dir) }
-  } finally { Stop-Run $root $dir }
+  } finally {
+    Stop-Run $root $dir
+    Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue
+  }
 }
 
 function Measure-Tandem {
-  if (-not (Test-Path $TandemExe)) { Write-Error "tandem.exe not found: $TandemExe"; exit 2 }
+  if (-not (Test-Path $TandemExe)) { Stop-Measure "tandem.exe not found: $TandemExe" }
+  if (-not (Test-Path $stealth)) { Stop-Measure "stealth-run.ps1 not found: $stealth (needed to start the app minimized without focus)" }
   $exe = (Resolve-Path $TandemExe).Path
   New-Item -ItemType Directory -Force $Scratch | Out-Null
   $m = [ordered]@{ exeMB = [math]::Round((Get-Item $exe).Length / 1MB, 1); pages = [ordered]@{} }
   foreach ($page in $pages.Keys) {
     $rows = @(1..$Runs | ForEach-Object { Invoke-Run $exe $page $pages[$page] $_ })
-    if ($rows | Where-Object { $null -eq $_ }) { Write-Error "no window within 60 s on '$page'"; exit 2 }
+    if ($rows | Where-Object { $null -eq $_ }) { Stop-Measure "no window within 60 s on '$page'" }
     $m.pages[$page] = [ordered]@{
       startMs   = Get-Median ($rows | ForEach-Object { $_.startMs })
       privateMB = Get-Median ($rows | ForEach-Object { $_.privateMB })
@@ -162,7 +169,11 @@ function Measure-Tandem {
 
 if ($SelfTest) { Invoke-SelfTest }
 
-$measured = Measure-Tandem
+$measureError = $null
+try { $measured = Measure-Tandem }
+catch { $measureError = $_.Exception.Message -replace '^MEASURE: ', '' }
+finally { try { [IO.Directory]::Delete($Scratch) } catch { } }  # only removes the folder if it is empty
+if ($measureError) { Write-Host "ERROR $measureError"; exit 2 }
 $flat = ConvertTo-FlatMetrics $measured
 Write-Host ("   exe={0}MB" -f $measured.exeMB)
 
@@ -177,7 +188,7 @@ if ($Update) {
   exit 0
 }
 
-if (-not (Test-Path $Baseline)) { Write-Error "no baseline at $Baseline (run with -Update)"; exit 2 }
+if (-not (Test-Path $Baseline)) { Write-Host "ERROR no baseline at $Baseline (run with -Update)"; exit 2 }
 $baseJson = Get-Content $Baseline -Raw | ConvertFrom-Json
 $base = [ordered]@{}
 foreach ($p in $baseJson.metrics.PSObject.Properties) { $base[$p.Name] = [double]$p.Value }
