@@ -98,7 +98,10 @@ impl Model {
     pub fn sync_download_dir(&mut self) {
         let chosen = self.settings.download_dir().map(str::to_owned);
         self.settings.set_download_dir(chosen.as_deref());
-        self.downloads.borrow_mut().set_folder(self.settings.download_dir());
+        let mut downloads = self.downloads.borrow_mut();
+        downloads.set_folder(self.settings.download_dir());
+        downloads.set_ask_location(self.settings.ask_download_location());
+        downloads.set_reveal_when_done(self.settings.reveal_downloads());
     }
 
     /// Hibernates idle tabs and renews old filter lists; true when any engine was unloaded.

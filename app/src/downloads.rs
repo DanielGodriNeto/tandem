@@ -27,6 +27,8 @@ pub struct Downloads {
     next_id: u32,
     /// The folder the user chose; `None` means the default Downloads folder.
     folder: Option<PathBuf>,
+    ask_location: bool,
+    reveal_when_done: bool,
 }
 
 /// Names `unique_path` tries before it gives up.
@@ -76,7 +78,47 @@ pub fn downloads_dir(chosen: Option<&Path>, suggested: &Path) -> PathBuf {
         .unwrap_or_default()
 }
 
+/// Splits the file the user picked in the save dialog into folder and name. The folder must
+/// still be a usable local folder; a name without a file part is refused.
+pub fn split_choice(chosen: &Path) -> Option<(PathBuf, String)> {
+    let name = chosen.file_name()?.to_str()?.to_string();
+    let dir = crate::download_dir::resolve(&chosen.parent()?.to_string_lossy()).ok()?;
+    Some((dir, name))
+}
+
+/// The argument that makes Explorer show `file` selected. A quote would end the quoted path and
+/// let the rest act as extra Explorer arguments; real Windows file names never contain one.
+pub fn reveal_arg(file: &str) -> Option<String> {
+    (!file.contains('"') && Path::new(file).is_absolute()).then(|| format!("/select,\"{file}\""))
+}
+
+/// Shows `file` in Explorer.
+pub fn reveal(file: &str) {
+    use std::os::windows::process::CommandExt;
+    if let Some(arg) = reveal_arg(file) {
+        let _ = std::process::Command::new("explorer").raw_arg(arg).spawn();
+    }
+}
+
 impl Downloads {
+    /// Asks where to save each file (settings `askDownloadLocation`).
+    pub fn set_ask_location(&mut self, on: bool) {
+        self.ask_location = on;
+    }
+
+    pub fn ask_location(&self) -> bool {
+        self.ask_location
+    }
+
+    /// Shows the file in its folder when a download finishes (settings `revealDownloads`).
+    pub fn set_reveal_when_done(&mut self, on: bool) {
+        self.reveal_when_done = on;
+    }
+
+    pub fn reveal_when_done(&self) -> bool {
+        self.reveal_when_done
+    }
+
     /// Remembers the folder from the settings; text that is not a valid path clears it.
     pub fn set_folder(&mut self, text: Option<&str>) {
         self.folder = text.and_then(|t| crate::download_dir::validate(t).ok());
@@ -225,6 +267,37 @@ mod tests {
         assert_ne!(a, b);
         assert_eq!(d.items().len(), 2);
         assert_eq!(d.items()[0].id, 1);
+    }
+
+    #[test]
+    fn choice_splits_into_a_usable_folder_and_a_name() {
+        let dir = std::env::temp_dir();
+        let (got_dir, name) = split_choice(&dir.join("report.pdf")).unwrap();
+        assert_eq!(name, "report.pdf");
+        assert!(got_dir.is_dir());
+    }
+
+    #[test]
+    fn choice_in_a_missing_or_network_folder_is_refused() {
+        assert!(split_choice(Path::new(r"C:\no-such-folder-tandem-test\x.zip")).is_none());
+        assert!(split_choice(Path::new(r"\\server\share\x.zip")).is_none());
+        assert!(split_choice(Path::new("")).is_none());
+    }
+
+    #[test]
+    fn reveal_refuses_quotes_and_relative_paths() {
+        assert_eq!(reveal_arg(r"C:\Dl\a b.zip").as_deref(), Some(r#"/select,"C:\Dl\a b.zip""#));
+        assert!(reveal_arg(r#"C:\Dl\a" /x.zip"#).is_none());
+        assert!(reveal_arg("a.zip").is_none());
+    }
+
+    #[test]
+    fn location_flags_default_off() {
+        let mut d = Downloads::default();
+        assert!(!d.ask_location() && !d.reveal_when_done());
+        d.set_ask_location(true);
+        d.set_reveal_when_done(true);
+        assert!(d.ask_location() && d.reveal_when_done());
     }
 
     #[test]
