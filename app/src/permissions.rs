@@ -277,6 +277,13 @@ impl<T> Pending<T> {
         Some((prompt, handle))
     }
 
+    /// Takes out every prompt whose handle matches `pred`.
+    pub fn take_where(&mut self, pred: impl Fn(&T) -> bool) -> Vec<(Prompt, T)> {
+        let (hit, rest): (Vec<_>, Vec<_>) = std::mem::take(&mut self.items).into_iter().partition(|(_, h, _)| pred(h));
+        self.items = rest;
+        hit.into_iter().map(|(p, h, _)| (p, h)).collect()
+    }
+
     /// Takes out every prompt older than `ttl`; the caller denies them.
     pub fn expire(&mut self, now: Instant, ttl: Duration) -> Vec<(Prompt, T)> {
         let (old, fresh): (Vec<_>, Vec<_>) = std::mem::take(&mut self.items).into_iter().partition(|(_, _, at)| now.duration_since(*at) >= ttl);
@@ -306,6 +313,126 @@ pub fn apply_answer(store: &mut Permissions, prompt: &Prompt, answer: Answer) ->
         store.remember(&prompt.origin, prompt.kind, decision);
     }
     decision
+}
+
+// ---- the hub: store + waiting prompts ----
+
+/// Who is asking. Only a user's own tab may raise a prompt.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Asker {
+    Tab,
+    /// A pinned web panel: honours remembered choices, never prompts (nothing to anchor a prompt to).
+    Panel,
+    /// An AI-agent tab: always refused, whatever is remembered.
+    Agent,
+}
+
+/// What `Hub::request` decided.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Outcome<T> {
+    /// Answer the request now; the handle comes back so the caller can finish it.
+    Now(Decision, T),
+    /// A prompt was queued and the handle is kept until the user answers.
+    Asked(Prompt),
+}
+
+/// The remembered decisions and the prompts waiting for the user. `T` is the engine's handle on
+/// the deferred request.
+pub struct Hub<T> {
+    store: Permissions,
+    pending: Pending<(u64, T)>,
+    file: Option<PathBuf>,
+}
+
+impl<T> Hub<T> {
+    pub fn new(store: Permissions, file: Option<PathBuf>) -> Self {
+        Self { store, pending: Pending::default(), file }
+    }
+
+    /// Loads the store from the Godri data folder.
+    pub fn open() -> Self {
+        let file = file_path();
+        let store = file.as_deref().map(load_from).unwrap_or_default();
+        Self::new(store, file)
+    }
+
+    fn persist(&self) {
+        if let Some(file) = &self.file {
+            save_to(file, &self.store);
+        }
+    }
+
+    /// A page asks for `kind`. Nothing is granted without a remembered "allow" or the user's yes.
+    pub fn request(&mut self, who: Asker, view_id: u64, requesting_url: &str, kind: Kind, handle: T, now: Instant) -> Outcome<T> {
+        if who == Asker::Agent {
+            return Outcome::Now(Decision::Block, handle);
+        }
+        match self.store.decide(requesting_url, kind) {
+            Verdict::Allow => Outcome::Now(Decision::Allow, handle),
+            Verdict::Block | Verdict::Refuse => Outcome::Now(Decision::Block, handle),
+            Verdict::Ask if who == Asker::Panel => Outcome::Now(Decision::Block, handle),
+            Verdict::Ask => {
+                let origin = origin_key(requesting_url).unwrap_or_default();
+                Outcome::Asked(self.pending.add(&origin, kind, (view_id, handle), now))
+            }
+        }
+    }
+
+    /// The user answered prompt `id`. `None` for an unknown or already answered prompt.
+    pub fn answer(&mut self, id: u64, answer: Answer) -> Option<(Decision, T)> {
+        let (prompt, (_, handle)) = self.pending.take(id)?;
+        let before = self.store.clone();
+        let decision = apply_answer(&mut self.store, &prompt, answer);
+        if self.store != before {
+            self.persist();
+        }
+        Some((decision, handle))
+    }
+
+    /// Prompts nobody answered in time: the handles to deny.
+    pub fn expire(&mut self, now: Instant) -> Vec<T> {
+        self.pending.expire(now, ASK_TTL).into_iter().map(|(_, (_, h))| h).collect()
+    }
+
+    /// A view went away or left the page: the handles of its prompts, to deny.
+    pub fn drop_view(&mut self, view_id: u64) -> Vec<T> {
+        self.pending.take_where(|(id, _)| *id == view_id).into_iter().map(|(_, (_, h))| h).collect()
+    }
+
+    /// Everything still waiting (the app is quitting): the handles to deny.
+    pub fn drain(&mut self) -> Vec<T> {
+        self.pending.drain().into_iter().map(|(_, (_, h))| h).collect()
+    }
+
+    pub fn current_prompt(&self) -> Option<&Prompt> {
+        self.pending.first()
+    }
+
+    pub fn entries(&self) -> Vec<Entry> {
+        self.store.entries()
+    }
+
+    /// Forgets one decision, or all of an origin's when `kind` is `None`.
+    pub fn revoke(&mut self, origin: &str, kind: Option<Kind>) -> bool {
+        let changed = match kind {
+            Some(kind) => self.store.revoke(origin, kind),
+            None => self.store.revoke_origin(origin),
+        };
+        if changed {
+            self.persist();
+        }
+        changed
+    }
+
+    /// Forgets every remembered decision (the settings page's "revoke all").
+    pub fn revoke_all(&mut self) -> bool {
+        if self.store.is_empty() {
+            return false;
+        }
+        self.store.clear();
+        self.persist();
+        true
+    }
 }
 
 #[cfg(test)]
@@ -442,5 +569,101 @@ mod tests {
         let p = pending.add("https://a.com", Kind::Camera, 7, Instant::now());
         assert!(pending.take(p.id).is_some());
         assert!(pending.take(p.id).is_none());
+    }
+
+    fn hub(tag: &str) -> (Hub<&'static str>, PathBuf) {
+        let file = temp_file(tag);
+        (Hub::new(Permissions::default(), Some(file.clone())), file)
+    }
+
+    #[test]
+    fn nothing_is_granted_without_an_answer() {
+        let (mut hub, file) = hub("hub-ask");
+        let t0 = Instant::now();
+        // Default: ask. The request waits and no decision is made.
+        let outcome = hub.request(Asker::Tab, 1, "https://a.com/x", Kind::Camera, "h", t0);
+        let Outcome::Asked(prompt) = outcome else { panic!("must ask") };
+        assert_eq!(prompt.origin, "https://a.com");
+        assert_eq!(hub.current_prompt(), Some(&prompt));
+        // No answer: the handle comes back to be denied, nothing is remembered.
+        assert_eq!(hub.expire(t0 + ASK_TTL), vec!["h"]);
+        assert!(hub.entries().is_empty());
+        assert!(hub.current_prompt().is_none());
+        std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_remembered_answer_is_saved_and_used_next_time() {
+        let (mut hub, file) = hub("hub-remember");
+        let t0 = Instant::now();
+        let Outcome::Asked(prompt) = hub.request(Asker::Tab, 1, "https://a.com/", Kind::Microphone, "h", t0) else { panic!() };
+        assert_eq!(hub.answer(prompt.id, Answer { allow: true, remember: true }), Some((Decision::Allow, "h")));
+        assert_eq!(hub.answer(prompt.id, Answer { allow: true, remember: true }), None, "answered once");
+        assert_eq!(hub.request(Asker::Tab, 1, "https://a.com/other", Kind::Microphone, "h2", t0), Outcome::Now(Decision::Allow, "h2"));
+        // Another port is another origin: asks again.
+        assert!(matches!(hub.request(Asker::Tab, 1, "https://a.com:8443/", Kind::Microphone, "h3", t0), Outcome::Asked(_)));
+        // The decision survives a restart.
+        assert_eq!(load_from(&file).decide("https://a.com/", Kind::Microphone), Verdict::Allow);
+        std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn an_answer_without_remember_is_not_saved() {
+        let (mut hub, file) = hub("hub-once");
+        let Outcome::Asked(prompt) = hub.request(Asker::Tab, 1, "https://a.com/", Kind::Geolocation, "h", Instant::now()) else { panic!() };
+        assert_eq!(hub.answer(prompt.id, Answer { allow: true, remember: false }), Some((Decision::Allow, "h")));
+        assert!(hub.entries().is_empty());
+        assert!(!file.exists());
+        std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn agents_are_always_refused_and_panels_never_prompt() {
+        let (mut hub, file) = hub("hub-roles");
+        let t0 = Instant::now();
+        hub.store.remember("https://a.com", Kind::Camera, Decision::Allow);
+        assert_eq!(hub.request(Asker::Agent, 1, "https://a.com/", Kind::Camera, "h", t0), Outcome::Now(Decision::Block, "h"));
+        assert_eq!(hub.request(Asker::Panel, 2, "https://a.com/", Kind::Camera, "h", t0), Outcome::Now(Decision::Allow, "h"));
+        assert_eq!(hub.request(Asker::Panel, 2, "https://b.com/", Kind::Camera, "h", t0), Outcome::Now(Decision::Block, "h"));
+        assert!(hub.current_prompt().is_none());
+        std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn file_and_extension_origins_are_blocked_without_a_prompt() {
+        let (mut hub, file) = hub("hub-strict");
+        let t0 = Instant::now();
+        for url in ["file:///C:/a.html", "chrome-extension://abc/p.html", "about:blank"] {
+            assert_eq!(hub.request(Asker::Tab, 1, url, Kind::Notifications, "h", t0), Outcome::Now(Decision::Block, "h"), "{url}");
+        }
+        assert!(hub.current_prompt().is_none());
+        std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_closed_view_and_a_quit_deny_what_was_waiting() {
+        let (mut hub, file) = hub("hub-drop");
+        let t0 = Instant::now();
+        hub.request(Asker::Tab, 1, "https://a.com/", Kind::Camera, "one", t0);
+        hub.request(Asker::Tab, 2, "https://b.com/", Kind::Camera, "two", t0);
+        assert_eq!(hub.drop_view(1), vec!["one"]);
+        assert_eq!(hub.drain(), vec!["two"]);
+        assert!(hub.current_prompt().is_none());
+        std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn revoking_from_the_hub_updates_the_file() {
+        let (mut hub, file) = hub("hub-revoke");
+        hub.store.remember("https://a.com", Kind::Camera, Decision::Allow);
+        hub.store.remember("https://a.com", Kind::Microphone, Decision::Block);
+        hub.store.remember("https://b.com", Kind::Camera, Decision::Allow);
+        assert!(hub.revoke("https://a.com", Some(Kind::Camera)));
+        assert!(hub.revoke("https://b.com", None));
+        assert_eq!(load_from(&file).entries().len(), 1);
+        assert!(hub.revoke_all());
+        assert!(load_from(&file).is_empty());
+        assert!(!hub.revoke_all());
+        std::fs::remove_dir_all(file.parent().unwrap()).unwrap();
     }
 }
