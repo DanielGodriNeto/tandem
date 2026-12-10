@@ -66,6 +66,17 @@ struct Tab {
     reader: Option<Article>,
 }
 
+/// A tab as the assistant sees it before reading.
+pub struct AssistantTab {
+    pub id: u32,
+    pub title: String,
+    /// Opened by an AI agent (it may hold pages behind the user's logins).
+    pub agent: bool,
+    pub private: bool,
+    /// A web page in a Chromium view that can run the extraction script.
+    pub readable: bool,
+}
+
 /// What a page did, for the history.
 pub enum PageEvent {
     /// The tab committed a new URL.
@@ -909,6 +920,30 @@ impl Tabs {
             reader::SCRIPT,
             Box::new(move |json| {
                 let _ = proxy.send_event(crate::UserEvent::Reader(id, url.clone(), json));
+            }),
+        )
+    }
+
+    /// What the assistant needs to know about tab `id` before it may read it. `None` for an
+    /// unknown tab.
+    pub fn assistant_tab(&self, id: u32) -> Option<AssistantTab> {
+        let tab = self.tabs.iter().find(|t| t.id == id)?;
+        let web = tab.url.starts_with("https://") || tab.url.starts_with("http://");
+        let chromium = tab.engine.as_ref().is_some_and(|e| e.kind() == EngineKind::Chromium);
+        // No private windows exist yet; when they do, this is where the flag is read.
+        Some(AssistantTab { id, title: tab.title.clone(), agent: tab.agent.is_some(), private: false, readable: web && chromium })
+    }
+
+    /// Asks tab `id` for its text for the assistant. The answer reaches the event loop later as
+    /// `UserEvent::AssistantPage`. False when the tab cannot be read now.
+    pub fn read_for_assistant(&self, req: u64, id: u32) -> bool {
+        let Some(tab) = self.tabs.iter().find(|t| t.id == id) else { return false };
+        let Some(engine) = tab.engine.as_ref() else { return false };
+        let (proxy, url) = (self.factory.proxy.clone(), tab.url.clone());
+        engine.eval(
+            reader::SCRIPT,
+            Box::new(move |json| {
+                let _ = proxy.send_event(crate::UserEvent::AssistantPage(req, id, url.clone(), json));
             }),
         )
     }

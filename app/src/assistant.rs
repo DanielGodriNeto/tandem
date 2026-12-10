@@ -79,6 +79,17 @@ pub fn needs_consent(agent: bool, private: bool) -> bool {
     agent || private
 }
 
+/// The tab ids of a request: each once, in order, at most `MAX_TABS`.
+pub fn pick_ids(ids: &[u32]) -> Vec<u32> {
+    let mut out: Vec<u32> = Vec::new();
+    for id in ids {
+        if out.len() < MAX_TABS && !out.contains(id) {
+            out.push(*id);
+        }
+    }
+    out
+}
+
 /// Checks the question of a request: trimmed, not empty for `Ask`, not too long.
 pub fn clean_question(mode: Mode, question: Option<&str>) -> Result<String, &'static str> {
     let q: String = question.unwrap_or("").chars().filter(|c| !c.is_control() || *c == '\n').collect();
@@ -232,6 +243,96 @@ fn encode(text: &str) -> String {
     out
 }
 
+/// A model call that has not answered after this long no longer blocks a new question.
+const STALE_SECS: i64 = 120;
+
+struct Pending {
+    req: u64,
+    mode: Mode,
+    question: String,
+    /// One slot per tab asked, in the user's order; `None` until the page answers or when it had no text.
+    pages: Vec<(u32, Option<Page>)>,
+    waiting: usize,
+    skipped: Vec<u32>,
+}
+
+/// Everything needed to ask the model once all pages are in.
+pub struct Ready {
+    pub req: u64,
+    pub mode: Mode,
+    pub question: String,
+    pub pages: Vec<Page>,
+    /// Ids of tabs that gave no text (hibernated, not Chromium, or empty).
+    pub skipped: Vec<u32>,
+}
+
+/// Collects the pages of one request as the tabs answer, and allows one model call at a time.
+#[derive(Default)]
+pub struct Collector {
+    pending: Option<Pending>,
+    /// Request being answered by the model, and when it started (Unix seconds).
+    thinking: Option<(u64, i64)>,
+}
+
+impl Collector {
+    /// Starts request `req` for `tabs` (ids that will answer). False while another question is
+    /// still with the model.
+    pub fn begin(&mut self, req: u64, mode: Mode, question: String, tabs: &[u32], skipped: Vec<u32>, now: i64) -> bool {
+        if self.thinking.is_some_and(|(_, since)| now - since < STALE_SECS) {
+            return false;
+        }
+        self.thinking = None;
+        self.pending = Some(Pending { req, mode, question, pages: tabs.iter().map(|id| (*id, None)).collect(), waiting: tabs.len(), skipped });
+        true
+    }
+
+    /// A tab answered (`None`: no usable text). Returns the finished request when it was the last one.
+    pub fn page(&mut self, req: u64, tab: u32, page: Option<Page>, now: i64) -> Option<Ready> {
+        let pending = self.pending.as_mut().filter(|p| p.req == req)?;
+        let slot = pending.pages.iter_mut().find(|(id, got)| *id == tab && got.is_none())?;
+        match page {
+            Some(page) => slot.1 = Some(page),
+            None => {
+                pending.skipped.push(tab);
+            }
+        }
+        pending.waiting -= 1;
+        if pending.waiting > 0 {
+            return None;
+        }
+        let done = self.pending.take()?;
+        self.thinking = Some((done.req, now));
+        Some(Ready { req: done.req, mode: done.mode, question: done.question, pages: done.pages.into_iter().filter_map(|(_, p)| p).collect(), skipped: done.skipped })
+    }
+
+    /// The model call of `req` is over.
+    pub fn finish(&mut self, req: u64) {
+        if self.thinking.is_some_and(|(r, _)| r == req) {
+            self.thinking = None;
+        }
+    }
+
+    /// True while `req` is the question the UI is waiting for.
+    pub fn is_current(&self, req: u64) -> bool {
+        self.thinking.is_some_and(|(r, _)| r == req)
+    }
+}
+
+/// JSON the UI receives with `onAssistant`.
+pub fn done_json(req: u64, answer: &Answer, skipped: &[u32]) -> String {
+    serde_json::json!({ "req": req, "status": "done", "text": answer.text, "citations": answer.citations, "skipped": skipped }).to_string()
+}
+
+pub fn error_json(req: u64, message: &str) -> String {
+    serde_json::json!({ "req": req, "status": "error", "message": message }).to_string()
+}
+
+/// Tabs (id, title) that need the user's yes before the model may read them.
+pub fn consent_json(req: u64, tabs: &[(u32, String)]) -> String {
+    let list: Vec<_> = tabs.iter().map(|(id, title)| serde_json::json!({ "id": id, "title": tidy(title, MAX_LABEL_CHARS) })).collect();
+    serde_json::json!({ "req": req, "status": "consent", "tabs": list }).to_string()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -274,6 +375,13 @@ mod tests {
         assert!(!needs_consent(false, false));
         assert!(needs_consent(true, false));
         assert!(needs_consent(false, true));
+    }
+
+    #[test]
+    fn tab_ids_are_unique_and_capped() {
+        assert_eq!(pick_ids(&[3, 1, 3, 2, 1]), [3, 1, 2]);
+        assert_eq!(pick_ids(&(1..20).collect::<Vec<u32>>()).len(), MAX_TABS);
+        assert!(pick_ids(&[]).is_empty());
     }
 
     #[test]
@@ -352,6 +460,43 @@ mod tests {
         assert_eq!(a.len(), 24);
         assert!(a.chars().all(|c| c.is_ascii_hexdigit()));
         assert_ne!(a, b);
+    }
+
+    #[test]
+    fn collector_waits_for_every_tab_then_blocks_a_second_call() {
+        let mut c = Collector::default();
+        assert!(c.begin(1, Mode::Ask, "q".into(), &[10, 11], vec![], 100));
+        assert!(c.page(1, 11, Some(page(11, "https://b.com/", &["b"])), 100).is_none());
+        assert!(c.page(2, 10, None, 100).is_none(), "an answer for another request is ignored");
+        let ready = c.page(1, 10, Some(page(10, "https://a.com/", &["a"])), 101).unwrap();
+        assert_eq!(ready.pages.iter().map(|p| p.tab).collect::<Vec<_>>(), [10, 11], "the order the user chose");
+        assert!(c.is_current(1));
+        assert!(!c.begin(2, Mode::Summary, String::new(), &[10], vec![], 102), "one model call at a time");
+        c.finish(1);
+        assert!(c.begin(2, Mode::Summary, String::new(), &[10], vec![], 103));
+    }
+
+    #[test]
+    fn collector_drops_a_stuck_call_and_counts_empty_tabs() {
+        let mut c = Collector::default();
+        assert!(c.begin(1, Mode::Summary, String::new(), &[1], vec![], 0));
+        let ready = c.page(1, 1, None, 0).unwrap();
+        assert!(ready.pages.is_empty() && ready.skipped.len() == 1);
+        assert!(c.begin(2, Mode::Summary, String::new(), &[1], vec![], STALE_SECS));
+        assert!(c.page(2, 1, None, 0).is_some());
+        assert!(c.page(2, 1, None, 0).is_none(), "a tab answers once");
+    }
+
+    #[test]
+    fn replies_to_the_ui_are_json_with_the_request_number() {
+        let a = Answer { text: "oi [1]".into(), citations: vec![Citation { n: 1, tab: 4, title: "T".into(), url: "https://a.com/#:~:text=x".into() }] };
+        let done: serde_json::Value = serde_json::from_str(&done_json(5, &a, &[8])).unwrap();
+        assert_eq!((done["req"].as_u64(), done["status"].as_str()), (Some(5), Some("done")));
+        assert_eq!(done["citations"][0]["url"], "https://a.com/#:~:text=x");
+        let err: serde_json::Value = serde_json::from_str(&error_json(6, "x\"y")).unwrap();
+        assert_eq!(err["message"], "x\"y");
+        let consent: serde_json::Value = serde_json::from_str(&consent_json(7, &[(9, "Entrar\n".into())])).unwrap();
+        assert_eq!((consent["status"].as_str(), consent["tabs"][0]["id"].as_u64(), consent["tabs"][0]["title"].as_str()), (Some("consent"), Some(9), Some("Entrar")));
     }
 
     #[test]
