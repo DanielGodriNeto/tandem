@@ -133,7 +133,9 @@ if (-not (Test-Path $exeCopy) -or (Get-Item $exeCopy).Length -ne $src.Length -or
   Copy-Item $src.FullName $exeCopy -Force -ErrorAction Stop
 }
 $oldAppData = $env:APPDATA
+$script:live = [System.Collections.Generic.List[int]]::new()
 $stealth = Join-Path $env:USERPROFILE '.claude\scripts\stealth-run.ps1'
+if (-not $SelfTest -and -not (Test-Path $stealth)) { throw "stealth-run.ps1 not found at $stealth (needed to keep windows hidden)" }
 $drive = Join-Path $PSScriptRoot 'ui-drive.mjs'
 
 # Servo runs use the "auto" policy plus a learned rule for the page's host. Rules come before the built-in
@@ -153,10 +155,20 @@ function Start-Run([string]$engine, [string]$url, [string]$tag) {
   $env:APPDATA = $data
   $log = Join-Path $Out "$tag.log"
   $line = & $stealth -Path $exeCopy -Args $url -Log $log
-  if ("$line" -match 'pid=(\d+)') { return [int]$Matches[1] }
+  if ("$line" -match 'pid=(\d+)') { $script:live.Add([int]$Matches[1]); return [int]$Matches[1] }
   return 0
 }
-function Stop-Run([int]$id) { if ($id) { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue }; Start-Sleep 2 }
+function Stop-Run([int]$id) { if ($id) { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue; $script:live.Remove($id) | Out-Null }; Start-Sleep 2 }
+# Runs on every exit path (error, Ctrl+C, success): kills leftover processes, restores the environment, drops temp profiles.
+function Clear-Run {
+  foreach ($id in @($script:live)) { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue }
+  $script:live.Clear()
+  $env:APPDATA = $oldAppData
+  $env:TANDEM_DEVTOOLS_PORT = $null; $env:TANDEM_SNAPSHOT = $null; $env:PORT = $null; $env:TARGET = $null
+  Start-Sleep 1
+  Get-ChildItem $work -Directory -Filter 'appdata-*' -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
+  Remove-Item "$exeCopy.WebView2" -Recurse -Force -ErrorAction SilentlyContinue
+}
 
 function Read-Png([string]$path) {
   $bmp = New-Object System.Drawing.Bitmap $path
@@ -191,6 +203,7 @@ function Save-SideBySide($servoBmp, $chromBmp, [string]$path) {
 $probe = "(()=>({text:(document.body&&document.body.innerText||'').length,elements:document.getElementsByTagName('*').length,images:document.images.length,fcp:Math.round((performance.getEntriesByType('paint').find(p=>p.name==='first-contentful-paint')||{}).startTime||0)}))()"
 $results = @()
 $i = 0
+try {
 foreach ($p in $pages) {
   $i++; $tag = "{0:D2}" -f $i
   Write-Output "[$tag] $($p.site) / $($p.name)"
@@ -249,8 +262,8 @@ foreach ($p in $pages) {
   $results += [pscustomobject]$row
   $results | ConvertTo-Json -Depth 4 | Set-Content (Join-Path $Out 'results.json') -Encoding utf8
 }
+} finally { Clear-Run }
 
-$env:APPDATA = $oldAppData
 $mark = @{ green = 'verde'; yellow = 'amarelo'; red = 'vermelho' }
 $md = @('| Site | Página | Servo | Chromium | Veredito | Motivo | Erros de console (Chromium) |', '|---|---|---|---|---|---|---|')
 foreach ($r in $results) { $md += "| $($r.site) | $($r.page) | $($r.servo) | $($r.chromium) | $($mark[$r.verdict]) | $($r.reason) | $($r.consoleErrors) |" }
