@@ -1,4 +1,5 @@
-//! This process's private memory, read through the Win32 process API.
+//! Private memory of this process and of the processes it started (the WebView2
+//! browser and its renderers), read through the Win32 process API.
 
 use std::ffi::c_void;
 
@@ -25,24 +26,118 @@ struct Counters {
 extern "system" {
     fn GetCurrentProcess() -> Handle;
     fn K32GetProcessMemoryInfo(process: Handle, counters: *mut Counters, size: u32) -> i32;
+    fn GetCurrentProcessId() -> u32;
+    fn CreateToolhelp32Snapshot(flags: u32, pid: u32) -> Handle;
+    fn Process32FirstW(snapshot: Handle, entry: *mut ProcessEntry) -> i32;
+    fn Process32NextW(snapshot: Handle, entry: *mut ProcessEntry) -> i32;
+    fn OpenProcess(access: u32, inherit: i32, pid: u32) -> Handle;
 }
+
+/// `PROCESSENTRY32W` from tlhelp32.h.
+#[repr(C)]
+struct ProcessEntry {
+    size: u32,
+    usage: u32,
+    pid: u32,
+    heap_id: usize,
+    module_id: u32,
+    threads: u32,
+    parent_pid: u32,
+    priority: i32,
+    flags: u32,
+    exe_file: [u16; 260],
+}
+
+/// Closes a handle from `OpenProcess` or a snapshot.
+fn close(handle: Handle) {
+    // SAFETY: callers pass a handle they own and never use it again.
+    let _ = unsafe { windows::Win32::Foundation::CloseHandle(windows::Win32::Foundation::HANDLE(handle)) };
+}
+
+const TH32CS_SNAPPROCESS: u32 = 0x2;
+const PROCESS_QUERY_LIMITED_INFORMATION: u32 = 0x1000;
 
 fn to_megabytes(bytes: usize) -> u64 {
     (bytes as u64) / (1024 * 1024)
 }
 
-/// Private bytes of this process in MB; 0 if the query fails.
-pub fn app_megabytes() -> u64 {
+/// Private bytes of the process behind `handle`; `None` if the query fails.
+fn private_bytes(handle: Handle) -> Option<usize> {
     let mut counters = Counters::default();
     let size = std::mem::size_of::<Counters>() as u32;
     counters.cb = size;
-    // SAFETY: the pseudo-handle from GetCurrentProcess is always valid and
-    // `counters` is a correctly sized, initialized PROCESS_MEMORY_COUNTERS_EX.
-    let ok = unsafe { K32GetProcessMemoryInfo(GetCurrentProcess(), &mut counters, size) };
-    if ok == 0 {
-        return 0;
+    // SAFETY: `handle` is a live process handle and `counters` is a correctly sized,
+    // initialized PROCESS_MEMORY_COUNTERS_EX.
+    let ok = unsafe { K32GetProcessMemoryInfo(handle, &mut counters, size) };
+    (ok != 0).then_some(counters.private_usage)
+}
+
+/// Private bytes of this process in MB; 0 if the query fails.
+pub fn app_megabytes() -> u64 {
+    // SAFETY: the pseudo-handle from GetCurrentProcess is always valid.
+    to_megabytes(private_bytes(unsafe { GetCurrentProcess() }).unwrap_or(0))
+}
+
+/// Private MB of this process plus every process it started, WebView2 included.
+/// Processes that cannot be read are skipped; if the process list fails, only this process counts.
+pub fn tree_megabytes() -> u64 {
+    // SAFETY: plain Win32 queries with no pointers kept past the call.
+    let own = unsafe { GetCurrentProcessId() };
+    let pids = descendants(own, &process_parents());
+    let children: usize = pids.iter().filter_map(|pid| private_bytes_of(*pid)).sum();
+    let own_bytes = private_bytes(unsafe { GetCurrentProcess() }).unwrap_or(0);
+    to_megabytes(own_bytes.saturating_add(children))
+}
+
+fn private_bytes_of(pid: u32) -> Option<usize> {
+    // SAFETY: the handle is checked for null and closed before returning.
+    unsafe {
+        let handle = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid);
+        if handle.is_null() {
+            return None;
+        }
+        let bytes = private_bytes(handle);
+        close(handle);
+        bytes
     }
-    to_megabytes(counters.private_usage)
+}
+
+/// `(pid, parent pid)` of every running process; empty if the snapshot fails.
+fn process_parents() -> Vec<(u32, u32)> {
+    let mut out = Vec::new();
+    // SAFETY: `entry` is initialized with its size as the API requires; the snapshot handle is
+    // checked against INVALID_HANDLE_VALUE and closed.
+    unsafe {
+        let snapshot = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0);
+        if snapshot.is_null() || snapshot as isize == -1 {
+            return out;
+        }
+        let mut entry: ProcessEntry = std::mem::zeroed();
+        entry.size = std::mem::size_of::<ProcessEntry>() as u32;
+        let mut more = Process32FirstW(snapshot, &mut entry) != 0;
+        while more {
+            out.push((entry.pid, entry.parent_pid));
+            more = Process32NextW(snapshot, &mut entry) != 0;
+        }
+        close(snapshot);
+    }
+    out
+}
+
+/// Pids of every process below `root` in the `(pid, parent)` list, children and deeper.
+/// A reused parent pid can make the list loop; each pid is visited once.
+fn descendants(root: u32, procs: &[(u32, u32)]) -> Vec<u32> {
+    let mut found: Vec<u32> = Vec::new();
+    let mut queue = vec![root];
+    while let Some(parent) = queue.pop() {
+        for &(pid, p) in procs {
+            if p == parent && pid != root && !found.contains(&pid) {
+                found.push(pid);
+                queue.push(pid);
+            }
+        }
+    }
+    found
 }
 
 #[cfg(test)]
@@ -58,5 +153,26 @@ mod tests {
     #[test]
     fn reports_something_for_this_process() {
         assert!(app_megabytes() > 0);
+    }
+
+    #[test]
+    fn the_tree_is_at_least_this_process() {
+        assert!(tree_megabytes() >= app_megabytes());
+    }
+
+    #[test]
+    fn descendants_follow_children_and_grandchildren_only() {
+        // 10 is the root; 20 and 21 are its children; 30 is a child of 20; 40 is unrelated.
+        let procs = [(10, 1), (20, 10), (21, 10), (30, 20), (40, 1), (50, 40)];
+        let mut got = descendants(10, &procs);
+        got.sort_unstable();
+        assert_eq!(got, vec![20, 21, 30]);
+    }
+
+    #[test]
+    fn descendants_survive_loops_and_a_root_that_is_its_own_descendant() {
+        let procs = [(10, 20), (20, 10), (30, 30)];
+        assert_eq!(descendants(10, &procs), vec![20]);
+        assert!(descendants(99, &procs).is_empty());
     }
 }
