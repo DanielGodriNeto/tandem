@@ -121,6 +121,14 @@ pub enum UiCommand {
     AgentResume { id: u32 },
     /// "Parar IA": revoke the agent for this run.
     AgentStop,
+    /// Chooses the AI model: `kind` is ollama, lmstudio, openai or anthropic; `base_url` empty
+    /// means the provider's default; remote hosts need https.
+    AiProviderSet { kind: String, base_url: Option<String>, model: String },
+    /// Back to the default: no AI model.
+    AiProviderClear,
+    /// Saves the API key of `kind` in the Credential Manager. It is never sent back.
+    AiKeySet { kind: String, key: String },
+    AiKeyClear { kind: String },
 }
 
 impl UiCommand {
@@ -202,6 +210,10 @@ impl Model {
                 self.tabs.agent_resume(id);
             }
             C::AgentStop => return self.stop_agent(),
+            C::AiProviderSet { kind, base_url, model } => return self.ai_provider_set(&kind, base_url.as_deref().unwrap_or(""), &model),
+            C::AiProviderClear => return self.ai_provider_clear(),
+            C::AiKeySet { kind, key } => return self.ai_key_set(&kind, &key),
+            C::AiKeyClear { kind } => return self.ai_key_clear(&kind),
             C::Navigate { .. } | C::Swap | C::Back | C::Forward | C::Reload | C::Stop | C::Zoom { .. } => {
                 self.page_command(cmd);
             }
@@ -235,6 +247,43 @@ impl Model {
     fn apply_tile_layout(&mut self, id: u32) -> Option<String> {
         let saved = self.tile_layouts.get(id)?.clone();
         self.tabs.apply_tile(&saved.workspace, &saved.urls, &saved.split(), &self.settings).err().map(String::from)
+    }
+
+    fn ai_provider_set(&mut self, kind: &str, base_url: &str, model: &str) -> Option<String> {
+        match crate::ai_service::with_provider(&self.settings, kind, base_url, model) {
+            Ok(new) => {
+                self.settings = new;
+                settings::save(&self.settings);
+                Some("Modelo de IA salvo.".into())
+            }
+            Err(error) => Some(ai_config_message(&error).into()),
+        }
+    }
+
+    fn ai_provider_clear(&mut self) -> Option<String> {
+        self.settings = crate::ai_service::without_provider(&self.settings);
+        settings::save(&self.settings);
+        Some("IA desligada.".into())
+    }
+
+    fn ai_key_set(&mut self, kind: &str, key: &str) -> Option<String> {
+        let store = crate::secret_store::CredentialManager;
+        let result = crate::ai_service::save_key(&store, kind, key);
+        self.ai_key_hints = crate::ai_service::key_hints(&store);
+        Some(match result {
+            Ok(_) => "Chave salva no Gerenciador de Credenciais do Windows.",
+            Err(crate::ai_service::KeyError::BadKey) => "Chave inválida.",
+            Err(crate::ai_service::KeyError::BadKind) => "Provedor desconhecido.",
+            Err(crate::ai_service::KeyError::Store) => "Não consegui salvar a chave.",
+        }
+        .into())
+    }
+
+    fn ai_key_clear(&mut self, kind: &str) -> Option<String> {
+        let store = crate::secret_store::CredentialManager;
+        let result = crate::ai_service::forget_key(&store, kind);
+        self.ai_key_hints = crate::ai_service::key_hints(&store);
+        result.err().map(|_| "Provedor desconhecido.".into())
     }
 
     fn stop_agent(&mut self) -> Option<String> {
@@ -531,6 +580,16 @@ impl WindowCommand {
     }
 }
 
+/// The toast for a refused AI provider choice. Fixed text: nothing the user typed is echoed.
+fn ai_config_message(error: &crate::ai_provider::ConfigError) -> &'static str {
+    use crate::ai_provider::ConfigError as E;
+    match error {
+        E::BadKind => "Provedor de IA desconhecido.",
+        E::BadUrl => "Endereço inválido: use https (http só para o seu computador).",
+        E::BadModel => "Nome de modelo inválido.",
+    }
+}
+
 /// Maps the UI's compass name ("n", "se", ...) to the edge the window resizes from.
 pub fn resize_direction(name: &str) -> Option<ResizeDirection> {
     Some(match name {
@@ -663,6 +722,25 @@ mod tests {
         assert!(parse(r#"{"cmd":"session_save"}"#).is_none());
         assert!(matches!(parse(r#"{"cmd":"find","text":"a"}"#), Some(UiCommand::Find { backwards: None, clear: None, .. })));
         assert!(matches!(parse(r#"{"cmd":"find","text":"","clear":true}"#), Some(UiCommand::Find { clear: Some(true), .. })));
+    }
+
+    #[test]
+    fn ai_commands_parse_and_need_their_fields() {
+        assert!(matches!(parse(r#"{"cmd":"ai_provider_set","kind":"ollama","model":"llama3"}"#), Some(UiCommand::AiProviderSet { base_url: None, .. })));
+        assert!(matches!(parse(r#"{"cmd":"ai_provider_set","kind":"openai","base_url":"https://a.example.com","model":"m"}"#), Some(UiCommand::AiProviderSet { base_url: Some(_), .. })));
+        assert!(matches!(parse(r#"{"cmd":"ai_provider_clear"}"#), Some(UiCommand::AiProviderClear)));
+        assert!(matches!(parse(r#"{"cmd":"ai_key_set","kind":"openai","key":"k"}"#), Some(UiCommand::AiKeySet { .. })));
+        assert!(matches!(parse(r#"{"cmd":"ai_key_clear","kind":"openai"}"#), Some(UiCommand::AiKeyClear { .. })));
+        assert!(parse(r#"{"cmd":"ai_key_set","kind":"openai"}"#).is_none());
+        assert!(parse(r#"{"cmd":"ai_provider_set","kind":"openai"}"#).is_none());
+    }
+
+    #[test]
+    fn refusal_toasts_never_echo_what_the_user_typed() {
+        use crate::ai_provider::ConfigError;
+        for error in [ConfigError::BadKind, ConfigError::BadUrl, ConfigError::BadModel] {
+            assert!(!ai_config_message(&error).contains("sk-"));
+        }
     }
 
     #[test]
