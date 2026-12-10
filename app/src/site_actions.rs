@@ -61,7 +61,7 @@ impl Model {
         }
         site_prefs::save(&self.sites.borrow());
         if reset {
-            self.tabs.set_zoom(1.0);
+            self.tabs.set_zoom(self.settings.default_zoom());
         }
         if reload {
             self.tabs.with_active(|engine| engine.reload());

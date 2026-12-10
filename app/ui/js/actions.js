@@ -201,7 +201,7 @@
     { id: "site-actions", label: "Ações deste site (zoom, imagens, scripts)", icon: "sliders", run: () => T.siteActions.menu(document.querySelector(".site-btn")) },
     { id: "zoom-in", label: "Aumentar zoom", icon: "zoom", kbd: "Ctrl++", alt: ["Ctrl+="], run: () => zoomBy(0.1) },
     { id: "zoom-out", label: "Diminuir zoom", icon: "zoom", kbd: "Ctrl+-", run: () => zoomBy(-0.1) },
-    { id: "zoom-reset", label: "Zoom padrão", icon: "zoom", kbd: "Ctrl+0", run: () => setZoom(1) },
+    { id: "zoom-reset", label: "Zoom padrão", icon: "zoom", kbd: "Ctrl+0", run: () => setZoom(S.settings().defaultZoom || 1) },
     { id: "new-workspace", label: "Novo espaço de trabalho", icon: "layers", run: newWorkspace },
     { id: "history-clear", label: "Limpar histórico", icon: "trash", run: () => T.panels.clearHistory() },
   ];

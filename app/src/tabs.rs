@@ -53,6 +53,8 @@ struct Tab {
     group_locked: bool,
     workspace: String,
     zoom: f64,
+    /// False until the tab's first page view got the zoom its site (or the default) asks for.
+    zoom_known: bool,
     last_active: Instant,
     /// When the user last made this tab the active one (for "close to the most recent").
     used_at: Option<Instant>,
@@ -361,6 +363,7 @@ impl Tabs {
             group_locked: false,
             workspace,
             zoom: 1.0,
+            zoom_known: false,
             last_active: Instant::now(),
             used_at: None,
             last_thumb: None,
@@ -444,6 +447,10 @@ impl Tabs {
     fn spawn_engine(&mut self, index: usize, kind: EngineKind, cookies: &[String]) -> bool {
         let Some(tab) = self.tabs.get_mut(index) else { return false };
         let Ok(engine) = self.factory.create(kind, &tab.url, cookies, if tab.agent.is_some() { ViewRole::Agent } else { ViewRole::Tab }) else { return false };
+        if !tab.zoom_known && tab.agent.is_none() {
+            tab.zoom = self.factory.sites.borrow().zoom_for_url(&tab.url);
+            tab.zoom_known = true;
+        }
         if tab.zoom != 1.0 {
             engine.set_zoom(tab.zoom);
         }
@@ -817,7 +824,8 @@ impl Tabs {
     pub fn navigate(&mut self, text: &str, settings: &Settings) {
         let url = to_url(text, settings.search_engine());
         let Some(tab) = self.tabs.get_mut(self.active) else { return };
-        tab.url = url.clone();
+        let from = std::mem::replace(&mut tab.url, url.clone());
+        tab.zoom_known = false;
         if is_internal(&url) {
             tab.title = initial_title(&url);
             tab.engine = None;
@@ -830,9 +838,12 @@ impl Tabs {
         } else {
             pick_engine(&url, &self.rules, settings.engine_policy())
         };
-        let reusable = tab.engine.as_ref().filter(|e| e.kind() == wanted);
-        if let Some(engine) = reusable {
-            engine.load(&url);
+        if tab.engine.as_ref().is_some_and(|e| e.kind() == wanted) {
+            apply_site_zoom(tab, &from, &self.factory.sites.borrow());
+            tab.zoom_known = true;
+            if let Some(engine) = &tab.engine {
+                engine.load(&url);
+            }
             return;
         }
         tab.title = url.clone();
@@ -960,6 +971,7 @@ impl Tabs {
         }
         let tab = self.tabs.get_mut(self.active)?;
         tab.zoom = level.clamp(MIN_ZOOM, MAX_ZOOM);
+        tab.zoom_known = true;
         if let Some(engine) = &tab.engine {
             engine.set_zoom(tab.zoom);
         }
@@ -997,15 +1009,8 @@ impl Tabs {
         true
     }
 
-    /// Pauses hidden tabs and unloads the ones `hibernate::plan` picks: idle longer than
-    /// `minutes`, or the longest idle when `used_mb` is over `ceiling_mb`. Tabs with sound or
-    /// unsent form text stay, and so does everything while a download runs. True when any
-    /// engine was unloaded.
-    pub fn hibernate_idle(&mut self, minutes: u64, used_mb: u64, ceiling_mb: u64, downloading: bool) -> bool {
-        // Idle time counts from when a tab left the screen, not from when it was opened.
-        self.touch_shown();
-        let candidates: Vec<Candidate> = self
-            .tabs
+    fn candidates(&self) -> Vec<Candidate> {
+        self.tabs
             .iter()
             .enumerate()
             .map(|(i, t)| Candidate {
@@ -1018,7 +1023,27 @@ impl Tabs {
                 dirty: t.engine.as_ref().is_some_and(|e| e.form_dirty()),
                 reuse: self.reuse.probability(&t.url),
             })
-            .collect();
+            .collect()
+    }
+
+    /// Unloads every background tab that may be unloaded (not active, pinned, tiled, playing
+    /// sound or holding unsent form text); nothing while a download runs. Returns how many.
+    pub fn free_memory(&mut self, downloading: bool) -> usize {
+        if downloading {
+            return 0;
+        }
+        let ids: Vec<u32> = self.candidates().iter().filter(|c| c.unloadable()).map(|c| c.id).collect();
+        ids.into_iter().filter(|&id| self.hibernate(id)).count()
+    }
+
+    /// Pauses hidden tabs and unloads the ones `hibernate::plan` picks: idle longer than
+    /// `minutes`, or the longest idle when `used_mb` is over `ceiling_mb`. Tabs with sound or
+    /// unsent form text stay, and so does everything while a download runs. True when any
+    /// engine was unloaded.
+    pub fn hibernate_idle(&mut self, minutes: u64, used_mb: u64, ceiling_mb: u64, downloading: bool) -> bool {
+        // Idle time counts from when a tab left the screen, not from when it was opened.
+        self.touch_shown();
+        let candidates = self.candidates();
         let plan = hibernate::plan(&candidates, Instant::now(), minutes, used_mb, ceiling_mb, downloading);
         for id in plan.suspend {
             if let Some(engine) = self.position(id).and_then(|i| self.tabs[i].engine.as_ref()) {
@@ -1279,6 +1304,7 @@ fn apply_site_zoom(tab: &mut Tab, from: &str, sites: &crate::site_prefs::SitePre
     }
     let Some(zoom) = sites.zoom_on_arrival(from, &tab.url, tab.zoom) else { return };
     tab.zoom = zoom;
+    tab.zoom_known = true;
     if let Some(engine) = &tab.engine {
         engine.set_zoom(zoom);
     }

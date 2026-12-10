@@ -364,15 +364,22 @@
       R({ label: "Zoom da interface", desc: "Escala toda a interface, não as páginas.", type: "slider", path: "uiZoom", min: 80, max: 150, step: 5, to: (v) => Math.round(v * 100), from: (v) => v / 100, fmt: (v) => v + "%" }),
       R({ label: "Barra de status", desc: "Zoom, memória e relógio no rodapé.", type: "toggle", path: "showStatusBar" }),
     ] },
-    { id: "abas", title: "Abas", icon: "tabs", lead: "Posição, hibernação e agrupamento automático.", rows: [
+    { id: "abas", title: "Abas", icon: "tabs", lead: "Posição, comportamento e agrupamento automático.", rows: [
       R({ label: "Posição das abas", desc: "Em barra no topo ou embaixo, ou em lista vertical à esquerda ou à direita.", type: "seg", path: "tabPosition", options: [["top", "Topo"], ["bottom", "Embaixo"], ["left", "Esquerda"], ["right", "Direita"]] }),
       R({ label: "Onde abre a aba nova", desc: "No fim da barra ou logo depois da aba ativa. Abas fixadas nunca recebem a nova aba no meio delas.", type: "seg", path: "newTabAt", kw: "nova aba posição abrir ao lado fim", options: [["end", "No fim"], ["afterActive", "Ao lado da ativa"]] }),
       R({ label: "Ao fechar a aba ativa", desc: "A vizinha da direita (ou a última) ou a que você usou por último no mesmo espaço de trabalho.", type: "seg", path: "closeTabTo", kw: "fechar aba ativa próxima recente vizinha", options: [["neighbor", "Vizinha"], ["recent", "Mais recente"]] }),
       R({ label: "Ctrl+Tab", desc: "Alterna pelas abas na ordem de uso (a última que você viu primeiro) ou na ordem da barra.", type: "seg", path: "tabCycle", kw: "ctrl tab alternar ordem uso posição", options: [["recent", "Ordem de uso"], ["order", "Ordem da barra"]] }),
       R({ label: "Pilhas de abas", desc: "Em linha mostra todas as abas da pilha na barra. Dois níveis põe uma aba por pilha e as abas dela numa segunda linha; na lista vertical vira sanfona (só a pilha ativa fica aberta).", type: "seg", path: "stackStyle", options: [["flat", "Em linha"], ["two", "Dois níveis"]] }),
-      R({ label: "Hibernar abas inativas", desc: "Descarrega o motor depois deste tempo sem uso. 0 = nunca.", type: "slider", path: "hibernateMinutes", min: 0, max: 120, step: 5, fmt: (v) => (v === 0 ? "Nunca" : v + " min") }),
       R({ label: "Agrupar abas automaticamente", desc: "O Godri sugere grupos; você aceita ou recusa.", type: "toggle", path: "autoGroup" }),
       R({ label: "Grupos de abas", desc: "Renomeie os grupos existentes.", type: "custom", col: true, kw: "grupo rename renomear", render: groupsCtl }),
+    ] },
+    { id: "paginas", title: "Páginas da web", icon: "globe", lead: "Como as páginas abrem, antes de qualquer ajuste por site.", rows: [
+      R({ label: "Zoom padrão das páginas", desc: "Vale para todo site sem zoom próprio. O zoom que você escolhe num site continua valendo para ele. Abas já abertas mudam na próxima navegação.", type: "slider", path: "defaultZoom", min: 50, max: 300, step: 5, kw: "zoom página tamanho letra acessibilidade", to: (v) => Math.round(v * 100), from: (v) => v / 100, fmt: (v) => v + "%" }),
+    ] },
+    { id: "desempenho", title: "Desempenho", icon: "bolt", lead: "Memória e abas em segundo plano. Abas com som, em download ou com formulário alterado não são descarregadas.", rows: [
+      R({ label: "Hibernar abas inativas", desc: "Descarrega o motor depois deste tempo sem uso. 0 = nunca.", kw: "memória hibernação ram", type: "slider", path: "hibernateMinutes", min: 0, max: 120, step: 5, fmt: (v) => (v === 0 ? "Nunca" : v + " min") }),
+      R({ label: "Teto de memória", desc: "Quando o Godri e seus processos passam deste valor, a aba parada há mais tempo é descarregada, uma por vez. 0 = sem teto.", type: "slider", path: "memoryCeilingMb", min: 0, max: 8192, step: 256, kw: "memória ram limite teto", fmt: (v) => (v === 0 ? "Sem teto" : (v / 1024).toFixed(v % 1024 ? 2 : 0).replace(/\.?0+$/, "") + " GB") }),
+      R({ label: "Liberar memória agora", desc: "Hibernar as abas em segundo plano. Ficam de fora as ativas, fixadas, com som ou com formulário alterado; nada acontece durante um download.", type: "custom", kw: "memória liberar hibernar agora ram", render: () => h("button", { class: "btn", onClick: () => T.panels.hibernateIdle() }, T.icon("moon", 14), "Hibernar abas inativas") }),
     ] },
     { id: "paineis", title: "Painéis", icon: "panel", lead: "O painel lateral e quais atalhos aparecem na barra.", rows: [
       R({ label: "Lado do painel", desc: "A barra de ícones e o painel ficam deste lado.", type: "seg", path: "panelSide", options: [["left", "Esquerda"], ["right", "Direita"]] }),

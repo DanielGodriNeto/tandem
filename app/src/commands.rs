@@ -96,6 +96,8 @@ pub enum UiCommand {
     SessionOpen { id: u64 },
     SessionDelete { id: u64 },
     Hibernate { id: u32 },
+    /// Unloads every background tab that is safe to unload (see `Tabs::free_memory`).
+    FreeMemory,
     SettingsSet { settings: Value },
     BookmarkAdd { url: String, title: String, folder: Option<String> },
     BookmarkRemove { id: u64 },
@@ -152,6 +154,7 @@ impl Model {
             }
             C::SitePref { images, scripts, reset } => return self.site_pref(images, scripts, reset.unwrap_or(false)),
             C::Hibernate { id } => return self.hibernate(id),
+            C::FreeMemory => return self.free_memory(),
             C::Mute { id, muted } => return self.mute(id, muted),
             C::Tile { ids } => return self.tabs.tile_tabs(&ids, &self.settings).err().map(String::from),
             C::TileResize { cols, row } => {
@@ -390,6 +393,16 @@ impl Model {
         None
     }
 
+    fn free_memory(&mut self) -> Option<String> {
+        let downloading = self.downloads.borrow().any_running();
+        let count = self.tabs.free_memory(downloading);
+        match (downloading, count) {
+            (true, _) => Some("Há um download em andamento; nenhuma aba foi hibernada.".into()),
+            (_, 0) => Some("Nenhuma aba pode ser hibernada agora.".into()),
+            _ => None,
+        }
+    }
+
     fn page_command(&mut self, cmd: UiCommand) {
         use UiCommand as C;
         match cmd {
@@ -487,6 +500,7 @@ impl Model {
         self.tabs.set_gestures(self.settings.gestures());
         self.tabs.set_passwords(self.settings.passwords());
         self.tabs.set_https_only(self.settings.https_only());
+        self.sites.borrow_mut().set_default_zoom(self.settings.default_zoom());
         self.sync_blocker();
         if let Some(agent) = &self.agent {
             agent.set_enabled(self.settings.agent_mode());
