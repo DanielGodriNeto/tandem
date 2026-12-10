@@ -207,16 +207,6 @@ pub fn file_path() -> Option<PathBuf> {
     store::path(FILE)
 }
 
-pub fn load() -> Permissions {
-    file_path().map(|f| load_from(&f)).unwrap_or_default()
-}
-
-pub fn save(permissions: &Permissions) {
-    if let Some(file) = file_path() {
-        save_to(&file, permissions);
-    }
-}
-
 /// Deletes the permissions file and its leftovers ("clear on close" with permissions ticked).
 pub fn erase_file() {
     if let Some(file) = file_path() {
@@ -299,10 +289,6 @@ impl<T> Pending<T> {
 
     pub fn first(&self) -> Option<&Prompt> {
         self.items.first().map(|(p, _, _)| p)
-    }
-
-    pub fn is_empty(&self) -> bool {
-        self.items.is_empty()
     }
 }
 
@@ -567,7 +553,7 @@ mod tests {
         assert!(pending.expire(t0 + Duration::from_secs(10), ASK_TTL).is_empty());
         let expired = pending.expire(t0 + ASK_TTL, ASK_TTL);
         assert_eq!(expired.len(), 1);
-        assert!(pending.is_empty());
+        assert!(pending.first().is_none());
         // An unknown id never resolves to anything that could be granted.
         assert!(pending.take(99).is_none());
     }

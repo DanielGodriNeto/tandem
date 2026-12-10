@@ -45,11 +45,6 @@ impl Plan {
     pub fn is_empty(&self) -> bool {
         *self == Self::default()
     }
-
-    /// Does the plan touch the engine's profile (as opposed to Godri's own files)?
-    pub fn needs_engine(&self) -> bool {
-        self.cookies || self.cache || self.history || self.site_data
-    }
 }
 
 /// Which WebView2 data kinds a plan covers (`COREWEBVIEW2_BROWSING_DATA_KINDS` bit flags).
@@ -188,7 +183,6 @@ mod tests {
         let all_but = Plan { cookies: true, cache: true, history: true, site_data: true, permissions: false };
         assert!(!all_but.permissions);
         let only_permissions = Plan { permissions: true, ..Plan::default() };
-        assert!(!only_permissions.needs_engine());
         assert_eq!(engine_kinds(&only_permissions), 0);
     }
 
