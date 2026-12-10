@@ -9,7 +9,7 @@ use crate::store;
 const FILE: &str = "settings.json";
 const SEARCH_ENGINES: &[&str] = &["duckduckgo", "google", "bing", "brave", "startpage"];
 const DEFAULT_SEARCH: &str = "duckduckgo";
-const DEFAULT_HIBERNATE_MINUTES: u64 = 15;
+const DEFAULT_HIBERNATE_MINUTES: u64 = 10;
 const DEFAULT_AGENT_MAX_TABS: usize = 8;
 const MAX_ADBLOCK_ALLOW: usize = 500;
 
@@ -288,7 +288,7 @@ mod tests {
         let s = Settings::default();
         assert_eq!(s.search_engine(), "duckduckgo");
         assert_eq!(s.engine_policy(), EnginePolicy::Auto);
-        assert_eq!(s.hibernate_minutes(), 15);
+        assert_eq!(s.hibernate_minutes(), 10);
         assert!(s.restore_session());
     }
 
@@ -313,9 +313,9 @@ mod tests {
         }));
         assert_eq!(s.search_engine(), "duckduckgo");
         assert_eq!(s.engine_policy(), EnginePolicy::Auto);
-        assert_eq!(s.hibernate_minutes(), 15);
+        assert_eq!(s.hibernate_minutes(), 10);
         assert!(s.restore_session());
-        assert_eq!(settings(json!({"hibernateMinutes": -5})).hibernate_minutes(), 15);
+        assert_eq!(settings(json!({"hibernateMinutes": -5})).hibernate_minutes(), 10);
     }
 
     #[test]

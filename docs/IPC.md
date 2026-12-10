@@ -157,7 +157,7 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
   "showStatusBar": true,
   "searchEngine": "duckduckgo" | "google" | "bing" | "brave" | "startpage",
   "enginePolicy": "auto" | "servo" | "chromium",
-  "hibernateMinutes": 15,            // 0 = never
+  "hibernateMinutes": 10,            // 0 = never
   "autoGroup": true,
   "searchSuggest": false,            // search suggestions: sends what is typed to the search engine; off until the user turns it on
   "showTechDetails": false,          // UI only: engine badge, status bar engine name and memory pill
