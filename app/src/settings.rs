@@ -56,8 +56,17 @@ impl Default for Settings {
 
 impl Settings {
     /// Accepts only a JSON object; anything else yields `None`.
-    pub fn from_value(value: Value) -> Option<Self> {
-        value.is_object().then_some(Self(value))
+    pub fn from_value(mut value: Value) -> Option<Self> {
+        if !value.is_object() {
+            return None;
+        }
+        crate::ai_provider::scrub(&mut value);
+        Some(Self(value))
+    }
+
+    /// The AI model the user chose, or `None` (the default) when none or an invalid one.
+    pub fn ai_provider(&self) -> Option<crate::ai_provider::ProviderConfig> {
+        crate::ai_provider::from_settings(&self.0)
     }
 
     pub fn value(&self) -> &Value {
@@ -352,6 +361,14 @@ mod tests {
     fn adblock_allow_is_capped() {
         let many: Vec<String> = (0..MAX_ADBLOCK_ALLOW + 50).map(|i| format!("h{i}.com")).collect();
         assert_eq!(settings(json!({ "adblockAllow": many })).adblock_allow().len(), MAX_ADBLOCK_ALLOW);
+    }
+
+    #[test]
+    fn ai_provider_is_off_by_default_and_never_keeps_a_key() {
+        assert!(settings(json!({})).ai_provider().is_none());
+        let saved = settings(json!({ "aiProvider": { "kind": "ollama", "model": "llama3", "apiKey": "sk-secret-123" } }));
+        assert!(saved.ai_provider().is_some());
+        assert!(!saved.value().to_string().contains("sk-secret"));
     }
 
     #[test]

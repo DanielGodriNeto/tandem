@@ -4,6 +4,7 @@
 #![windows_subsystem = "windows"]
 
 mod agent;
+mod ai_provider;
 mod blocker;
 mod capture;
 mod chromium_engine;
