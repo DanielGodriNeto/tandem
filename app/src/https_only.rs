@@ -4,27 +4,51 @@
 //! top-level navigation.
 
 use std::net::{IpAddr, Ipv4Addr};
+use std::time::{Duration, Instant};
 
 use url::{Host, Url};
 
-/// Remembers the last upgrade of one tab so a site that sends the user back to `http://`
-/// (or has no HTTPS at all) cannot trap it in a loop: the same address is upgraded once, and
-/// asking for it again opens it as typed.
+/// How long after an upgrade an `http://` request for the same address counts as the site
+/// bouncing the tab back (a redirect), not as the user asking for plain HTTP.
+const BOUNCE_WINDOW: Duration = Duration::from_secs(10);
+
+/// What to do with one top-level navigation.
+#[derive(Debug, PartialEq, Eq)]
+pub enum Verdict {
+    /// Let it through as it is.
+    Pass,
+    /// Cancel it and open this `https://` address instead.
+    Upgrade(String),
+    /// Cancel it: the site just sent the tab from `https://` back to `http://`.
+    Block,
+}
+
+/// Remembers the last upgrade of one tab. A site that answers the `https://` address with a
+/// redirect back to `http://` is blocked (no silent downgrade, no loop). Only when the user
+/// asks for the same `http://` address again, after the window, does it open as typed.
 #[derive(Debug, Default)]
 pub struct Upgrader {
-    last: Option<String>,
+    last: Option<(String, Instant)>,
 }
 
 impl Upgrader {
-    /// The `https://` address to open instead of `next`, or `None` to let `next` through.
-    pub fn upgrade(&mut self, next: &str) -> Option<String> {
-        let target = https_for(next)?;
-        if self.last.as_deref() == Some(next) {
-            self.last = None;
-            return None;
+    pub fn decide(&mut self, next: &str) -> Verdict {
+        self.decide_at(next, Instant::now())
+    }
+
+    fn decide_at(&mut self, next: &str, now: Instant) -> Verdict {
+        let Some(target) = https_for(next) else { return Verdict::Pass };
+        if let Some((address, at)) = &self.last {
+            if address == next {
+                if now.duration_since(*at) < BOUNCE_WINDOW {
+                    return Verdict::Block;
+                }
+                self.last = None;
+                return Verdict::Pass;
+            }
         }
-        self.last = Some(next.to_string());
-        Some(target)
+        self.last = Some((next.to_string(), now));
+        Verdict::Upgrade(target)
     }
 }
 
@@ -90,19 +114,38 @@ mod tests {
     }
 
     #[test]
-    fn the_same_address_is_upgraded_only_once() {
+    fn a_redirect_back_to_http_is_blocked_not_let_through() {
         let mut up = Upgrader::default();
-        assert_eq!(up.upgrade("http://example.com/").as_deref(), Some("https://example.com/"));
-        assert_eq!(up.upgrade("http://example.com/"), None);
-        assert_eq!(up.upgrade("http://example.com/").as_deref(), Some("https://example.com/"));
+        let t0 = Instant::now();
+        assert_eq!(up.decide_at("http://example.com/", t0), Verdict::Upgrade("https://example.com/".into()));
+        assert_eq!(up.decide_at("https://example.com/", t0), Verdict::Pass);
+        for secs in [1, 3, 9] {
+            assert_eq!(up.decide_at("http://example.com/", t0 + Duration::from_secs(secs)), Verdict::Block, "{secs}s");
+        }
+    }
+
+    #[test]
+    fn asking_again_later_opens_the_address_as_typed() {
+        let mut up = Upgrader::default();
+        let t0 = Instant::now();
+        assert!(matches!(up.decide_at("http://example.com/", t0), Verdict::Upgrade(_)));
+        assert_eq!(up.decide_at("http://example.com/", t0 + Duration::from_secs(30)), Verdict::Pass);
+        assert!(matches!(up.decide_at("http://example.com/", t0 + Duration::from_secs(31)), Verdict::Upgrade(_)), "back to upgrading");
     }
 
     #[test]
     fn a_different_address_is_upgraded_again() {
         let mut up = Upgrader::default();
-        assert!(up.upgrade("http://a.example/").is_some());
-        assert!(up.upgrade("http://b.example/").is_some());
-        assert_eq!(up.upgrade("https://b.example/"), None);
-        assert!(up.upgrade("http://b.example/").is_none());
+        assert!(matches!(up.decide("http://a.example/"), Verdict::Upgrade(_)));
+        assert!(matches!(up.decide("http://b.example/"), Verdict::Upgrade(_)));
+        assert_eq!(up.decide("https://b.example/"), Verdict::Pass);
+    }
+
+    #[test]
+    fn odd_hosts_are_classified_correctly() {
+        for url in ["http://localhost./", "http://LOCALHOST/", "http://2130706433/", "http://0x7f.0.0.1/", "http://[::ffff:192.168.1.1]/", "http://[::ffff:7f00:1]/", "http://3232235777/"] {
+            assert_eq!(https_for(url), None, "{url}");
+        }
+        assert_eq!(https_for("http://example.com./").as_deref(), Some("https://example.com./"));
     }
 }

@@ -11,6 +11,7 @@ use winit::window::Window;
 use crate::blocker::{Blocker, Notifier, PageGuard};
 use crate::downloads::{claim_fails, Downloads};
 use crate::engine::{Bounds, Engine, EngineKind};
+use crate::https_only::{Upgrader, Verdict};
 use crate::gesture::ViewRole;
 use crate::site_prefs::SitePrefs;
 use crate::UserEvent;
@@ -93,7 +94,7 @@ fn with_gestures(
 /// Decides each top-level navigation: agent views stay inside the agent rules; normal tabs
 /// with "only HTTPS" on hand an `http://` address back to the core as its `https://` twin.
 fn navigation_handler(role: ViewRole, view_id: u64, https_only: Rc<Cell<bool>>, proxy: EventLoopProxy<UserEvent>) -> impl Fn(String) -> bool + 'static {
-    let upgrader = RefCell::new(crate::https_only::Upgrader::default());
+    let upgrader = RefCell::new(Upgrader::default());
     move |next| {
         if role == ViewRole::Agent {
             return crate::agent::rules::allows_navigation(&next);
@@ -101,12 +102,16 @@ fn navigation_handler(role: ViewRole, view_id: u64, https_only: Rc<Cell<bool>>, 
         if role != ViewRole::Tab || !https_only.get() {
             return true;
         }
-        match upgrader.borrow_mut().upgrade(&next) {
-            Some(secure) => {
+        match upgrader.borrow_mut().decide(&next) {
+            Verdict::Pass => true,
+            Verdict::Upgrade(secure) => {
                 let _ = proxy.send_event(UserEvent::HttpsUpgrade(view_id, secure));
                 false
             }
-            None => true,
+            Verdict::Block => {
+                let _ = proxy.send_event(UserEvent::HttpsBounced);
+                false
+            }
         }
     }
 }
