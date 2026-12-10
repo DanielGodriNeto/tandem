@@ -95,3 +95,12 @@ Em série, por disputarem `tabs.rs`, `settings.js` ou `webview2_ext.rs`: M2, P4.
 - A nota automática por pixel é pouco confiável: o WhatsApp saiu verde por engano. A coluna "Final" foi corrigida à mão.
 - Cada página foi medida uma vez. Detalhes em `docs/COMPAT-SERVO.md`.
 - O compat.ps1 também depende de `~/.claude/scripts/stealth-run.ps1`, fora do repo.
+
+### 2026-12-10: M2 (S) e P4.2 (entregue)
+- M2: `memoryCeilingMb` (padrão 2048, 0 desliga), `hibernate::plan` (descarga por tempo e por pressão de memória, uma aba por tick), proteção de abas com som e durante downloads, e sinal de formulário sujo por script de página com nonce próprio e `Engine::form_dirty`.
+- P4.2: sonda pós-carga do Servo. Cai para o Chromium se a página abre em branco, recusa o navegador (só em páginas curtas) ou precisa de MediaSource.
+- Revisão: o script injetado guarda a própria referência de `window.ipc.postMessage` (a página não lê o nonce trocando a função); frases de recusa só valem em página curta, para um artigo não cair para o Chromium.
+- Pulado: a camada de probabilidade por host do M2, que guarda histórico por site (dado pessoal), à espera de decisão do dono; os sinais de console e de "sem desenho" do P4.2; o campo do teto na UI.
+- Incidente: num teste manual anterior o `session.json` real em %APPDATA% foi reescrito. Nenhum código commitado nesta série lê ou grava o APPDATA real; os testes novos são puros. Abrir o app só com APPDATA isolado.
+- Limite conhecido: `memory::app_megabytes` mede só o processo do Tandem, não os processos do WebView2, então o teto vale mais para abas Servo.
+- Testes: 475 passam, 0 falham, 2 ignorados.
