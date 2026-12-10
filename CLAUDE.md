@@ -20,3 +20,14 @@
 - Abrir: `$env:TANDEM_DEVTOOLS_PORT='9335'; ~/.claude/scripts/stealth-run.ps1 -Path target\release\tandem.exe -Args 'https://example.com'` (espere ~15 s).
 - Mexer na UI: `node scripts/ui-drive.mjs <pasta> '[["click","button[aria-label=\"Menu do Tandem\"]"],["wait",800],["shot","menu"]]'` (passos: click, hover, clickxy, hoverxy, type, key, ctrlkey, wait, js, shot). `TARGET=example.com` age numa página.
 - A porta só abre com a variável definida e só em 127.0.0.1. Nunca ligar no uso normal: dá acesso às abas logadas.
+
+## Antes de todo push
+
+- Cada commit é uma unidade lógica e revertível sozinha.
+- Cada commit compila e passa em `cargo test --release -p tandem` isolado. Teste commit por commit antes do merge, não só o HEAD.
+- Docs vão em commit separado do código.
+- Conventional Commits, sem menção a IA.
+- Varredura de segredos e dados pessoais antes do push (o repo é público).
+- Feature entra no main por `merge --no-ff`, para o revert de um merge desfazer a feature inteira.
+- Worktrees ficam em `..\tandem-worktrees\<nome>` e são removidos logo depois do merge.
+- Nunca abrir o app sem `APPDATA` e `WEBVIEW2_USER_DATA_FOLDER` isolados.
