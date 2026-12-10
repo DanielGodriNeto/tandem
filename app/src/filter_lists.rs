@@ -2,13 +2,16 @@
 //! HTTPS, and the checks a list must pass before it replaces the cached copy.
 //! Files live in `%APPDATA%\Tandem\filters\`.
 
+use std::hash::{Hash, Hasher};
 use std::os::windows::process::CommandExt;
 use std::path::Path;
 use std::process::Command;
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant, SystemTime};
 
-use crate::blocker::{Lists, Mode};
+use adblock::Engine;
+
+use crate::blocker::{self, Lists, Mode};
 use crate::store;
 
 /// Largest list accepted, in bytes (EasyList is about 2.5 MB).
@@ -124,6 +127,65 @@ pub fn load_cached() -> Lists {
     Lists { ads: cached(ADS), privacy: cached(PRIVACY), ubo: [UBO, UBO_QUICK].into_iter().filter_map(cached).collect(), fallback: FALLBACK.to_string() }
 }
 
+/// Largest engine cache read into memory (a real one is a few MB); a bigger file is deleted unread.
+const MAX_ENGINE_CACHE_BYTES: u64 = 128 * 1024 * 1024;
+
+fn engine_cache_path(mode: Mode) -> Option<std::path::PathBuf> {
+    store::path(&format!("filters/engine-{}.bin", mode.name()))
+}
+
+/// Fingerprint of what the compiled rules depend on: this app version, the bundled
+/// fallback and the size and age of every cached list the mode uses. Any change
+/// (a list was downloaded, the app was updated) makes the old cache stale.
+pub fn cache_key(mode: Mode) -> u64 {
+    let mut hasher = std::collections::hash_map::DefaultHasher::new();
+    env!("CARGO_PKG_VERSION").hash(&mut hasher);
+    FALLBACK.hash(&mut hasher);
+    for source in needed(mode) {
+        let meta = store::path(&format!("filters/{}", source.file)).and_then(|p| std::fs::metadata(p).ok());
+        let stamp = meta.as_ref().and_then(|m| m.modified().ok()).and_then(|t| t.duration_since(SystemTime::UNIX_EPOCH).ok());
+        (source.file, meta.map(|m| m.len()), stamp).hash(&mut hasher);
+    }
+    hasher.finish()
+}
+
+/// Reads the rules compiled earlier, if the file exists and matches `key`.
+/// A missing, stale or corrupt file gives `None` (a corrupt one is deleted).
+fn read_engine_cache(file: &Path, key: u64, mode: Mode) -> Option<Engine> {
+    if std::fs::metadata(file).ok()?.len() > MAX_ENGINE_CACHE_BYTES {
+        let _ = std::fs::remove_file(file);
+        return None;
+    }
+    let bytes = std::fs::read(file).ok()?;
+    let engine = blocker::unpack_cache(&bytes, key, mode);
+    if engine.is_none() {
+        let _ = std::fs::remove_file(file);
+    }
+    engine
+}
+
+fn write_engine_cache(file: &Path, key: u64, mode: Mode, engine: &Engine) {
+    if let Some(dir) = file.parent() {
+        let _ = std::fs::create_dir_all(dir);
+    }
+    let _ = store::write_atomic(file, &blocker::pack_cache(key, mode, engine));
+}
+
+/// Rules for `mode`: from the serialized cache when it is current (fast), otherwise
+/// compiled from the cached lists and saved for the next start. Slow when it compiles.
+pub fn load_engine(mode: Mode) -> Option<Engine> {
+    let file = engine_cache_path(mode);
+    let key = cache_key(mode);
+    if let Some(engine) = file.as_deref().and_then(|f| read_engine_cache(f, key, mode)) {
+        return Some(engine);
+    }
+    let engine = blocker::build_engine(mode, &load_cached())?;
+    if let Some(f) = file.as_deref() {
+        write_engine_cache(f, key, mode, &engine);
+    }
+    Some(engine)
+}
+
 /// One refresh at a time: two of them would share the same `.part` and `.tmp` files.
 static REFRESHING: Mutex<()> = Mutex::new(());
 
@@ -230,5 +292,84 @@ mod tests {
     fn the_bundled_fallback_is_a_valid_rule_file() {
         assert!(FALLBACK.starts_with("[Adblock"));
         assert!(FALLBACK.lines().filter(|l| l.starts_with("||")).count() >= 20);
+    }
+    fn temp_cache(name: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!("tandem-engine-cache-{}-{name}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        dir.join("filters").join("engine-ads.bin")
+    }
+
+    fn small_engine() -> Engine {
+        let lists = Lists { ads: Some("||ads.example.com^\n".into()), fallback: String::new(), ..Lists::default() };
+        blocker::build_engine(Mode::Ads, &lists).unwrap()
+    }
+
+    #[test]
+    fn a_saved_engine_cache_is_read_back() {
+        let file = temp_cache("happy");
+        write_engine_cache(&file, 5, Mode::Ads, &small_engine());
+        let engine = read_engine_cache(&file, 5, Mode::Ads).expect("cache should load");
+        let request = adblock::request::Request::new("https://ads.example.com/a.js", "https://news.example/", "script", "GET").unwrap();
+        assert!(engine.check_network_request(&request).should_block());
+        std::fs::remove_dir_all(file.parent().unwrap().parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn a_missing_engine_cache_is_not_an_error() {
+        let file = temp_cache("missing");
+        assert!(read_engine_cache(&file, 5, Mode::Ads).is_none());
+    }
+
+    #[test]
+    fn an_empty_or_corrupt_engine_cache_is_discarded() {
+        let file = temp_cache("corrupt");
+        write_engine_cache(&file, 5, Mode::Ads, &small_engine());
+        std::fs::write(&file, b"").unwrap();
+        assert!(read_engine_cache(&file, 5, Mode::Ads).is_none());
+        assert!(!file.exists(), "an unusable cache must be removed");
+        write_engine_cache(&file, 5, Mode::Ads, &small_engine());
+        let mut bytes = std::fs::read(&file).unwrap();
+        let mid = bytes.len() / 2;
+        bytes[mid] ^= 0xFF;
+        std::fs::write(&file, bytes).unwrap();
+        assert!(read_engine_cache(&file, 5, Mode::Ads).is_none());
+        assert!(read_engine_cache(&file, 6, Mode::Ads).is_none(), "already removed or stale");
+        std::fs::remove_dir_all(file.parent().unwrap().parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn an_oversized_engine_cache_is_deleted_unread() {
+        let file = temp_cache("oversized");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        let handle = std::fs::File::create(&file).unwrap();
+        handle.set_len(MAX_ENGINE_CACHE_BYTES + 1).unwrap();
+        drop(handle);
+        assert!(read_engine_cache(&file, 5, Mode::Ads).is_none());
+        assert!(!file.exists());
+        std::fs::remove_dir_all(file.parent().unwrap().parent().unwrap()).unwrap();
+    }
+
+    #[test]
+    fn the_cache_key_changes_with_the_mode() {
+        assert_ne!(cache_key(Mode::Trackers), cache_key(Mode::Ads));
+        assert_eq!(cache_key(Mode::Ads), cache_key(Mode::Ads));
+    }
+
+    /// Run by hand with TANDEM_BENCH_LISTS set to a folder holding the four list files, using the ignored-tests and nocapture flags.
+    #[test]
+    #[ignore]
+    fn engine_cache_timing() {
+        let file = temp_cache("timing");
+        let started = Instant::now();
+        let dir = std::path::PathBuf::from(std::env::var_os("TANDEM_BENCH_LISTS").expect("set TANDEM_BENCH_LISTS"));
+        let read = |s: Source| std::fs::read_to_string(dir.join(s.file)).unwrap();
+        let lists = Lists { ads: Some(read(ADS)), privacy: Some(read(PRIVACY)), ubo: vec![read(UBO), read(UBO_QUICK)], fallback: String::new() };
+        let engine = blocker::build_engine(Mode::Ads, &lists).unwrap();
+        let compile = started.elapsed();
+        write_engine_cache(&file, 1, Mode::Ads, &engine);
+        let started = Instant::now();
+        assert!(read_engine_cache(&file, 1, Mode::Ads).is_some());
+        println!("compile {compile:?}, cache load {:?}, file {} bytes", started.elapsed(), std::fs::metadata(&file).unwrap().len());
+        std::fs::remove_dir_all(file.parent().unwrap().parent().unwrap()).unwrap();
     }
 }

@@ -123,6 +123,43 @@ pub fn build_engine(mode: Mode, lists: &Lists) -> Option<Engine> {
     Some(engine)
 }
 
+const CACHE_MAGIC: &[u8; 4] = b"TEC1";
+const CACHE_HEADER: usize = 4 + 8 + 1;
+
+fn mode_byte(mode: Mode) -> u8 {
+    match mode {
+        Mode::Off => 0,
+        Mode::Trackers => 1,
+        Mode::Ads => 2,
+    }
+}
+
+/// Wraps compiled rules with a header naming the lists (`key`) and the mode they came from.
+pub fn pack_cache(key: u64, mode: Mode, engine: &Engine) -> Vec<u8> {
+    let payload = engine.serialize();
+    let mut out = Vec::with_capacity(CACHE_HEADER + payload.len());
+    out.extend_from_slice(CACHE_MAGIC);
+    out.extend_from_slice(&key.to_le_bytes());
+    out.push(mode_byte(mode));
+    out.extend_from_slice(&payload);
+    out
+}
+
+/// Rebuilds the rules from `pack_cache` bytes. `None` for a foreign, stale (other `key`
+/// or mode), truncated or corrupt file: the caller then compiles from the lists.
+pub fn unpack_cache(bytes: &[u8], key: u64, mode: Mode) -> Option<Engine> {
+    let (head, payload) = bytes.split_at_checked(CACHE_HEADER)?;
+    if &head[..4] != CACHE_MAGIC || head[4..12] != key.to_le_bytes() || head[12] != mode_byte(mode) || mode == Mode::Off {
+        return None;
+    }
+    let mut engine = Engine::default();
+    engine.deserialize(payload).ok()?;
+    if mode == Mode::Ads {
+        engine.use_resources(crate::scriptlets::resources());
+    }
+    Some(engine)
+}
+
 struct Inner {
     mode: Mode,
     /// Hosts where the blocker is off (the host and its subdomains).
@@ -409,6 +446,38 @@ mod tests {
         let lists = Lists { ads: Some(text.into()), privacy: None, fallback: String::new(), ..Lists::default() };
         b.install(mode, build_engine(mode, &lists).unwrap());
         b
+    }
+
+    #[test]
+    fn cached_rules_block_like_the_compiled_ones() {
+        let engine = build_engine(Mode::Ads, &lists()).unwrap();
+        let bytes = pack_cache(7, Mode::Ads, &engine);
+        let b = Blocker::default();
+        b.configure(Mode::Ads, HashSet::new());
+        b.install(Mode::Ads, unpack_cache(&bytes, 7, Mode::Ads).unwrap());
+        assert!(b.blocks("https://ads.example.com/x.js", "https://news.example/", Kind::Script));
+        assert!(!b.blocks("https://good.example/x.js", "https://news.example/", Kind::Script));
+    }
+
+    #[test]
+    fn a_cache_for_other_lists_or_mode_is_refused() {
+        let bytes = pack_cache(7, Mode::Ads, &build_engine(Mode::Ads, &lists()).unwrap());
+        assert!(unpack_cache(&bytes, 8, Mode::Ads).is_none(), "lists changed");
+        assert!(unpack_cache(&bytes, 7, Mode::Trackers).is_none(), "mode changed");
+        assert!(unpack_cache(&bytes, 7, Mode::Off).is_none());
+    }
+
+    #[test]
+    fn empty_truncated_and_corrupt_caches_are_refused() {
+        let bytes = pack_cache(7, Mode::Ads, &build_engine(Mode::Ads, &lists()).unwrap());
+        assert!(unpack_cache(&[], 7, Mode::Ads).is_none());
+        assert!(unpack_cache(&bytes[..5], 7, Mode::Ads).is_none());
+        assert!(unpack_cache(&bytes[..bytes.len() / 2], 7, Mode::Ads).is_none());
+        let mut flipped = bytes.clone();
+        let mid = flipped.len() / 2;
+        flipped[mid] ^= 0xFF;
+        assert!(unpack_cache(&flipped, 7, Mode::Ads).is_none());
+        assert!(unpack_cache(b"garbage garbage garbage", 7, Mode::Ads).is_none());
     }
 
     fn names(items: &[&str]) -> Vec<String> {
