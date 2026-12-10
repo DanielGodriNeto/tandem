@@ -162,6 +162,18 @@ impl Settings {
         self.0.get("httpsOnly").and_then(Value::as_bool).unwrap_or(false)
     }
 
+    /// What to erase when the app quits. Opt-in: `None` unless `clearOnClose.enabled` is exactly
+    /// `true` and at least one kind of data is chosen.
+    pub fn clear_on_close(&self) -> Option<crate::clear_on_close::Plan> {
+        let section = self.0.get("clearOnClose")?;
+        if section.get("enabled").and_then(Value::as_bool) != Some(true) {
+            return None;
+        }
+        let flag = |name: &str| section.get(name).and_then(Value::as_bool).unwrap_or(false);
+        let plan = crate::clear_on_close::Plan { cookies: flag("cookies"), cache: flag("cache"), history: flag("history"), site_data: flag("siteData"), permissions: flag("permissions") };
+        (!plan.is_empty()).then_some(plan)
+    }
+
     /// Where a new tab opens: `end` (default) or `afterActive`.
     pub fn new_tab_at(&self) -> crate::tab_policy::NewTabAt {
         crate::tab_policy::NewTabAt::parse(self.0.get("newTabAt").and_then(Value::as_str))

@@ -7,6 +7,7 @@ mod agent;
 mod blocker;
 mod capture;
 mod chromium_engine;
+mod clear_on_close;
 mod clipboard;
 mod closed;
 mod commands;
