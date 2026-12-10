@@ -63,6 +63,10 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
 | `hibernate` | `id` | unload engine now, keep tab |
 | `agent_resume` | `id` | the human hands an agent tab back ("Devolver para a IA") |
 | `agent_stop` | | "Parar IA": revoke the agent until restart, rotate the token |
+| `ai_provider_set` | `kind, base_url?, model` | chooses the AI model: `kind` is `ollama`, `lmstudio`, `openai` (any OpenAI-compatible API) or `anthropic`; empty `base_url` means the provider default; remote hosts need `https`, `http` only to this computer. Refusal comes as a toast; nothing changes. See docs/AI-PROVIDER.md |
+| `ai_provider_clear` | | back to the default: no AI model |
+| `ai_key_set` | `kind, key` | saves the key of `kind` in the Windows Credential Manager. It is never sent back; the toast is fixed text |
+| `ai_key_clear` | `kind` | deletes that key |
 | `permission_answer` | `id, allow, remember?` | answers the site permission prompt `id` (`state.permissionPrompt`). Without an answer, within 45 s, or when the tab closes, the request is denied. `remember` is honoured only for http(s) origins |
 | `permission_revoke` | `origin, kind?` | forgets a remembered decision; without `kind`, all of the origin's. An unknown `kind` is ignored |
 | `permission_revoke_all` | | forgets every remembered site permission |
@@ -143,6 +147,7 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
   "tileLayouts": [{ "id": 1, "name": "…", "workspace": "…", "count": 2 }],   // saved tile layouts
   "memory": { "appMB": 480, "liveTabs": 3, "hibernatedTabs": 2 },
   "agent": { "enabled": true, "active": true },   // enabled: pipe is up; active: not revoked
+  "ai": { "configured": false, "ready": false, "kind": null, "baseUrl": null, "model": null, "needsKey": false, "keyHints": { "openai": "••••1234" } },   // never a key, only masks
   "permissionPrompt": null,     // or { id, origin, kind: "camera"|"microphone"|"geolocation"|"notifications"|"clipboard", canRemember }
   "permissions": [],            // remembered decisions: [{ origin, kind, decision: "allow"|"block" }]
   "site": { "host": "example.com", "zoom": 1.25, "images": true, "scripts": true, "scriptsSupported": true },   // page actions of the active tab; zoom is null when unset
