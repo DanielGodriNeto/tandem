@@ -4,6 +4,7 @@
 mod approvals;
 pub mod cli;
 mod exec;
+pub mod guard;
 pub mod log;
 pub mod pipe;
 pub mod proto;
