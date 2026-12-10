@@ -13,7 +13,7 @@
     const last = keys.pop();
     keys.reduce((o, k) => o[k], obj)[last] = v;
   }
-  const keyOf = () => JSON.stringify([S.settings(), S.get().groups.map((g) => g.name)]);
+  const keyOf = () => JSON.stringify([S.settings(), S.get().groups.map((g) => g.name), S.get().permissions]);
 
   function set(path, v) {
     S.updateSettings((s) => setIn(s, path, v));
@@ -321,6 +321,17 @@
     return wrap;
   }
 
+  /* Site permissions the user chose to remember; revoking goes back to asking. */
+  const PERM_KIND = { camera: "Câmera", microphone: "Microfone", geolocation: "Localização", notifications: "Notificações", clipboard: "Área de transferência" };
+  function permissionsCtl() {
+    const list = S.get().permissions || [];
+    if (!list.length) return h("div", { class: "mono-note" }, "Nenhuma decisão guardada. O Godri sempre pergunta antes de liberar câmera, microfone, localização, notificações ou área de transferência.");
+    const rows = list.map((e) => h("div", { class: "ed eng" },
+      h("span", null, h("span", { class: "mono" }, e.origin), " ", h("b", null, PERM_KIND[e.kind] || e.kind), ": ", e.decision === "allow" ? "permitido" : "bloqueado"),
+      h("button", { class: "btn sm", "aria-label": "Esquecer " + (PERM_KIND[e.kind] || e.kind) + " em " + e.origin, onClick: () => send("permission_revoke", { origin: e.origin, kind: e.kind }) }, "Revogar")));
+    return h("div", { class: "list-ed" }, rows, h("div", { class: "ed" }, h("button", { class: "btn", onClick: () => send("permission_revoke_all") }, "Revogar todas")));
+  }
+
   function aboutCtl() {
     return h("div", { style: { display: "grid", gap: ".875rem", width: "100%" } },
       h("div", { style: { display: "flex", gap: ".875rem", alignItems: "center" } }, h("div", { class: "about-mark" }), h("div", null, h("b", { style: { fontSize: "1.125rem", fontFamily: "var(--font-display)" } }, "Godri"), h("div", { class: "sub", style: { color: "var(--text-3)" } }, "Navegador híbrido: Servo e Chromium lado a lado."))),
@@ -399,6 +410,7 @@
       R({ label: "Salvar e preencher senhas", desc: "O Chromium oferece salvar a senha ao entrar num site e preenche depois. As senhas ficam neste computador, cifradas pelo Windows; o Godri não as lê nem as envia. Só abas Chromium suas: abas da IA e painéis nunca preenchem.", type: "toggle", path: "passwords", kw: "senha password autofill preencher salvar login" }),
       R({ label: "Só HTTPS", desc: "Abre páginas http:// da web como https://. Endereços locais, redes internas e portas explícitas (como localhost:3000) ficam como estão. Se o site não tiver HTTPS, digite o endereço de novo para abri-lo como http. Vale só para abas Chromium.", type: "toggle", path: "httpsOnly", kw: "https http seguro criptografia upgrade só https" }),
       R({ label: "Limpar ao fechar", desc: "Desligado por padrão. Ao fechar o Godri, apaga o que você marcar. Se o motor não terminar a tempo, a limpeza acontece na próxima abertura, antes de qualquer aba carregar. Não roda se outro Godri estiver aberto no mesmo perfil. Senhas salvas e preenchimento nunca são apagados.", type: "custom", col: true, kw: "limpar ao fechar cookies cache apagar sair privacidade", render: clearOnCloseCtl }),
+      R({ label: "Permissões dos sites", desc: "Câmera, microfone, localização, notificações e área de transferência. O padrão é perguntar; só aparece aqui o que você pediu para lembrar. Limpar ao fechar só apaga isto se você marcar a opção.", type: "custom", col: true, kw: "permissões permissao camera microfone localizacao notificacoes clipboard revogar sites", render: permissionsCtl }),
       R({ label: "Histórico de navegação", desc: "Apaga todas as páginas visitadas. Não dá para desfazer.", type: "custom", kw: "limpar clear history", render: privacyCtl }),
       R({ label: "Ícones dos sites", desc: "Os favicons vêm do DuckDuckGo (icons.duckduckgo.com), que recebe o domínio de cada site que você abre. O clima, se ativo, envia a cidade ao Open-Meteo.", type: "info" }),
     ] },

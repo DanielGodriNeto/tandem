@@ -228,6 +228,7 @@ pub fn erase_file() {
 
 /// A question shown to the user: which site wants what.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
 pub struct Prompt {
     pub id: u64,
     pub origin: String,
@@ -457,6 +458,13 @@ mod tests {
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir.join("permissions.json")
+    }
+
+    #[test]
+    fn prompt_serializes_with_the_names_the_ui_reads() {
+        let prompt = Prompt { id: 3, origin: "https://a.com".into(), kind: Kind::Camera, can_remember: true };
+        let json = serde_json::to_string(&prompt).unwrap();
+        assert_eq!(json, r#"{"id":3,"origin":"https://a.com","kind":"camera","canRemember":true}"#);
     }
 
     #[test]
