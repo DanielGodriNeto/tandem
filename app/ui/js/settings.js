@@ -427,7 +427,7 @@
         ["chromium", "Sempre Chromium", "Máxima compatibilidade com a web, com mais memória.", "chromium"]] }),
       R({ label: "Mostrar detalhes técnicos", desc: "Mostra o motor da página (Servo ou Chromium) na barra de endereço e na barra de status, e o uso de memória. Desligado, o Godri escolhe o motor sozinho.", type: "toggle", path: "showTechDetails", kw: "motor engine memória chromium servo técnico" }),
       R({ label: "Gestos do mouse", desc: "Segure o botão direito e arraste. Só em abas Chromium; o Servo não tem gestos.", type: "toggle", path: "gestures", kw: "gesto mouse arrastar gesture" }),
-      R({ label: "O que cada gesto faz", desc: "Escolha a ação de cada movimento. Ações iguais em movimentos diferentes são permitidas.", type: "custom", col: true, kw: "gesto mouse arrastar gesture ação voltar avançar recarregar", render: gesturesCtl }),
+      R({ label: "O que cada gesto faz", desc: "Escolha a ação de cada movimento. Ações iguais em movimentos diferentes são permitidas.", type: "custom", col: true, kw: "gesto mouse arrastar gesture ação voltar avançar recarregar", render: gesturesCtl, paths: ["gestureMap"] }),
     ] },
     { id: "privacidade", title: "Privacidade", icon: "shield", lead: "O que o Godri guarda e o que sai da sua máquina.", rows: [
       R({ label: "Bloqueador de anúncios e rastreadores", desc: "Bloqueia pedidos de rede por listas públicas (EasyList e EasyPrivacy), em abas Chromium e Servo. Ao ligar, o Godri baixa as listas por HTTPS e as atualiza toda semana. Em abas Chromium, o modo com anúncios também esconde os espaços vazios que sobram.", type: "seg", path: "adblock", kw: "anuncios ads rastreadores trackers bloqueador adblock privacidade", options: [["off", "Desligado"], ["trackers", "Só rastreadores"], ["ads", "Rastreadores e anúncios"]] }),
@@ -475,6 +475,29 @@
 
   const matches = (r, q) => [r.label, r.desc, r.kw].filter(Boolean).join(" ").toLowerCase().includes(q.toLowerCase());
 
+  /* Settings a category owns: every row with a `path` (or `paths`). Rows that hold the user's own lists (sites, speed dial) have none, so a reset never deletes them. */
+  const defaultAt = (path) => path.split(".").reduce((o, k) => (o == null ? o : o[k]), S.DEFAULT_SETTINGS);
+  const ownedPaths = (c) => [].concat(...c.rows.map((r) => r.paths || (r.path ? [r.path] : []))).filter((p) => defaultAt(p) !== undefined);
+
+  function resetCategory(c) {
+    S.updateSettings((s) => ownedPaths(c).forEach((p) => setIn(s, p, U.clone(defaultAt(p)))));
+    lastKey = keyOf();
+    renderMain(true);
+  }
+
+  /* Two clicks: the first arms the button for a few seconds, the second restores. */
+  function resetBar(c) {
+    if (!ownedPaths(c).length) return null;
+    const btn = h("button", { class: "btn", "data-reset": c.id }, "Restaurar padrões desta categoria");
+    let armed = null;
+    btn.addEventListener("click", () => {
+      if (armed) { clearTimeout(armed); return resetCategory(c); }
+      btn.textContent = "Clique de novo para confirmar";
+      armed = setTimeout(() => { armed = null; btn.textContent = "Restaurar padrões desta categoria"; }, 4000);
+    });
+    return h("div", { class: "srow" }, h("div", { class: "st" }, h("b", null, "Restaurar padrões"), h("span", null, "Volta só as opções desta categoria. Listas suas (sites, atalhos da página inicial, grupos) ficam como estão.")), btn);
+  }
+
   function renderMain(keepScroll) {
     if (!main) return;
     const sc = document.getElementById("internal");
@@ -486,7 +509,7 @@
         secs.length ? secs.map((s) => h("div", { class: "set-sec" }, h("h3", null, s.c.title), s.rows.map(row))) : h("div", { class: "set-empty" }, T.icon("search", 24), h("p", { style: { marginTop: ".5rem" } }, "Nenhuma configuração encontrada.")));
     } else {
       const c = CATS.find((x) => x.id === S.ui.settingsCat) || CATS[0];
-      mount(main, h("h2", null, c.title), c.lead ? h("p", { class: "lead" }, c.lead) : null, h("div", null, c.rows.map(row)));
+      mount(main, h("h2", null, c.title), c.lead ? h("p", { class: "lead" }, c.lead) : null, h("div", null, c.rows.map(row), resetBar(c)));
     }
     if (sc) sc.scrollTop = keepScroll ? keep : 0;
   }
