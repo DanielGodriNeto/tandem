@@ -135,6 +135,16 @@ impl Settings {
         self.0.get("downloadDir").and_then(Value::as_str).map(str::trim).filter(|s| !s.is_empty())
     }
 
+    /// Ask where to save each download; off by default.
+    pub fn ask_download_location(&self) -> bool {
+        self.0.get("askDownloadLocation").and_then(Value::as_bool).unwrap_or(false)
+    }
+
+    /// Show a finished download in its folder; off by default.
+    pub fn reveal_downloads(&self) -> bool {
+        self.0.get("revealDownloads").and_then(Value::as_bool).unwrap_or(false)
+    }
+
     /// Stores `dir` (normalised) as the downloads folder, or clears the choice when `dir` is
     /// `None` or not a valid absolute local path. Returns whether a folder is now set.
     pub fn set_download_dir(&mut self, dir: Option<&str>) -> bool {
@@ -254,6 +264,15 @@ mod tests {
 
     fn settings(v: Value) -> Settings {
         Settings::from_value(v).unwrap()
+    }
+
+    #[test]
+    fn download_prompts_are_off_unless_exactly_true() {
+        assert!(!Settings::default().ask_download_location());
+        assert!(!Settings::default().reveal_downloads());
+        assert!(!settings(json!({"askDownloadLocation": "yes", "revealDownloads": 1})).ask_download_location());
+        let on = settings(json!({"askDownloadLocation": true, "revealDownloads": true}));
+        assert!(on.ask_download_location() && on.reveal_downloads());
     }
 
     #[test]

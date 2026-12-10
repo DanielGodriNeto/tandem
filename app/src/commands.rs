@@ -1,7 +1,5 @@
 //! Commands the UI sends (docs/IPC.md) and how the model applies them.
 
-use std::os::windows::process::CommandExt;
-use std::process::Command;
 
 use serde::Deserialize;
 use serde_json::Value;
@@ -511,12 +509,7 @@ impl Model {
     fn open_download(&self, id: u32) {
         let downloads = self.downloads.borrow();
         let Some(file) = downloads.file_of(id) else { return };
-        // A quote would end the quoted path and let the rest act as extra
-        // explorer arguments; real Windows file names never contain one.
-        if file.contains('"') || !std::path::Path::new(&file).is_absolute() {
-            return;
-        }
-        let _ =Command::new("explorer").raw_arg(format!("/select,\"{file}\"")).spawn();
+        crate::downloads::reveal(file);
     }
 }
 

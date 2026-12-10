@@ -168,6 +168,17 @@ pub fn try_suspend(view: &wry::WebView) {
     let _ = unsafe { core.TrySuspend(&handler) };
 }
 
+/// The memory target for a view: Low while it is out of sight, Normal while it is shown.
+pub fn memory_level(visible: bool) -> wry::MemoryUsageLevel {
+    if visible { wry::MemoryUsageLevel::Normal } else { wry::MemoryUsageLevel::Low }
+}
+
+/// Tells WebView2 to trim the working set of a view that is out of sight (and to stop trimming
+/// when it comes back). Unlike `try_suspend` the page keeps running; it may refuse on old runtimes.
+pub fn apply_memory_level(view: &wry::WebView, visible: bool) {
+    let _ = view.set_memory_usage_level(memory_level(visible));
+}
+
 /// Wakes a suspended page; showing the view does this on its own.
 pub fn resume(view: &wry::WebView) {
     if let Ok(core) = view.webview().cast::<ICoreWebView2_3>() {
@@ -756,6 +767,12 @@ fn held(vk: VIRTUAL_KEY) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn only_views_out_of_sight_get_the_low_memory_target() {
+        assert_eq!(memory_level(true), wry::MemoryUsageLevel::Normal);
+        assert_eq!(memory_level(false), wry::MemoryUsageLevel::Low);
+    }
 
     #[test]
     fn contexts_map_to_rule_kinds() {

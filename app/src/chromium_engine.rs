@@ -32,24 +32,43 @@ struct PageInfo {
     hover: Option<String>,
 }
 
+/// The Win32 handle of the app window, 0 when it cannot be read (a dialog then has no owner).
+fn window_hwnd(window: &Window) -> isize {
+    use winit::raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    match window.window_handle().map(|h| h.as_raw()) {
+        Ok(RawWindowHandle::Win32(h)) => h.hwnd.get(),
+        _ => 0,
+    }
+}
+
 /// Download handlers that save into the Downloads folder and track progress.
 fn with_downloads(
     builder: wry::WebViewBuilder,
     downloads: Rc<RefCell<Downloads>>,
     proxy: EventLoopProxy<UserEvent>,
     for_agent: bool,
+    owner: isize,
 ) -> wry::WebViewBuilder {
     let (started, started_proxy) = (downloads.clone(), proxy.clone());
     builder
         .with_download_started_handler(move |url, path| {
-            let name = path.file_name().and_then(|n| n.to_str()).unwrap_or("download").to_string();
+            let mut name = path.file_name().and_then(|n| n.to_str()).unwrap_or("download").to_string();
             if for_agent && !crate::agent::confirm_download(&url, &name) {
                 return false;
+            }
+            let mut dir = started.borrow().dir(path);
+            let ask = !for_agent && started.borrow().ask_location();
+            if ask {
+                // Cancelling the dialog cancels the download. The risky-file check below runs on
+                // the name the user ended up with, so renaming to `.exe` cannot skip it.
+                let Some((chosen_dir, chosen_name)) = crate::folder_picker::save_as(owner, &dir, &name).as_deref().and_then(crate::downloads::split_choice) else {
+                    return false;
+                };
+                (dir, name) = (chosen_dir, chosen_name);
             }
             if !for_agent && crate::risky_download::is_runnable(&name) && !crate::risky_download::confirm(&url, &name) {
                 return false;
             }
-            let dir = started.borrow().dir(path);
             let Some(target) = started.borrow_mut().start(&url, &dir, &name, claim_fails) else {
                 let _ = started_proxy.send_event(UserEvent::DownloadRefused);
                 return false;
@@ -59,7 +78,12 @@ fn with_downloads(
             true
         })
         .with_download_completed_handler(move |url, path, ok| {
-            downloads.borrow_mut().finish(&url, path.as_deref(), ok);
+            let finished = downloads.borrow_mut().finish(&url, path.as_deref(), ok);
+            if finished && ok && !for_agent && downloads.borrow().reveal_when_done() {
+                if let Some(file) = &path {
+                    crate::downloads::reveal(&file.to_string_lossy());
+                }
+            }
             let _ = proxy.send_event(UserEvent::StateChanged);
         })
 }
@@ -194,7 +218,7 @@ impl ChromiumEngine {
         let guard_proxy = proxy.clone();
         let upgrade_proxy = proxy.clone();
         let view_id = crate::gesture::new_view_id();
-        let builder = with_downloads(crate::extensions::enable(crate::devtools::apply(wry::WebViewBuilder::new())), downloads, proxy, for_agent);
+        let builder = with_downloads(crate::extensions::enable(crate::devtools::apply(wry::WebViewBuilder::new())), downloads, proxy, for_agent, window_hwnd(window));
         let form_dirty = Rc::new(Cell::new(false));
         let load_dirty = form_dirty.clone();
         let navigation = navigation_handler(role, view_id, https_only, upgrade_proxy);
@@ -347,8 +371,16 @@ impl Engine for ChromiumEngine {
     }
 
     fn set_visible(&self, visible: bool) {
-        self.visible.set(visible);
+        let changed = self.visible.replace(visible) != visible;
+        // Back to Normal before the page shows, Low only once it is hidden: the page is never
+        // visible while WebView2 still trims it.
+        if changed && visible {
+            crate::webview2_ext::apply_memory_level(&self.view, true);
+        }
         let _ = self.view.set_visible(visible);
+        if changed && !visible {
+            crate::webview2_ext::apply_memory_level(&self.view, false);
+        }
     }
 
     fn suspend(&self) {
