@@ -30,6 +30,7 @@ mod form_guard;
 mod gesture;
 mod grouping;
 mod hover;
+mod https_only;
 mod http_get;
 mod hibernate;
 mod library;
@@ -139,6 +140,8 @@ pub enum UserEvent {
     DownloadDirPicked(std::path::PathBuf),
     /// An extension package was downloaded, checked and unpacked (or failed); it waits for the user's yes.
     ExtPrepared(Result<ext_install::Prepared, ext_install::InstallError>),
+    /// A Chromium view tried to open an `http://` page while "only HTTPS" is on: the view id and the `https://` address to open instead.
+    HttpsUpgrade(u64, String),
     /// The user picked an unpacked extension folder.
     ExtFolderPicked(std::path::PathBuf),
     /// The installed extensions, for the settings page.
@@ -485,6 +488,7 @@ fn build_model(
         bounds: Cell::new(bounds),
         gestures: Cell::new(settings.gestures()),
         passwords: Cell::new(settings.passwords()),
+        https_only: Rc::new(Cell::new(settings.https_only())),
         downloads: downloads.clone(),
         blocker: blocker.clone(),
         sites: sites.clone(),
@@ -570,6 +574,12 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::Gesture(sender, gesture) => b.page_gesture(sender, gesture),
             UserEvent::ServoMenu { seq, selection } => b.show_servo_menu(seq, selection),
             UserEvent::PageMenuOpen(view_id, placement, goal) => b.page_menu_open(view_id, placement, &goal),
+            UserEvent::HttpsUpgrade(view_id, url) => {
+                if b.model.tabs.upgrade_view(view_id, &url) {
+                    b.push_state();
+                    b.toast("Aberto com HTTPS. Para usar HTTP, digite o endereço de novo.");
+                }
+            }
             UserEvent::DownloadRefused => b.toast("Download cancelado: não há nome livre na pasta Downloads."),
             UserEvent::DownloadDirPicked(path) => {
                 let message = b.model.use_picked_downloads_dir(&path);

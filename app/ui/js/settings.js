@@ -361,6 +361,7 @@
       R({ label: "Sites sem bloqueio", desc: "O bloqueador fica desligado nestes sites e nos subdomínios deles.", type: "custom", col: true, kw: "exceção site liberar permitir adblock", render: allowCtl }),
       R({ label: "Ícones dos sites", desc: "Busca o ícone de cada site no DuckDuckGo. Desligado, mostra a inicial e nada sai da sua máquina.", type: "toggle", path: "remoteFavicons", kw: "favicon icone" }),
       R({ label: "Salvar e preencher senhas", desc: "O Chromium oferece salvar a senha ao entrar num site e preenche depois. As senhas ficam neste computador, cifradas pelo Windows; o Godri não as lê nem as envia. Só abas Chromium suas: abas da IA e painéis nunca preenchem.", type: "toggle", path: "passwords", kw: "senha password autofill preencher salvar login" }),
+      R({ label: "Só HTTPS", desc: "Abre páginas http:// da web como https://. Endereços locais, redes internas e portas explícitas (como localhost:3000) ficam como estão. Se o site não tiver HTTPS, digite o endereço de novo para abri-lo como http. Vale só para abas Chromium.", type: "toggle", path: "httpsOnly", kw: "https http seguro criptografia upgrade só https" }),
       R({ label: "Histórico de navegação", desc: "Apaga todas as páginas visitadas. Não dá para desfazer.", type: "custom", kw: "limpar clear history", render: privacyCtl }),
       R({ label: "Ícones dos sites", desc: "Os favicons vêm do DuckDuckGo (icons.duckduckgo.com), que recebe o domínio de cada site que você abre. O clima, se ativo, envia a cidade ao Open-Meteo.", type: "info" }),
     ] },

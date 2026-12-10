@@ -90,6 +90,27 @@ fn with_gestures(
     })
 }
 
+/// Decides each top-level navigation: agent views stay inside the agent rules; normal tabs
+/// with "only HTTPS" on hand an `http://` address back to the core as its `https://` twin.
+fn navigation_handler(role: ViewRole, view_id: u64, https_only: Rc<Cell<bool>>, proxy: EventLoopProxy<UserEvent>) -> impl Fn(String) -> bool + 'static {
+    let upgrader = RefCell::new(crate::https_only::Upgrader::default());
+    move |next| {
+        if role == ViewRole::Agent {
+            return crate::agent::rules::allows_navigation(&next);
+        }
+        if role != ViewRole::Tab || !https_only.get() {
+            return true;
+        }
+        match upgrader.borrow_mut().upgrade(&next) {
+            Some(secure) => {
+                let _ = proxy.send_event(UserEvent::HttpsUpgrade(view_id, secure));
+                false
+            }
+            None => true,
+        }
+    }
+}
+
 /// Drops ad and tracker requests, hides ad elements and applies the site's choices (images
 /// and scripts off) in normal tabs. Agent tabs and web panels are never filtered.
 fn with_blocking(view: &Rc<wry::WebView>, role: ViewRole, blocker: Arc<Blocker>, sites: Rc<RefCell<SitePrefs>>, info: Rc<RefCell<PageInfo>>, guard: Rc<PageGuard>, proxy: EventLoopProxy<UserEvent>) {
@@ -149,6 +170,7 @@ impl ChromiumEngine {
         blocker: Arc<Blocker>,
         sites: Rc<RefCell<SitePrefs>>,
         autofill: bool,
+        https_only: Rc<Cell<bool>>,
     ) -> wry::Result<Self> {
         let for_agent = role == ViewRole::Agent;
         let first_url = if cookies.is_empty() { url } else { "about:blank" };
@@ -159,12 +181,14 @@ impl ChromiumEngine {
         let key_proxy = proxy.clone();
         let gesture_proxy = proxy.clone();
         let guard_proxy = proxy.clone();
+        let upgrade_proxy = proxy.clone();
         let view_id = crate::gesture::new_view_id();
         let builder = with_downloads(crate::extensions::enable(crate::devtools::apply(wry::WebViewBuilder::new())), downloads, proxy, for_agent);
         let form_dirty = Rc::new(Cell::new(false));
         let load_dirty = form_dirty.clone();
+        let navigation = navigation_handler(role, view_id, https_only, upgrade_proxy);
         let view = with_gestures(builder, role, view_id, gesture_proxy, form_dirty.clone())
-            .with_navigation_handler(move |next| !for_agent || crate::agent::rules::allows_navigation(&next))
+            .with_navigation_handler(navigation)
             .with_url(first_url)
             .with_bounds(to_rect(bounds))
             .with_document_title_changed_handler(move |title| {

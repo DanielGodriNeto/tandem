@@ -148,6 +148,19 @@ impl Tabs {
         self.factory.gestures.set(on);
     }
 
+    /// Turns "only HTTPS" on or off for the open user tabs and the new ones.
+    pub fn set_https_only(&self, on: bool) {
+        self.factory.https_only.set(on);
+    }
+
+    /// Opens `url` in the user tab that owns Chromium view `view_id`. False when none does.
+    pub fn upgrade_view(&mut self, view_id: u64, url: &str) -> bool {
+        let owner = self.tabs.iter().find(|t| t.agent.is_none() && t.engine.as_ref().and_then(|e| e.view_id()) == Some(view_id));
+        let Some(engine) = owner.and_then(|t| t.engine.as_ref()) else { return false };
+        engine.load(url);
+        true
+    }
+
     /// Turns password saving and autofill on or off, in the open user tabs and the new ones.
     pub fn set_passwords(&self, on: bool) {
         self.factory.passwords.set(on);
