@@ -69,3 +69,9 @@ Em série, por disputarem `tabs.rs`, `settings.js` ou `webview2_ext.rs`: M2, P4.
 - Hibernação: páginas Chromium escondidas há 1 min (e sem som) recebem TrySuspend; reabrir a aba ou `eval` chama Resume; descarga total cai de 15 para 10 min. Medido: memória privada de 3 abas (2 escondidas) 482 MB aos 25 s e 338 MB aos 195 s (-30%), CPU ociosa 1,6%. Não é um A/B com a função desligada.
 - Revisão cruzada (verify.ps1) apontou: o tempo ocioso só era carimbado a cada 30 s, então uma aba podia suspender com ~31 s escondida, e abas lado a lado ficavam com carimbo velho. Corrigido: `touch_shown` carimba as abas na tela em `activate`, `untile` e no tick.
 - Limite conhecido: suspender vale mesmo com a hibernação do usuário em 0 (nunca); abas fixadas não são suspensas.
+
+### 2026-12-10: M1 avaliação do agrupamento (entregue)
+- Fixture pública e inventada de 158 abas rotuladas em `app/src/grouping/fixtures/tabs.tsv`; módulo de teste `eval` em `grouping.rs` (precisão, recall e cobertura por grupo, lista de confusões, portões). Nenhum código de produção alterado; a ordem é determinística (BTreeMap).
+- Números: só sementes P 0,925 / R 0,902; treinado (5 dobras) P 0,855 / R 0,922. Portões logo abaixo disso (sementes 0,90/0,85; treinado 0,82/0,88). Meta de 0,90 de precisão após treino ainda não atingida: abas "-" sem rótulo são absorvidas pelos grupos treinados.
+- Testes: 445 passam, 0 falham, 1 ignorado.
+- Fica para o M1b: ampliar a fixture para 300 linhas, varrer `MIN_PROBABILITY` e avaliar o `groups.json`.
