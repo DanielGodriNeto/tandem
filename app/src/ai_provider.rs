@@ -96,15 +96,26 @@ pub struct ProviderConfig {
     pub model: String,
 }
 
+/// Plain HTTP is allowed only to a literal loopback IP (127.0.0.0/8, ::1) or the exact name
+/// `localhost`. Every other name, `*.localhost` and look-alikes included, needs HTTPS: a name
+/// can resolve anywhere. `localhost` is resolved and checked again at connect time
+/// (`pick_loopback`).
 fn is_loopback(host: &Host<&str>) -> bool {
     match host {
-        Host::Domain(name) => {
-            let name = name.to_ascii_lowercase();
-            name == "localhost" || name.ends_with(".localhost")
-        }
+        Host::Domain(name) => name.eq_ignore_ascii_case("localhost"),
         Host::Ipv4(ip) => ip.is_loopback(),
         Host::Ipv6(ip) => ip.is_loopback(),
     }
+}
+
+/// The address to connect to for a plain-HTTP `localhost`: the first of `addrs` (IPv4 first),
+/// but only when there is at least one and every one is loopback. A DNS or hosts-file answer
+/// that points elsewhere gives `None`, so nothing is sent.
+pub fn pick_loopback(addrs: &[std::net::IpAddr]) -> Option<std::net::IpAddr> {
+    if addrs.is_empty() || !addrs.iter().all(std::net::IpAddr::is_loopback) {
+        return None;
+    }
+    addrs.iter().find(|a| a.is_ipv4()).or(addrs.first()).copied()
 }
 
 /// Parses an address. Refuses anything but `https://`, except `http://` to the local machine;
@@ -186,12 +197,32 @@ mod tests {
 
     #[test]
     fn loopback_may_use_http_but_lookalikes_may_not() {
-        for url in ["http://localhost:11434", "http://127.0.0.1:1234", "http://[::1]:8080", "http://x.localhost"] {
+        for url in ["http://localhost:11434", "http://LOCALHOST:1234", "http://127.0.0.1:1234", "http://127.5.6.7", "http://[::1]:8080"] {
             assert!(validate("openai", url, "m").is_ok(), "{url}");
         }
-        for url in ["http://localhost.evil.com", "http://127.0.0.1.evil.com", "http://192.168.1.5:11434", "http://10.0.0.2"] {
+        for url in [
+            "http://localhost.evil.com",
+            "http://localhost.",
+            "http://x.localhost",
+            "http://127.0.0.1.evil.com",
+            "http://192.168.1.5:11434",
+            "http://10.0.0.2",
+            "http://0.0.0.0:11434",
+            "http://[::ffff:8.8.8.8]",
+        ] {
             assert!(validate("openai", url, "m").is_err(), "{url}");
         }
+    }
+
+    #[test]
+    fn localhost_must_resolve_only_to_loopback() {
+        use std::net::IpAddr;
+        let ip = |s: &str| s.parse::<IpAddr>().unwrap();
+        assert_eq!(pick_loopback(&[ip("::1"), ip("127.0.0.1")]), Some(ip("127.0.0.1")));
+        assert_eq!(pick_loopback(&[ip("::1")]), Some(ip("::1")));
+        assert_eq!(pick_loopback(&[ip("127.0.0.1"), ip("203.0.113.9")]), None);
+        assert_eq!(pick_loopback(&[ip("203.0.113.9")]), None);
+        assert_eq!(pick_loopback(&[]), None);
     }
 
     #[test]
