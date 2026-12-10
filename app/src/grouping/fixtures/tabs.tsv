@@ -157,3 +157,151 @@ https://medium.com/@autor/artigo	Uma reflexao sobre habitos	-
 https://www.blogspot.com/post	Meu diario de viagem	-
 https://www.olx.com.br/anuncio/1	Bicicleta usada - OLX	-
 https://www.mundoeducacao.uol.com.br/historia	Resumo de historia do Brasil	-
+https://github.com/tokio-rs/axum/pull/88	Add extractor for typed headers	Dev
+https://github.com/microsoft/vscode/issues/4521	Terminal rendering glitch on resize	Dev
+https://gitlab.com/inventado/app/-/pipelines/77	Pipeline #77 passed	Dev
+https://stackoverflow.com/questions/777/python-list-comprehension	Python list comprehension with condition - Stack Overflow	Dev
+https://docs.rs/tokio/latest/tokio/sync/struct.Mutex.html	Mutex in tokio::sync - Rust	Dev
+https://crates.io/crates/serde_json	serde_json - crates.io: Rust Package Registry	Dev
+https://www.npmjs.com/package/vite	vite - npm	Dev
+https://nodejs.org/api/fs.html	File system | Node.js API documentation	Dev
+https://doc.rust-lang.org/std/collections/struct.HashMap.html	HashMap in std::collections - Rust	Dev
+https://go.dev/doc/effective_go	Effective Go - The Go Programming Language	Dev
+https://react.dev/reference/react/useEffect	useEffect - React	Dev
+https://www.rust-lang.org/learn	Learn Rust - Rust Programming Language	Dev
+https://hub.docker.com/_/redis	redis - Official Image | Docker Hub	Dev
+https://localhost:8080/swagger	Swagger UI - API explorer	Dev
+https://127.0.0.1:5173/	Vite + TS dev server	Dev
+https://cloud.google.com/run/docs	Cloud Run documentation	Dev
+https://developer.chrome.com/docs/devtools	Chrome DevTools - developer documentation	Dev
+https://wiki.archlinux.org/title/Systemd	systemd - ArchWiki Linux	Dev
+https://regex101.com/	regex101: build, test, and debug regex	Dev
+https://www.typescriptlang.org/play	TS Playground - an online editor for exploring TypeScript and JavaScript	Dev
+https://pkg.go.dev/net/http	http package - net/http - Go Packages	Dev
+https://github.com/rust-lang/cargo/blob/master/README.md	cargo/README.md at master	Dev
+https://moodle.ufpr.br/course/view.php?id=9	Curso: Algoritmos I - Moodle UFPR	Faculdade
+https://ava.universidade.edu.br/aula/12	Aula 12 - Sistemas Operacionais	Faculdade
+https://scholar.google.com/scholar?q=naive+bayes	naive bayes - Google Scholar	Faculdade
+https://classroom.google.com/c/xyz789	Google Classroom - Turma de Quimica	Faculdade
+https://www.usp.br/calendario	Calendario academico USP	Faculdade
+https://sigaa.universidade.edu.br/portal	Portal do Discente - Disciplina e Matricula	Faculdade
+https://www.edx.org/learn/data-structures	Data Structures course - edX lecture	Faculdade
+https://ocw.mit.edu/courses/6-006/	Introduction to Algorithms - MIT OpenCourseWare lecture	Faculdade
+https://arxiv.org/abs/1810.04805	BERT pre-training - academic paper artigo	Faculdade
+https://www.scielo.br/j/rbp/a/abc	Artigo: Psicologia escolar - Revista Brasileira (journal)	Faculdade
+https://biblioteca.universidade.edu.br/acervo	Biblioteca - acervo da faculdade	Faculdade
+https://www.khanacademy.org/math/calculus	Calculus - Khan Academy course	Faculdade
+https://moodle.universidade.edu.br/mod/assign/view.php?id=5	Entrega do trabalho de Calculo - Moodle	Faculdade
+https://ufpr.br/vestibular	UFPR - Universidade Federal do Parana	Faculdade
+https://repositorio.universidade.edu.br/tese/12	Tese de mestrado - repositorio institucional (thesis pdf)	Faculdade
+https://edu.example.org/lecture/notes.pdf	Lecture notes week 3 (pdf)	Faculdade
+https://www.overleaf.com/project/1	Relatorio de laboratorio - Overleaf (artigo)	Faculdade
+https://disciplina.universidade.edu.br/prova/3	Prova 3 - Banco de dados	Faculdade
+https://www.linkedin.com/jobs/view/123	Desenvolvedor Junior - LinkedIn vaga	Trabalho
+https://empresa.atlassian.net/jira/browse/PRJ-12	PRJ-12 Corrigir login - Jira	Trabalho
+https://empresa.slack.com/archives/C02	engenharia - Empresa Slack	Trabalho
+https://teams.microsoft.com/l/meetup-join/1	Reuniao semanal - Microsoft Teams meeting	Trabalho
+https://empresa.example/outlook/calendario	Agenda de reunioes - Outlook	Trabalho
+https://www.notion.so/empresa/Roadmap-1	Roadmap do trimestre - Notion	Trabalho
+https://empresa.atlassian.net/wiki/spaces/ENG	Engenharia - Confluence	Trabalho
+https://empresa.gupy.io/jobs/55	Analista de dados - Gupy vaga	Trabalho
+https://meet.google.com/xyz-uvwx-rst	Meet - reuniao com cliente	Trabalho
+https://calendar.google.com/calendar/u/0/r	Calendar - semana de trabalho	Trabalho
+https://www.indeed.com/viewjob?jk=1	Software Engineer - Indeed career	Trabalho
+https://www.catho.com.br/vagas/engenheiro	Vagas de engenheiro - Catho	Trabalho
+https://intranet.empresa.example/rh	Portal do colaborador - Empresa	Trabalho
+https://empresa.example/curriculo	Atualizar curriculo - trabalho	Trabalho
+https://office.example/sheets/q3	Planilha de metas Q3 - Office	Trabalho
+https://app.empresa.example/reuniao/9	Ata da reuniao de planejamento	Trabalho
+https://www.glassdoor.com.br/Vaga/x	Vagas e salarios da empresa - Glassdoor career	Trabalho
+https://www.youtube.com/watch?v=zz1	Melhores momentos do jogo - YouTube	Lazer
+https://www.twitch.tv/outrostreamer	Jogatina ao vivo - Twitch gaming	Lazer
+https://www.netflix.com/browse	Netflix - filmes e series	Lazer
+https://open.spotify.com/playlist/1	Playlist Rock - Spotify musica	Lazer
+https://store.steampowered.com/app/10	Jogo em promocao no Steam game	Lazer
+https://www.reddit.com/r/movies/	r/movies - Reddit filme	Lazer
+https://www.crunchyroll.com/watch/1	Episodio 3 - Crunchyroll anime	Lazer
+https://www.instagram.com/p/def	Reels de humor - Instagram	Lazer
+https://www.tiktok.com/@dancer/video/1	Video divertido - TikTok	Lazer
+https://podcast.example.fm/ep/42	Episodio 42 - Podcast de humor	Lazer
+https://www.imdb.com/title/tt1/	Filme de ficcao - IMDb movie	Lazer
+https://www.youtube.com/watch?v=zz2	Trailer do novo jogo - YouTube video	Lazer
+https://music.youtube.com/watch?v=3	Musica favorita - YouTube Music	Lazer
+https://www.twitch.tv/directory/game/chess	Xadrez - Twitch gaming	Lazer
+https://www.reddit.com/r/anime/	r/anime - Reddit	Lazer
+https://jogo.example/serie/temporada-2	Serie nova na temporada 2 - jogo de cartas	Lazer
+https://www.netflix.com/title/80	Serie documental - Netflix	Lazer
+https://www.spotify.com/br/premium/	Spotify Premium - musica sem anuncios	Lazer
+https://www.deezer.com/br/	Ouvir musica online - Deezer music	Lazer
+https://www.youtube.com/@canal/videos	Canal de jogos - YouTube video gaming	Lazer
+https://www.amazon.com.br/dp/B01	Fone de ouvido bluetooth - Amazon.com.br	Compras
+https://produto.mercadolivre.com.br/MLB-1	Teclado mecanico - preco e frete - Mercado Livre	Compras
+https://shopee.com.br/produto-2	Fone gamer com cupom - Shopee	Compras
+https://pt.aliexpress.com/item/1.html	Oferta relampago - AliExpress produto	Compras
+https://www.magazineluiza.com.br/produto/p/1	Cafeteira eletrica - Magalu preco	Compras
+https://www.walmart.com/ip/1	Walmart price - checkout cart	Compras
+https://www.mercadolivre.com.br/carrinho	Carrinho de compras - Mercado Livre	Compras
+https://loja.exemplo.com.br/frete	Calcule o frete - loja virtual	Compras
+https://www.shop.example/cupom	Cupom de desconto para a loja	Compras
+https://store.example.com/products/shoes	Tenis esportivo - store price	Compras
+https://www.kabum.com.br/produto/2	Monitor com oferta - preco a vista	Compras
+https://www.americanas.com.br/produto/1	Smart TV 50 polegadas - Americanas oferta	Compras
+https://www.casasbahia.com.br/p/1	Geladeira frost free - Casas Bahia produto	Compras
+https://www.zattini.com.br/p/1	Camiseta basica - comprar na Zattini com frete gratis	Compras
+https://www.submarino.com.br/produto/2	Fone sem fio - Submarino desconto	Compras
+https://loja.example/carrinho	Seu carrinho - loja virtual	Compras
+https://www.ebay.com/itm/2	Vintage watch - eBay price	Compras
+https://www.shopify.example/store/cupom	Cupom 10% de desconto - store	Compras
+https://www.amazon.com.br/deals	Ofertas do dia - Amazon	Compras
+https://www.g1.globo.com/economia/	Economia: dolar fecha em alta - g1	Notícias
+https://www.bbc.com/news/world	World news - BBC News	Notícias
+https://www.cnn.com/politics	Politics headlines - CNN	Notícias
+https://www.folha.uol.com.br/mundo/	Mundo - Folha de S.Paulo noticias	Notícias
+https://www.estadao.com.br/economia/	Economia - Estadao noticias	Notícias
+https://www.reuters.com/business/	Business news - Reuters report	Notícias
+https://noticias.uol.com.br/ultimas	Ultimas noticias - UOL	Notícias
+https://oglobo.globo.com/politica/	Politica - O Globo jornal	Notícias
+https://www.nytimes.com/section/politics	Politics news - The New York Times headline	Notícias
+https://www.theguardian.com/uk-news	UK news - The Guardian breaking	Notícias
+https://g1.globo.com/politica/noticia/1	Reportagem sobre a votacao no Congresso - g1	Notícias
+https://www.cnnbrasil.com.br/economia/	Economia - CNN Brasil noticias	Notícias
+https://jornal.exemplo.com.br/agora	Agora: ultimas do jornal	Notícias
+https://www.dw.com/pt-br/noticias	Noticias do mundo - Deutsche Welle report	Notícias
+https://www.bbc.com/portuguese	BBC News Brasil - ultimas noticias	Notícias
+https://www.aljazeera.com/news	Breaking news - Al Jazeera	Notícias
+https://noticias.example.org/economia	Economia e mercado: reportagem especial	Notícias
+https://www.uol.com.br/	UOL - Noticias, esporte, entretenimento	Notícias
+https://www.apnews.com/world	World news headline - AP News	Notícias
+https://exame.com/economia/	Economia - Exame noticia	Notícias
+https://www.correiobraziliense.com.br/politica	Politica - Correio Braziliense jornal	Notícias
+https://www.receita.fazenda.gov.br/	Receita Federal	-
+https://www.bancodobrasil.com.br/	Banco do Brasil - Internet Banking	-
+https://www.itau.com.br/	Itau - conta e cartoes	-
+https://www.sedex.example/prazo	Consulte o prazo de entrega	-
+https://maps.example.com/rota	Rota ate o centro - Mapas	-
+https://www.tempo.example/previsao	Previsao do tempo para a semana	-
+https://www.wikipedia.org/	Wikipedia, a enciclopedia livre	-
+https://translate.example.com/	Tradutor de textos	-
+https://www.tripadvisor.com.br/Hotel-1	Hoteis em Salvador - Tripadvisor	-
+https://www.cvc.com.br/pacotes	Pacotes de viagem - CVC	-
+https://www.ifood.com.br/restaurantes	Restaurantes perto de voce - iFood	-
+https://www.uber.com/br/pt-br/	Peca uma viagem - Uber	-
+https://www.receitas.example/bolo	Bolo de cenoura facil - receitas	-
+https://www.minhavida.example/saude	Dicas de saude e bem-estar	-
+https://www.gov.br/pt-br	Portal gov.br - servicos digitais	-
+https://www.cinemark.com.br/	Programacao do cinema da semana	-
+https://www.zoom.us/join	Entrar na reuniao de familia	-
+https://www.fotos.example/album/1	Album de fotos do aniversario	-
+https://www.horoscopo.example/hoje	Horoscopo do dia	-
+https://www.casa.example/decoracao	Ideias de decoracao para sala	-
+https://www.academia.example/treino	Treino de musculacao semanal	-
+https://www.dentista.example/agenda	Agende sua consulta	-
+https://www.condominio.example/boleto	Segunda via do boleto de condominio	-
+https://www.pets.example/adocao	Adocao de cachorros e gatos	-
+https://www.loteria.example/resultados	Resultado dos concursos de ontem	-
+https://www.idiomas.example/espanhol	Aprenda espanhol rapido	-
+https://www.bike.example/trilhas	Trilhas de bicicleta na regiao	-
+https://www.imoveis.example/venda	Casas a venda no bairro	-
+https://www.cartorio.example/certidao	Certidao de nascimento online	-
+https://www.musicafe.example/igreja	Agenda da paroquia local	-
+https://www.farmacia.example/medicamentos	Farmacia online - medicamentos	-

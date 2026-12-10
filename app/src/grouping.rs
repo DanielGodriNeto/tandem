@@ -547,7 +547,13 @@ mod eval {
     #[test]
     fn fixture_is_well_formed() {
         let all = rows();
-        assert!(all.len() >= 150, "fixture too small: {}", all.len());
+        assert!(all.len() >= 290, "fixture too small: {}", all.len());
+        // Repeated URLs would leak test rows into training across cross-validation folds.
+        let mut urls = BTreeSet::new();
+        for row in &all {
+            let key = row.url.to_lowercase().trim_end_matches('/').to_string();
+            assert!(urls.insert(key), "duplicate fixture url: {}", row.url);
+        }
         let groups: BTreeSet<&str> = all.iter().map(|r| r.label.as_str()).collect();
         for name in SEEDS.iter().map(|(n, _)| *n).chain([NONE]) {
             assert!(groups.contains(name), "no fixture rows for {name}");
@@ -571,12 +577,12 @@ mod eval {
         assert!(report.recall() >= MIN_TRAINED_RECALL, "recall {:.3}", report.recall());
     }
 
-    // Gates sit just under the numbers measured on this fixture (seeds only: P 0.925, R 0.902;
-    // 5-fold trained: P 0.855, R 0.922). Raise them when an improvement lifts the numbers; never lower.
+    // Gates sit just under the numbers measured on the 306-row fixture (seeds only: P 0.958, R 0.936;
+    // 5-fold trained: P 0.881, R 0.980). Raise them when an improvement lifts the numbers; never lower.
     // The target of 0.90 precision after training is not met yet (trained rows absorb unlabelled
     // "-" tabs); the M1b improvements are judged against that gap.
-    const MIN_SEED_PRECISION: f64 = 0.90;
-    const MIN_SEED_RECALL: f64 = 0.85;
-    const MIN_TRAINED_PRECISION: f64 = 0.82;
-    const MIN_TRAINED_RECALL: f64 = 0.88;
+    const MIN_SEED_PRECISION: f64 = 0.93;
+    const MIN_SEED_RECALL: f64 = 0.90;
+    const MIN_TRAINED_PRECISION: f64 = 0.86;
+    const MIN_TRAINED_RECALL: f64 = 0.95;
 }
