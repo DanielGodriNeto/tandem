@@ -351,9 +351,16 @@ impl Gateway {
     /// storage only covers code that runs at once, so timers, promises and event handlers could
     /// slip past it, and the box is what keeps them out. The guard stays as a second line.
     fn eval(&self, id: u32, js: String, page_href: &str) -> Response {
+        if let Some(code) = self.halted() {
+            return Response::err(code);
+        }
         let host = log::host_of(page_href);
         let gate = guard::eval_gate(&host, &js, |question| {
-            let yes = self.ask("Godri: a IA quer executar um script", question);
+            let _one_at_a_time = self.asking.lock();
+            if self.halted().is_some() {
+                return false;
+            }
+            let yes = winsec::confirm("Godri: a IA quer executar um script", question);
             log::append(&Entry { unix: unix_now(), cmd: guard::SideEffect::RunScript.log_word(yes), tab: Some(id), host: &host });
             yes
         });
@@ -363,6 +370,13 @@ impl Gateway {
         };
         if let Some(code) = self.halted() {
             return Response::err(code);
+        }
+        // The box can stay open for minutes: look at the page again, and run only if it is
+        // still exactly where the user saw it.
+        match self.vet_page(id) {
+            Ok(href) if href == page_href => {}
+            Ok(_) => return Response::err("page_changed"),
+            Err(stop) => return stop,
         }
         self.step(Op::Eval { id, js, host, secrets })
     }
