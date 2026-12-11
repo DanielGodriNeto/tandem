@@ -136,3 +136,11 @@
 .net-err{color:var(--danger);font-size:.85em}.net-err:empty{display:none}
 /* Search results: the matched words. */
 .srow .st mark{background:color-mix(in srgb,var(--accent) 35%,transparent);color:inherit;border-radius:.125rem}
+.presets{display:flex;gap:.5rem;flex-wrap:wrap}
+.preset-btn[aria-pressed=true]{border-color:var(--accent-line);background:var(--accent-soft);color:var(--accent-fg)}
+.chains{display:flex;flex-direction:column;gap:.75rem}
+.chain-list{display:flex;flex-direction:column;gap:.375rem}
+.chain-item{display:flex;align-items:center;gap:.75rem}
+.chain-desc{flex:1;min-width:0;color:var(--text-2);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chain-form{display:flex;flex-wrap:wrap;align-items:center;gap:.5rem}
+.chain-steps{display:flex;flex-wrap:wrap;gap:.375rem;flex-basis:100%;color:var(--text-2)}

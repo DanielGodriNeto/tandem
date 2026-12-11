@@ -78,6 +78,7 @@
     const text = el.input.value.trim();
     el.input.blur();
     if (row && row.tab != null) return T.actions.selectTab(row.tab);
+    if (row && row.copy != null) return U.copyText(row.copy).then(() => T.toast.show("Resultado copiado"), () => T.toast.show("Não foi possível copiar"));
     const target = row && row.url ? row.url : text;
     if (row && row.site) S.bumpTyped(row.url);
     else if (U.looksLikeUrl(target)) S.bumpTyped(/^[a-z][a-z0-9+.-]*:\/\//i.test(target) ? target : "https://" + target);
@@ -107,7 +108,13 @@
     return items.filter((i) => i.url !== first.url).map((i) => ({ icon: i.bookmark ? "star" : "history", title: i.title, sub: shortUrl(i.url), url: i.url, site: true, bookmark: i.bookmark, hid: i.historyId }));
   }
 
-  const buildRows = (q, inline) => { const first = firstRow(q, inline); return [first].concat(tabRows(q), T.suggest.rows(q, first), siteRows(coreItems, first)); };
+  /* A calculation goes on top; Enter copies its result. The normal first row follows it. */
+  function calcRows(q) {
+    const result = T.calc.evaluate(q);
+    return result === null ? [] : [{ icon: "bolt", title: "= " + result, sub: "Calculadora · Enter copia o resultado", copy: result }];
+  }
+
+  const buildRows = (q, inline) => { const first = firstRow(q, inline); return calcRows(q).concat([first], tabRows(q), T.suggest.rows(q, first), siteRows(coreItems, first)); };
 
   /* Counts the pick for the core's ranking: the row's address, or the site the completed host belongs to. */
   function reportTyped(row) {

@@ -1,0 +1,72 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"><script src="harness.js"></script>
+<style>iframe{width:900px;height:600px;border:0}</style></head>
+<body>
+<iframe id="f" src="../index.html"></iframe>
+<script>
+// Calculator in the address bar: a pure parser (no eval) and the first suggestion row it produces.
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+T_TEST(async () => {
+  const f = document.getElementById('f');
+  await wait(1500);
+  const w = f.contentWindow, d = f.contentDocument, T = w.T;
+  const ev = (s) => T.calc.evaluate(s);
+
+  // Plain arithmetic and precedence.
+  assert(ev('2+3*4') === '14', '2+3*4 = ' + ev('2+3*4'));
+  assert(ev('(2+3)*4') === '20', 'parentheses');
+  assert(ev('2^3^2') === '512', 'power is right associative: ' + ev('2^3^2'));
+  assert(ev('-3+5') === '2', 'unary minus');
+  assert(ev('10/4') === '2.5', 'division');
+  assert(ev('7%3') === '1', 'remainder: ' + ev('7%3'));
+  assert(ev('0,1+0,2') === '0.3', 'comma decimal and float noise: ' + ev('0,1+0,2'));
+  assert(ev('1.5e3*2') === '3000', 'exponent notation: ' + ev('1.5e3*2'));
+  assert(ev('2 x 3') === '6' && ev('6 ÷ 3') === '2', 'x and ÷ spellings');
+  assert(ev('sqrt(16)+abs(-2)') === '6', 'functions: ' + ev('sqrt(16)+abs(-2)'));
+  assert(ev('50% of 80') === '40', 'percent of: ' + ev('50% of 80'));
+  assert(ev('1/3') === '0.333333333333', 'twelve significant digits: ' + ev('1/3'));
+
+  // Things that are not a calculation stay untouched.
+  ['', ' ', '42', '-5', 'rust', 'g rust', '2+', '(1+2', '1/0', '2**', 'a+b', '1 2', 'alert(1)', 'sqrt(', '10.0.0.1',
+    'github.com', '3.14', '2024-12-11', '11/12/2024', '12-11-2024', '1.2.2024', 'constructor(1)+1', '1-2-3x'].forEach((s) => {
+    const r = ev(s);
+    assert(r === null, JSON.stringify(s) + ' is not a calculation, got ' + r);
+  });
+  // Huge or unbounded results never show.
+  assert(ev('9^9^9') === null, 'overflow is not shown');
+  assert(ev('(((((((((((((((((((((1)))))))))))))))))))))+1') === null, 'nesting is capped');
+
+  // The address bar puts the result on the first row; Enter copies it and does not navigate.
+  const input = d.querySelector('input[aria-label="Endereço ou pesquisa"]');
+  T.addressbar.focus();
+  input.value = '12*12';
+  input.setSelectionRange(5, 5);
+  input.dispatchEvent(new w.InputEvent('input', { inputType: 'insertText', bubbles: true }));
+  await wait(200);
+  const hot = d.querySelector('.sg.hot');
+  assert(hot && hot.textContent.includes('= 144'), 'first row shows the result: ' + (hot && hot.textContent));
+  assert(hot.textContent.includes('Calculadora'), 'row says it is the calculator');
+  assert(!!d.querySelectorAll('.sg')[1], 'the normal search row stays below');
+
+  // Enter copies the result and does not navigate.
+  const sent = [], copied = [];
+  const realSend = T.ipc.send, realCopy = T.util.copyText;
+  T.ipc.send = (c, f) => { sent.push(c); };
+  T.util.copyText = (s) => { copied.push(s); return Promise.resolve(); };
+  input.value = '12*12';
+  input.dispatchEvent(new w.InputEvent('input', { inputType: 'insertText', bubbles: true }));
+  await wait(200);
+  input.dispatchEvent(new w.KeyboardEvent('keydown', { key: 'Enter', bubbles: true, cancelable: true }));
+  await wait(100);
+  T.ipc.send = realSend; T.util.copyText = realCopy;
+  assert(copied.join() === '144', 'Enter copied the result: ' + copied);
+  assert(!sent.includes('navigate'), 'Enter did not navigate: ' + sent);
+
+  // Page text is never parsed as markup.
+  input.value = '1+1';
+  input.dispatchEvent(new w.InputEvent('input', { inputType: 'insertText', bubbles: true }));
+  await wait(200);
+  assert(!d.querySelector('.sugg img, .sugg script'), 'no markup in the list');
+});
+</script>
+</body></html>
