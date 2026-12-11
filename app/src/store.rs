@@ -1,4 +1,4 @@
-//! Disk persistence under `%APPDATA%\Tandem\` (the I/O edge). Pure data
+//! Disk persistence under `%APPDATA%\Godri\` (the I/O edge). Pure data
 //! types live elsewhere; this module only reads and writes JSON files.
 
 use std::path::{Path, PathBuf};
@@ -6,9 +6,20 @@ use std::path::{Path, PathBuf};
 use serde::de::DeserializeOwned;
 use serde::Serialize;
 
+/// Folder name under `%APPDATA%` and `%LOCALAPPDATA%`.
+pub const DIR: &str = "Godri";
+/// The folder the product used before it was renamed; `migrate` moves it to `DIR`.
+pub const LEGACY_DIR: &str = "Tandem";
+
+/// `base\Godri`, unless only `base\Tandem` exists (a migration that failed): then the old
+/// folder stays in use, so the user never sees an empty profile.
+pub fn resolve_dir(base: &Path) -> PathBuf {
+    let (new, old) = (base.join(DIR), base.join(LEGACY_DIR));
+    if !new.exists() && old.is_dir() { old } else { new }
+}
+
 pub fn data_dir() -> Option<PathBuf> {
-    let base = std::env::var_os("APPDATA")?;
-    Some(PathBuf::from(base).join("Tandem"))
+    Some(resolve_dir(Path::new(&std::env::var_os("APPDATA")?)))
 }
 
 /// Full path of a data file.
@@ -58,8 +69,21 @@ mod tests {
     use super::*;
 
     #[test]
+    fn resolve_dir_prefers_new_and_falls_back_to_old_only_when_new_is_missing() {
+        let base = std::env::temp_dir().join(format!("godri-resolve-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&base);
+        std::fs::create_dir_all(&base).unwrap();
+        assert_eq!(resolve_dir(&base), base.join(DIR), "fresh install");
+        std::fs::create_dir_all(base.join(LEGACY_DIR)).unwrap();
+        assert_eq!(resolve_dir(&base), base.join(LEGACY_DIR), "migration failed: keep the old data in use");
+        std::fs::create_dir_all(base.join(DIR)).unwrap();
+        assert_eq!(resolve_dir(&base), base.join(DIR), "both exist: new wins");
+        std::fs::remove_dir_all(&base).unwrap();
+    }
+
+    #[test]
     fn atomic_write_replaces_content_and_leaves_no_temp() {
-        let dir = std::env::temp_dir().join(format!("tandem-store-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("godri-store-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("a.json");
         write_atomic(&file, b"one").unwrap();

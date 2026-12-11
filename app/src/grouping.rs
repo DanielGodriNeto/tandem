@@ -340,8 +340,7 @@ pub fn tokens(url: &str, title: &str) -> Vec<String> {
 // ---- persistence (I/O edge) ----
 
 fn model_path() -> Option<PathBuf> {
-    let base = std::env::var_os("APPDATA")?;
-    Some(PathBuf::from(base).join("Tandem").join("groups.json"))
+    crate::store::path("groups.json")
 }
 
 pub fn load() -> GroupModel {

@@ -47,6 +47,7 @@ mod instance;
 mod library;
 mod list_rules;
 mod memory;
+mod migrate;
 mod omnibox;
 mod model;
 mod net_proxy;
@@ -837,6 +838,7 @@ impl ApplicationHandler<UserEvent> for App {
 
 fn main() -> Result<(), Box<dyn Error>> {
     startup_trace::begin();
+    migrate::run_at_startup();
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args.first().map(String::as_str) == Some("agent") {
         agent::winsec::attach_parent_console();
