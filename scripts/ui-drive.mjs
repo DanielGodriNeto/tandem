@@ -1,4 +1,4 @@
-// Drives a Tandem view over the DevTools port (start the app with TANDEM_DEVTOOLS_PORT=9335).
+// Drives a Godri view over the DevTools port (start the app with GODRI_DEVTOOLS_PORT=9335).
 // usage: node scripts/ui-drive.mjs <outdir> '[["click","#sel"],["shot","name"]]'  env: PORT, TARGET (url substring, default the UI)
 // ["errors"] enables the console and prints "ERRORS <n>": errors and exceptions seen so far (run it first).
 // usage: node viv.mjs <outdir> '<json steps>'  steps: ["shot",name] ["click",css] ["hover",css] ["key",name] ["wait",ms] ["js",expr] ["clickxy",x,y] ["hoverxy",x,y]

@@ -1,5 +1,5 @@
 <#
-  Benchmarks Tandem against the browsers installed on this PC (nothing is downloaded).
+  Benchmarks Godri against the browsers installed on this PC (nothing is downloaded).
   Per browser and page set it measures: cold start to first window, total private working
   set of all the browser's processes (1 tab per page, then 5 tabs at once), and CPU while idle.
 
@@ -8,7 +8,7 @@
    - Windows start minimized without taking focus (stealth-run.ps1).
    - Only processes of the run's own process tree, or whose command line holds the run's scratch
      folder, are measured and killed. Your own browsers are never touched.
-  Usage:  scripts/bench.ps1 [-Only tandem-auto,chrome] [-Settle 20] [-IdleSecs 30] [-Out dir]
+  Usage:  scripts/bench.ps1 [-Only godri-auto,chrome] [-Settle 20] [-IdleSecs 30] [-Out dir]
   Output: results.json, results.md and processes.csv (per-process breakdown of the 5-tab runs).
 #>
 param(
@@ -16,8 +16,8 @@ param(
   [int]$Settle = 20,
   [int]$IdleSecs = 30,
   [string]$Out = (Join-Path $PSScriptRoot '..\bench-out'),
-  [string]$Scratch = (Join-Path $env:TEMP 'tandem-bench'),
-  [string]$TandemExe = (Join-Path $PSScriptRoot '..\target\release\tandem.exe')
+  [string]$Scratch = (Join-Path $env:TEMP 'godri-bench'),
+  [string]$GodriExe = (Join-Path $PSScriptRoot '..\target\release\godri.exe')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -39,10 +39,10 @@ function New-Browsers {
   $chrome  = Find-First @("$env:ProgramFiles\Google\Chrome\Application\chrome.exe", "${env:ProgramFiles(x86)}\Google\Chrome\Application\chrome.exe")
   $edge    = Find-First @("${env:ProgramFiles(x86)}\Microsoft\Edge\Application\msedge.exe", "$env:ProgramFiles\Microsoft\Edge\Application\msedge.exe")
   $firefox = Find-First @("$env:ProgramFiles\Mozilla Firefox\firefox.exe", "${env:ProgramFiles(x86)}\Mozilla Firefox\firefox.exe")
-  $tandem  = if (Test-Path $TandemExe) { (Resolve-Path $TandemExe).Path }
+  $godri  = if (Test-Path $GodriExe) { (Resolve-Path $GodriExe).Path }
   $list = @(
-    @{ Name = 'tandem-auto';     Exe = $tandem;  Kind = 'tandem'; Policy = 'auto' },
-    @{ Name = 'tandem-chromium'; Exe = $tandem;  Kind = 'tandem'; Policy = 'chromium' },
+    @{ Name = 'godri-auto';     Exe = $godri;  Kind = 'godri'; Policy = 'auto' },
+    @{ Name = 'godri-chromium'; Exe = $godri;  Kind = 'godri'; Policy = 'chromium' },
     @{ Name = 'vivaldi';         Exe = $vivaldi; Kind = 'chromium' },
     @{ Name = 'chrome';          Exe = $chrome;  Kind = 'chromium' },
     @{ Name = 'edge';            Exe = $edge;    Kind = 'chromium' },
@@ -73,11 +73,11 @@ function Initialize-Launch($b, [string[]]$urls, [string]$dir, [int]$port) {
       Set-Content -Path (Join-Path $dir 'user.js') -Value $prefs
       return @{ Args = "-no-remote -profile $q " + ($urls -join ' '); Env = @{} }
     }
-    'tandem' {
+    'godri' {
       $data = Join-Path $dir 'appdata'
-      New-Item -ItemType Directory -Force (Join-Path $data 'Tandem') | Out-Null
-      Set-Content -Path (Join-Path $data 'Tandem\settings.json') -Value ('{"enginePolicy":"' + $b.Policy + '","restoreSession":false}')
-      $env = @{ APPDATA = $data; LOCALAPPDATA = $data; WEBVIEW2_USER_DATA_FOLDER = (Join-Path $dir 'wv2'); TANDEM_DEVTOOLS_PORT = "$port" }
+      New-Item -ItemType Directory -Force (Join-Path $data 'Godri') | Out-Null
+      Set-Content -Path (Join-Path $data 'Godri\settings.json') -Value ('{"enginePolicy":"' + $b.Policy + '","restoreSession":false}')
+      $env = @{ APPDATA = $data; LOCALAPPDATA = $data; WEBVIEW2_USER_DATA_FOLDER = (Join-Path $dir 'wv2'); GODRI_DEVTOOLS_PORT = "$port" }
       return @{ Args = ($urls -join ' '); Env = $env }
     }
   }
@@ -168,8 +168,8 @@ function Invoke-Run($b, [string]$label, [string[]]$urls, [bool]$idle, [int]$port
     $res.privateMB = [math]::Round(($mem | Measure-Object PrivateMB -Sum).Sum, 0)
     $res.processes = $procs.Count
     if ($b.Kind -ne 'firefox') {
-      # Tandem's own UI is one WebView2 page; Servo tabs are invisible to the debug port.
-      $ui = if ($b.Kind -eq 'tandem') { 1 } else { 0 }
+      # Godri's own UI is one WebView2 page; Servo tabs are invisible to the debug port.
+      $ui = if ($b.Kind -eq 'godri') { 1 } else { 0 }
       $res.tabsOpen = (Get-OpenPages $port).Count - $ui
     }
     if ($idle) { Add-IdleCpu $res $root $dir }
@@ -200,7 +200,7 @@ foreach ($b in (New-Browsers)) {
     @{ Label = 'news'; Urls = @($pages['news']); Idle = $false },
     @{ Label = '5tabs'; Urls = $fiveTabs; Idle = $true }
   )
-  if ($b.Kind -eq 'tandem' -and $b.Policy -eq 'auto') { $plan += @{ Label = 'blank'; Urls = @(); Idle = $true } }
+  if ($b.Kind -eq 'godri' -and $b.Policy -eq 'auto') { $plan += @{ Label = 'blank'; Urls = @(); Idle = $true } }
   foreach ($r in $plan) {
     $port++
     $row = Invoke-Run $b $r.Label $r.Urls $r.Idle $port

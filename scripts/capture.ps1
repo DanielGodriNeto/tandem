@@ -1,4 +1,4 @@
-# Starts tandem.exe off-screen (no focus stolen) and saves a PNG of its window.
+# Starts godri.exe off-screen (no focus stolen) and saves a PNG of its window.
 param([string]$Out, [string[]]$Urls = @(), [int]$Wait = 15)
 
 Add-Type -AssemblyName System.Drawing
@@ -14,11 +14,11 @@ public class Cap {
 
 # Without this, Windows scales the sizes below and the bitmap crops the window.
 [Cap]::SetProcessDPIAware() | Out-Null
-$exe = Join-Path $PSScriptRoot '..\target\release\tandem.exe'
-Stop-Process -Name tandem -Force -ErrorAction SilentlyContinue
+$exe = Join-Path $PSScriptRoot '..\target\release\godri.exe'
+Stop-Process -Name godri -Force -ErrorAction SilentlyContinue
 & "$env:USERPROFILE\.claude\scripts\stealth-run.ps1" -Path (Resolve-Path $exe) -Args ($Urls -join ' ') | Out-Null
 Start-Sleep $Wait
-$p = Get-Process tandem -ErrorAction SilentlyContinue | Select-Object -First 1
+$p = Get-Process godri -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not $p) { Write-Output "EXITED"; exit 1 }
 $h = $p.MainWindowHandle
 [Cap]::SetWindowPos($h, [IntPtr]::Zero, -3000, 0, 1600, 1000, 0x14) | Out-Null
