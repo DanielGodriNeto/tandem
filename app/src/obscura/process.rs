@@ -209,7 +209,7 @@ pub fn spawn(launch: &Launch, profile: Profile) -> io::Result<Running> {
         .stderr(Stdio::null())
         .creation_flags(CREATE_NO_WINDOW)
         .spawn()?;
-    let mut running = Running { child, _job: job, _profile: profile };
+    let running = Running { child, _job: job, _profile: profile };
     // On failure `running` drops: the child is killed, so nothing runs outside the job.
     running._job.add(&running.child)?;
     Ok(running)

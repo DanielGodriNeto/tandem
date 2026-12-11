@@ -13,7 +13,7 @@ use serde_json::{json, Value};
 const MAX_REPLY_BYTES: usize = 4 * 1024 * 1024;
 /// Longest line of the reply head.
 const MAX_HEAD_LINE: u64 = 16 * 1024;
-const CONNECT_TIMEOUT: Duration = Duration::from_millis(500);
+const CONNECT_TIMEOUT: Duration = Duration::from_secs(2);
 /// A page can take a while: Obscura's own navigation limit is 30 s.
 const CALL_TIMEOUT: Duration = Duration::from_secs(60);
 const PROTOCOL_VERSION: &str = "2024-11-05";
