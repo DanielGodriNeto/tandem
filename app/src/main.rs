@@ -8,6 +8,8 @@ mod ai_chat;
 mod ai_http;
 mod ai_provider;
 mod ai_service;
+mod assistant;
+mod assistant_model;
 mod blocker;
 mod capture;
 mod chromium_engine;
@@ -136,6 +138,10 @@ pub enum UserEvent {
     Thumb(u32, Vec<u8>),
     /// A page's answer to the reader-view script: tab id, the page URL asked, JSON text.
     Reader(u32, String, String),
+    /// A tab's text for the assistant: request, tab id, the page URL asked, JSON text.
+    AssistantPage(u64, u32, String, String),
+    /// The assistant's reply for a request: request number and the JSON for `onAssistant`.
+    AssistantAnswer(u64, String),
     /// A command from an AI agent on the pipe (docs/AI-MODE.md).
     Agent(agent::AgentJob),
     /// A PNG of the active page (`None` when the capture failed); `true` when the UI will crop it.
@@ -234,6 +240,8 @@ struct Browser {
     exiting: bool,
     /// Rate limit for gesture-opened tabs.
     gestures: gesture::Gate,
+    /// Pages of the assistant question in progress.
+    assistant: assistant::Collector,
     proxy: EventLoopProxy<UserEvent>,
 }
 
@@ -308,7 +316,7 @@ impl Browser {
         popup_layer::spawn_press_poller(move || {
             let _ = poll_proxy.send_event(UserEvent::PopupPress);
         });
-        let mut browser = Self { window, ui, ui_hwnd, popup_px: Vec::new(), model, saved_session: String::new(), exiting: false, gestures: gesture::Gate::default(), proxy };
+        let mut browser = Self { window, ui, ui_hwnd, popup_px: Vec::new(), model, saved_session: String::new(), exiting: false, gestures: gesture::Gate::default(), assistant: assistant::Collector::default(), proxy };
         browser.lower_ui();
         startup_trace::mark("browser ready");
         browser
@@ -407,6 +415,72 @@ impl Browser {
         self.push_state();
         let script = format!("window.tandem && window.tandem.onReader && window.tandem.onReader({id},{article})");
         let _ = self.ui.evaluate_script(&script);
+    }
+
+    /// Sends the assistant's reply (JSON) to the panel.
+    fn assistant_reply(&self, json: &str) {
+        let _ = self.ui.evaluate_script(&format!("window.tandem && window.tandem.onAssistant && window.tandem.onAssistant({json})"));
+    }
+
+    /// A question from the assistant panel: checks it, asks for consent where needed, then
+    /// asks each tab for its text. Nothing is read from an agent or private tab without consent.
+    fn assistant_ask(&mut self, req: u64, mode: assistant::Mode, ids: &[u32], question: Option<&str>, confirmed: &[u32]) {
+        let question = match assistant::clean_question(mode, question) {
+            Ok(q) => q,
+            Err(message) => return self.assistant_reply(&assistant::error_json(req, message)),
+        };
+        let tabs: Vec<_> = assistant::pick_ids(ids).into_iter().filter_map(|id| self.model.tabs.assistant_tab(id)).collect();
+        if tabs.is_empty() {
+            return self.assistant_reply(&assistant::error_json(req, "Não há aba para ler."));
+        }
+        let ask_first: Vec<(u32, String)> = tabs.iter().filter(|t| assistant::needs_consent(t.agent, t.private) && !confirmed.contains(&t.id)).map(|t| (t.id, t.title.clone())).collect();
+        if !ask_first.is_empty() {
+            return self.assistant_reply(&assistant::consent_json(req, &ask_first));
+        }
+        let readable: Vec<u32> = tabs.iter().filter(|t| t.readable).map(|t| t.id).collect();
+        let skipped: Vec<u32> = tabs.iter().filter(|t| !t.readable).map(|t| t.id).collect();
+        if readable.is_empty() {
+            return self.assistant_reply(&assistant::error_json(req, "Só dá para ler páginas web abertas em abas Chromium (não hibernadas)."));
+        }
+        if !self.assistant.begin(req, mode, question, &readable, skipped, unix_now()) {
+            return self.assistant_reply(&assistant::error_json(req, "Espere a resposta anterior terminar."));
+        }
+        for id in readable {
+            if !self.model.tabs.read_for_assistant(req, id) {
+                self.assistant_page(req, id, "", "");
+            }
+        }
+    }
+
+    /// A tab's text arrived. When the last one is in, the model is asked on a worker thread.
+    fn assistant_page(&mut self, req: u64, id: u32, url: &str, json: &str) {
+        let page = reader::parse(json).and_then(|article| assistant::page_from_article(id, url, &article));
+        let Some(ready) = self.assistant.page(req, id, page, unix_now()) else { return };
+        if ready.pages.is_empty() {
+            self.assistant.finish(req);
+            return self.assistant_reply(&assistant::error_json(req, "Não achei texto para ler nas abas escolhidas."));
+        }
+        let Some(nonce) = assistant::fresh_nonce() else {
+            self.assistant.finish(req);
+            return self.assistant_reply(&assistant::error_json(req, "Não foi possível proteger o pedido; nada foi enviado."));
+        };
+        let proxy = self.proxy.clone();
+        std::thread::spawn(move || {
+            let json = match assistant::answer(ready.mode, &ready.question, &ready.pages, &nonce, assistant_model::ask_model) {
+                Ok(answer) => assistant::done_json(ready.req, &answer, &ready.skipped),
+                Err(error) => assistant::error_json(ready.req, &error.to_string()),
+            };
+            let _ = proxy.send_event(UserEvent::AssistantAnswer(ready.req, json));
+        });
+    }
+
+    /// The model call of `req` ended; shows the reply unless the request was dropped meanwhile.
+    fn assistant_answer(&mut self, req: u64, json: &str) {
+        let wanted = self.assistant.is_current(req);
+        self.assistant.finish(req);
+        if wanted {
+            self.assistant_reply(json);
+        }
     }
 
     /// A capture arrived: save it whole, or give it to the UI to crop or copy.
@@ -525,6 +599,10 @@ impl Browser {
         }
         if let UiCommand::SuggestQuery { text, seq } = &cmd {
             self.model.suggest(text, *seq);
+            return;
+        }
+        if let UiCommand::AssistantAsk { req, mode, ids, question, confirm } = cmd {
+            self.assistant_ask(req, mode, &ids, question.as_deref(), &confirm.unwrap_or_default());
             return;
         }
         let silent = cmd.is_silent();
@@ -686,6 +764,8 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::CaptureDue(id) => b.model.tabs.capture_thumb(id),
             UserEvent::Thumb(id, jpeg) => b.thumb(id, &jpeg),
             UserEvent::Reader(id, url, json) => b.reader_ready(id, &url, &json),
+            UserEvent::AssistantPage(req, id, url, json) => b.assistant_page(req, id, &url, &json),
+            UserEvent::AssistantAnswer(req, json) => b.assistant_answer(req, &json),
             UserEvent::Shot(delivery, png) => b.shot_ready(delivery, png),
             UserEvent::Key(press) => b.page_key(&press),
             UserEvent::TileFocus(id) => {

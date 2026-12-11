@@ -106,7 +106,7 @@ pub fn parse(json: &str) -> Option<Article> {
     })
 }
 
-fn text_of(block: &Block) -> Option<&str> {
+pub fn text_of(block: &Block) -> Option<&str> {
     match block {
         Block::H2 { x } | Block::H3 { x } | Block::P { x } | Block::Li { x } | Block::Quote { x } | Block::Pre { x } => Some(x),
         Block::Img { .. } => None,

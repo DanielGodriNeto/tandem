@@ -117,6 +117,10 @@ pub enum UiCommand {
     SuggestQuery { text: String, seq: u64 },
     DownloadOpen { id: u32 },
     GroupRename { from: String, to: String },
+    /// A question about tabs for the assistant panel. The answer comes back with
+    /// `onAssistant(json)` carrying the same `req`. `confirm` lists agent or private tabs the
+    /// user approved for this request.
+    AssistantAsk { req: u64, mode: crate::assistant::Mode, ids: Vec<u32>, question: Option<String>, confirm: Option<Vec<u32>> },
     /// The human hands an agent tab back.
     AgentResume { id: u32 },
     /// "Parar IA": revoke the agent for this run.
@@ -139,7 +143,7 @@ impl UiCommand {
 
     /// Commands that change nothing the UI shows.
     pub fn is_silent(&self) -> bool {
-        matches!(self, Self::Layout { .. } | Self::Overlay { .. } | Self::PanelLayout { .. } | Self::TileResize { .. } | Self::PageMenuClose)
+        matches!(self, Self::Layout { .. } | Self::Overlay { .. } | Self::PanelLayout { .. } | Self::TileResize { .. } | Self::PageMenuClose | Self::AssistantAsk { .. })
     }
 }
 
@@ -149,6 +153,8 @@ impl Model {
         use UiCommand as C;
         match cmd {
             C::Ready => {}
+            // Needs the event-loop proxy, so `Browser::on_model_command` takes it before this point.
+            C::AssistantAsk { .. } => {}
             C::PermissionAnswer { id, allow, remember } => self.answer_permission(id, allow, remember.unwrap_or(false)),
             C::PermissionRevoke { origin, kind } => self.revoke_permission(&origin, kind.as_deref()),
             C::PermissionRevokeAll => {
@@ -692,6 +698,10 @@ mod tests {
         assert!(parse(r#"{"cmd":"page_menu_pick"}"#).is_none());
         assert!(matches!(parse(r#"{"cmd":"page_menu_close"}"#), Some(UiCommand::PageMenuClose)));
         assert!(UiCommand::PageMenuClose.is_silent());
+        let ask = parse(r#"{"cmd":"assistant_ask","req":4,"mode":"ask","ids":[1,2],"question":"o que?","confirm":[2]}"#);
+        assert!(matches!(&ask, Some(UiCommand::AssistantAsk { req: 4, mode: crate::assistant::Mode::Ask, ids, confirm: Some(c), .. }) if ids == &[1, 2] && c == &[2]));
+        assert!(ask.is_some_and(|c| c.is_silent()));
+        assert!(parse(r#"{"cmd":"assistant_ask","req":1,"mode":"chat","ids":[]}"#).is_none());
         assert!(parse(r#"{"cmd":"page_menu_pick","index":-1}"#).is_none());
         assert!(matches!(parse(r#"{"cmd":"capture_save","png":"AAAA"}"#), Some(UiCommand::CaptureSave { .. })));
         assert!(parse(r#"{"cmd":"capture_save"}"#).is_none());
