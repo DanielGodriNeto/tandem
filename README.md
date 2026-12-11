@@ -1,4 +1,4 @@
-# Tandem
+# Godri
 
 Navegador híbrido em Rust: usa o **Servo** nos sites que ele renderiza bem e troca sozinho para o **Chromium** nos que precisam dele. Interface própria, inspirada em Vivaldi, Firefox e Brave, com hibernação de abas nativa.
 
@@ -12,7 +12,7 @@ Guia de uso em português: [docs/GUIA.md](docs/GUIA.md)
 - [mockup.html](mockup.html): mockup interativo da interface.
 
 - Fase 2 concluída: se o Servo trava ou mostra página vazia, a aba vai sozinha para o Chromium e o site fica lembrado
-  (`%APPDATA%\Tandem\engine-rules.json`); a troca leva os cookies do site junto (login não cai); teclado completo nas abas Servo.
+  (`%APPDATA%\Godri\engine-rules.json`); a troca leva os cookies do site junto (login não cai); teclado completo nas abas Servo.
 
 - Fase 3 concluída (interface estilo Vivaldi + recursos do núcleo):
   - Abas no topo com espaços de trabalho, grupos coloridos e abas fixadas; abas verticais opcionais.
@@ -20,19 +20,19 @@ Guia de uso em português: [docs/GUIA.md](docs/GUIA.md)
   - Página inicial com discagem rápida e widgets; página de configurações com 10 categorias e busca; paleta de comandos (Ctrl+K / F2); tema claro e escuro com cor de destaque.
   - Barra de status com zoom, contagem de abas vivas e hibernadas e uso de memória.
   - Hibernação automática de abas paradas (tempo ajustável); sessão restaurada ao abrir; reabrir aba fechada.
-  - Agrupamento automático: um modelo leve (naive Bayes) sugere o grupo de cada aba e aprende quando você aceita, troca ou recusa (`%APPDATA%\Tandem\groups.json`; desliga em `autoGroup`).
+  - Agrupamento automático: um modelo leve (naive Bayes) sugere o grupo de cada aba e aprende quando você aceita, troca ou recusa (`%APPDATA%\Godri\groups.json`; desliga em `autoGroup`).
   Captura: [docs/fase3-real.png](docs/fase3-real.png).
 
 ## Rodar
 ```
-cargo build --release -p tandem
-target/release/tandem.exe servo.org youtube.com
+cargo build --release -p godri
+target/release/godri.exe servo.org youtube.com
 ```
 Cada argumento abre uma aba. Ctrl+T nova aba, Ctrl+L barra de endereço, Ctrl+K paleta, clique no selo SERVO/CHROMIUM para trocar de motor.
 
 Só a interface, sem o núcleo: `python -m http.server 8765 -d app/ui` e abra `http://localhost:8765/` (modo simulado).
 
-`TANDEM_SNAPSHOT=arquivo.ppm` salva o framebuffer do Servo (ferramentas de captura de janela não enxergam a janela GL filha).
+`GODRI_SNAPSHOT=arquivo.ppm` salva o framebuffer do Servo (ferramentas de captura de janela não enxergam a janela GL filha).
 
 ## Modo IA
 Uma IA (Claude Code, script) controla abas do espaço "Agentes" pelo CLI do próprio exe, por um pipe local com token. Ela devolve o controle quando aparece senha, cartão, captcha ou pagamento. O botão "Parar IA" revoga. Uso e proteções: [docs/AI-MODE.md](docs/AI-MODE.md).

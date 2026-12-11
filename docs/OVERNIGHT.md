@@ -1,5 +1,7 @@
 # Overnight: plano e diário
 
+> **Nota (2026-12-11):** o projeto se chama **Godri**. "Tandem" foi um erro de nome. Os registros abaixo são históricos e mantêm o nome antigo; o que vale hoje está em `HANDOFF-godri.md`.
+
 Ordem combinada com o dono (2026-12-09). Cada fase só começa quando a anterior não tem mais o que melhorar.
 
 1. **Aparência igual ao Vivaldi.** Ícones próprios em SVG (desenho nosso, no estilo do Vivaldi; nunca copiar os arquivos dele), menus, abas (Parte 4A), restos da Parte 3 (segurança).

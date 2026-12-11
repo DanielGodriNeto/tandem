@@ -15,4 +15,4 @@ Barra fina à esquerda. Cada ícone abre um painel que **empurra** a página (n�
 
 Painéis web (Vivaldi Social, Help, Wikipedia): ícone do site; abre o site em versão mobile num painel.
 
-**Tandem hoje:** ícones maiores, logo no topo, sem "personalizar", sem painéis web ligados, sem estados vazios ilustrados. **Fazer:** VIVALDI-GAP #15 + estados vazios + tela "Personalizar" com interruptores.
+**Godri hoje:** ícones maiores, logo no topo, sem "personalizar", sem painéis web ligados, sem estados vazios ilustrados. **Fazer:** VIVALDI-GAP #15 + estados vazios + tela "Personalizar" com interruptores.

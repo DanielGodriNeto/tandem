@@ -10,4 +10,4 @@
 
 **Botões da barra:** painel lateral (F4) · voltar · avançar · recarregar · info do site · campo · ícone de favorito · extensões · perfil.
 
-**Tandem hoje:** lista simples, sem completar no campo, sem sugestões de busca, mostra selo "CHROMIUM". **Fazer:** ver VIVALDI-GAP #4, #5, #6; copiar o cartão de opt-in de sugestões (resolve a questão de privacidade).
+**Godri hoje:** lista simples, sem completar no campo, sem sugestões de busca, mostra selo "CHROMIUM". **Fazer:** ver VIVALDI-GAP #4, #5, #6; copiar o cartão de opt-in de sugestões (resolve a questão de privacidade).

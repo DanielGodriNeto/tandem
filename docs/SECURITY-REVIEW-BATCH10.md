@@ -5,7 +5,7 @@ Result: no confirmed medium or higher finding. Items below are low or unverified
 ## 1. Scriptlets from uBlock lists - OK
 - The adblock 0.13.6 crate renders only registered resources. Each Godri scriptlet is a function-style resource; arguments go through `stringify_arg::<true>` (escapes `"`, `\`, control chars) in resource_storage.rs. Quote escape is not possible. Unknown names produce nothing (app/src/scriptlets.rs:200-218, blocker.rs:446-470 tests).
 - EasyList/EasyPrivacy lose every `##+js(` and `#@#+js(` line (list_rules.rs:6-36, blocker.rs:112-116). Only ublock-filters and quick-fixes (HTTPS-only curl, filter_lists.rs:38-39,77) keep them.
-- Only http/https hosts get a script (blocker.rs:242, host_of), so tandem:// and internal pages get none. The UI view (main.rs:190) never calls on_page_script. Chromium: only ViewRole::Tab (chromium_engine.rs:90). Script is top-frame only (blocker.rs:251).
+- Only http/https hosts get a script (blocker.rs:242, host_of), so godri:// and internal pages get none. The UI view (main.rs:190) never calls on_page_script. Chromium: only ViewRole::Tab (chromium_engine.rs:90). Script is top-frame only (blocker.rs:251).
 - Property chains are regex-limited and `__proto__/prototype/constructor` are refused (scriptlets.rs:14-16). Needles are length-capped (300).
 
 ## Low

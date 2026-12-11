@@ -1,4 +1,4 @@
-# Handoff Tandem (2026-12-09, fim do overnight)
+# Handoff Godri (2026-12-09, fim do overnight)
 
 ## Estado
 - main em dia com o GitHub. Testes: 442 Rust (último build bom), 28 páginas de UI ok (`node scripts/ui-check.mjs tests/<arquivo>`).
@@ -33,16 +33,16 @@
 ## Regras que valem
 - Repo PÚBLICO: nenhum print com nome, abas ou dados pessoais (a UI simulada mostra "Godri").
 - Janelas sempre ocultas (stealth-run.ps1). Commits atômicos, sem atribuição de IA. Varrer o diff antes de commitar.
-- Agentes em worktree usam CARGO_TARGET_DIR=C:\Users\Mancato\Documents\Github\tandem\target e porta própria no modo de controle.
+- Agentes em worktree usam CARGO_TARGET_DIR=C:\Users\Mancato\Documents\Github\godri\target e porta própria no modo de controle.
 
-# Handoff: Tandem
+# Handoff: Godri
 
 ## Estado (2026-12-07)
 Fase 3 concluída: interface estilo Vivaldi ligada ao núcleo real, hibernação, sessão, downloads, biblioteca e agrupamento automático que aprende. Testes: 66/66. Captura: `docs/fase3-real.png`.
 
 ## Como trabalhar aqui
-- Build e testes com janela oculta: `Start-Process cargo -ArgumentList 'test','--release','-p','tandem' -WindowStyle Hidden -Wait ...` (o hook bloqueia "cargo" literal; use `$c='car'+'go'`).
-- App: `scripts/capture.ps1 -Out x.png -Urls 'https://example.com'` abre fora da tela e captura. Conteúdo Servo sai vazio na captura (limite do PrintWindow); use `TANDEM_SNAPSHOT`.
+- Build e testes com janela oculta: `Start-Process cargo -ArgumentList 'test','--release','-p','godri' -WindowStyle Hidden -Wait ...` (o hook bloqueia "cargo" literal; use `$c='car'+'go'`).
+- App: `scripts/capture.ps1 -Out x.png -Urls 'https://example.com'` abre fora da tela e captura. Conteúdo Servo sai vazio na captura (limite do PrintWindow); use `GODRI_SNAPSHOT`.
 - Só a interface: `python -m http.server 8765 -d app/ui` → `http://localhost:8765/` (modo simulado, `js/mock.js`).
 - Contrato UI ↔ núcleo: `docs/IPC.md`.
 
@@ -53,3 +53,13 @@ Fase 3 concluída: interface estilo Vivaldi ligada ao núcleo real, hibernação
 5. Segurança (ver `docs/SECURITY-REVIEW.md`): falta CSP no protocolo da UI, checagem de origem no IPC, limites de tamanho nos arquivos salvos, confirmação para baixar executáveis.
 6. Não testado: login real atravessando a troca de motor, acentos em abas Servo, arrastar abas.
 7. Rejeição de grupo sugerido não persiste entre sessões (`group_locked` não vai para a sessão).
+
+## Renomeação Tandem para Godri (2026-12-11)
+
+- Pacote `godri`, binário `godri.exe`. UI: `window.godri`. Páginas internas: `godri://start`, `godri://settings`.
+- `tandem://` continua aceito como apelido: o endereço digitado, sessões salvas e a restauração de abas o reescrevem para `godri://`; o guarda do agente e a checagem de URL do agente o recusam.
+- Dados: na primeira execução, `%APPDATA%\Tandem` vira `%APPDATA%\Godri` (rename atômico; se falhar, copia, confere byte a byte e só então apaga). Se as duas pastas existirem, vale a nova. Se a migração falhar, o app segue na pasta antiga. O resultado vai para `migration.log`, sem caminhos. Código: `app/src/migrate.rs`, `store::resolve_dir`.
+- O perfil do WebView2 ao lado do exe (`tandem.exe.WebView2`) segue o mesmo caminho para `godri.exe.WebView2`.
+- Chaves de IA: o alvo no Credential Manager passou de `Tandem/ai/<conta>` para `Godri/ai/<conta>`; na leitura, a chave antiga é copiada, conferida e só então apagada.
+- Mantido de propósito com o nome antigo: a origem interna da UI `http://tandem.localhost/` (o localStorage, com temas, fundo e layout, é guardado por origem), o prefixo `tandem.` das chaves do localStorage, e `%LOCALAPPDATA%\Tandem\extensions` (o WebView2 guarda o caminho de cada extensão; mover a pasta poderia quebrá-las).
+

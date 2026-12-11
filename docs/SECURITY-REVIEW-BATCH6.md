@@ -1,9 +1,9 @@
 # Security review, batch 6 (blocker, filter lists, page menu, print, downloads)
 
-Result: no medium or higher finding. `cargo test --release -p tandem` (run hidden): 273 passed, 0 failed.
+Result: no medium or higher finding. `cargo test --release -p godri` (run hidden): 273 passed, 0 failed.
 
 ## Checked and fine
-- filter_lists.rs:70-95: fixed URL consts (no user input in argv, no injection); `--proto =https --proto-redir =https --max-redirs 3 --tlsv1.2 --max-filesize 12 MiB --max-time 60`; `--fail`. Output goes to a fixed `<name>.txt.part` in %APPDATA%\Tandem\filters (file names are consts, no traversal). Content must pass is_valid (UTF-8, header, >=200 rules, no <html) before store::write_atomic. Part file removed on every path.
+- filter_lists.rs:70-95: fixed URL consts (no user input in argv, no injection); `--proto =https --proto-redir =https --max-redirs 3 --tlsv1.2 --max-filesize 12 MiB --max-time 60`; `--fail`. Output goes to a fixed `<name>.txt.part` in %APPDATA%\Godri\filters (file names are consts, no traversal). Content must pass is_valid (UTF-8, header, >=200 rules, no <html) before store::write_atomic. Part file removed on every path.
 - blocker.rs: fail-open when mode Off, engine missing or not built for the mode, URL parse error, page None, poisoned lock. Main-frame load exempt via PageGuard (own navigation) and Servo `is_for_main_frame`. Exceptions match the top page host (and subdomains) only.
 - The Godri UI view (main.rs:176) never gets `with_blocking`; only ViewRole::Tab does (chromium_engine.rs:83). tandem.localhost cannot be blocked. Agent tabs and panels are unfiltered.
 - No panic path found: RefCell borrows in chromium_engine.rs:90 / blocker.rs:240 are short and not re-entrant; RwLock errors handled.

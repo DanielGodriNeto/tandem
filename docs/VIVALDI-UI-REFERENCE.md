@@ -1,4 +1,4 @@
-# Referência de UI do Vivaldi desktop (para o Tandem)
+# Referência de UI do Vivaldi desktop (para o Godri)
 
 Fonte: ajuda oficial. O domínio help.vivaldi.net redireciona para um cadastro. A ajuda atual fica em `help.vivaldi.com`. Todas as URLs abaixo são de lá, salvo aviso.
 Data da pesquisa: 2026-12-09. Imagens são só links, nada foi baixado.

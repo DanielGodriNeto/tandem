@@ -1,11 +1,11 @@
-# Tandem x Vivaldi: diferenças e plano por feature
+# Godri x Vivaldi: diferenças e plano por feature
 
-Data: 2026-12-09. Fontes: print do Vivaldi do usuário e captura do Tandem (YouTube aberto, janela 1600x1000). Recortes com dados pessoais foram removidos; os que ficaram estão em `vivaldi-gap/`.
+Data: 2026-12-09. Fontes: print do Vivaldi do usuário e captura do Godri (YouTube aberto, janela 1600x1000). Recortes com dados pessoais foram removidos; os que ficaram estão em `vivaldi-gap/`.
 
 
 ## Como ler
 
-Cada feature tem: **como deve ficar** (recorte do Vivaldi), **função**, **estado no Tandem**, **como implementar**, **arquivos**, **teste de aceite** e **risco**. Prioridade: P0 = básico de navegador, P1 = cara do Vivaldi, P2 = acabamento.
+Cada feature tem: **como deve ficar** (recorte do Vivaldi), **função**, **estado no Godri**, **como implementar**, **arquivos**, **teste de aceite** e **risco**. Prioridade: P0 = básico de navegador, P1 = cara do Vivaldi, P2 = acabamento.
 
 Arquitetura atual (para as seções "como implementar"):
 - Janela `winit` 0.30 + interface em HTML/JS dentro de um `wry` WebView (`app/ui`), falando com o núcleo Rust por IPC (`docs/IPC.md`).
@@ -13,7 +13,7 @@ Arquitetura atual (para as seções "como implementar"):
 
 ## Lista de diferenças (resumo)
 
-| # | Área | Vivaldi | Tandem hoje | Prioridade |
+| # | Área | Vivaldi | Godri hoje | Prioridade |
 |---|---|---|---|---|
 | 1 | Escala / layout cortado | Tudo cabe na janela | Interface sai cortada à direita e embaixo (botões da janela, busca do YouTube, barra de status somem) | P0 |
 | 2 | Moldura | Sem barra de título do Windows; abas no topo | Barra de título padrão do Windows ("Godri") | P0 |
@@ -151,7 +151,7 @@ Digitar "yo" deixa "yo|utube.com" no campo, com "utube.com" selecionado. Abaixo,
 **Estado:** não existe.
 
 **Como implementar (por motor):**
-- **WebView2:** tem preenchimento nativo. Ligar `ICoreWebView2Settings4::put_IsPasswordAutosaveEnabled(true)` e `put_IsGeneralAutofillEnabled(true)` em `webview2_ext.rs`. As senhas ficam no perfil do WebView2 (`tandem.exe.WebView2/`), criptografadas com DPAPI pelo próprio Chromium. Isso resolve o básico em ~20 linhas, mas não dá UI própria de gerenciamento nem passa para o Servo.
+- **WebView2:** tem preenchimento nativo. Ligar `ICoreWebView2Settings4::put_IsPasswordAutosaveEnabled(true)` e `put_IsGeneralAutofillEnabled(true)` em `webview2_ext.rs`. As senhas ficam no perfil do WebView2 (`godri.exe.WebView2/`), criptografadas com DPAPI pelo próprio Chromium. Isso resolve o básico em ~20 linhas, mas não dá UI própria de gerenciamento nem passa para o Servo.
 - **Gerenciador próprio (para os dois motores):**
   1. Cofre em `store.rs`: SQLite ou JSON, cada senha cifrada com AES-256-GCM. Chave protegida por **DPAPI** (`CryptProtectData`, feature `Win32_Security_Cryptography`) atrelada ao usuário do Windows. Opcional: senha mestra (Argon2id).
   2. Detecção: script injetado na página acha `form` com `input[type=password]`, guarda usuário/senha no `submit` e manda ao núcleo **só por um canal de mensagem isolado** (WebView2 `postMessage`, checando a origem do frame no núcleo).
@@ -179,7 +179,7 @@ Digitar "yo" deixa "yo|utube.com" no campo, com "utube.com" selecionado. Abaixo,
 **Como implementar (WebView2):**
 1. Criar o ambiente com `AreBrowserExtensionsEnabled = TRUE` (`ICoreWebView2EnvironmentOptions6`).
 2. Instalar a partir de pasta descompactada: `ICoreWebView2Profile7::AddBrowserExtension(path)`. Listar/ligar/remover com `GetBrowserExtensions`, `Enable`, `Remove`.
-3. **Chrome Web Store:** o WebView2 não instala direto da loja. Fluxo: o usuário cola o link ou ID → o núcleo baixa o `.crx` de `https://clients2.google.com/service/update2/crx?response=redirect&prodversion=…&x=id%3D<ID>%26uc` → confere a assinatura do CRX3 → descompacta em `%LOCALAPPDATA%/Tandem/extensions/<id>/<versão>` → `AddBrowserExtension`.
+3. **Chrome Web Store:** o WebView2 não instala direto da loja. Fluxo: o usuário cola o link ou ID → o núcleo baixa o `.crx` de `https://clients2.google.com/service/update2/crx?response=redirect&prodversion=…&x=id%3D<ID>%26uc` → confere a assinatura do CRX3 → descompacta em `%LOCALAPPDATA%/Godri/extensions/<id>/<versão>` → `AddBrowserExtension`.
 4. **Ícones na barra:** o WebView2 **não** expõe a ação (botão + popup) da extensão. Contorno: ler `manifest.json` (`action.default_icon`, `default_popup`), desenhar o ícone na nossa barra e, no clique, abrir `chrome-extension://<id>/<popup>` num WebView pequeno flutuante.
 5. **Roteamento:** uma aba com extensão necessária vai para o Chromium (`router.rs`).
 6. Limites a avisar: sem `chrome.sidePanel` completo, algumas APIs MV3 faltam (testar uBlock Origin Lite, Bitwarden e Dark Reader primeiro).
@@ -197,7 +197,7 @@ Digitar "yo" deixa "yo|utube.com" no campo, com "utube.com" selecionado. Abaixo,
 
 **Função:** acesso a Arquivo, Editar, Ver, Ferramentas, Configurações, Ajuda, em um botão.
 
-**Como implementar:** botão de 34x34 com o logo do Tandem no canto superior esquerdo. Abre o menu (já existe infraestrutura em `menus.js`) com submenus. O seletor de espaços "Geral" vai para o lado do ícone de pilhas (ou para dentro do menu), como as Workspaces do Vivaldi (ícone de camadas + seta).
+**Como implementar:** botão de 34x34 com o logo do Godri no canto superior esquerdo. Abre o menu (já existe infraestrutura em `menus.js`) com submenus. O seletor de espaços "Geral" vai para o lado do ícone de pilhas (ou para dentro do menu), como as Workspaces do Vivaldi (ícone de camadas + seta).
 
 **Arquivos:** `tabs.js`, `menus.js`, `icons.js`.
 

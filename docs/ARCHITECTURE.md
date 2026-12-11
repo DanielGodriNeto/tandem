@@ -37,7 +37,7 @@ gestos do mouse (script injetado)"]
 capturas em Imagens\Godri; página inteira via DevTools (webview2_ext.rs)"]
   Model --> Blocker["blocker.rs + filter_lists.rs
 EasyList/EasyPrivacy (crate adblock), exceções por site
-listas em %APPDATA%\Tandem\filters"]
+listas em %APPDATA%\Godri\filters"]
   Chromium -- "WebResourceRequested" --> Blocker
   Servo -- "load_web_resource" --> Blocker
   Chromium --> PageMenu["page_menu.rs
@@ -46,7 +46,7 @@ menu de contexto da página (ContextMenuRequested)"]
   Tabs --> Print["print.rs
 Imprimir e salvar PDF (ShowPrintUI, PrintToPdf)"] --> Chromium
   Model -- "state JSON" --> UI
-  Store["store.rs\n%APPDATA%\\Tandem\\*.json"] --- Library & Settings & Session["session.rs"]
+  Store["store.rs\n%APPDATA%\\Godri\\*.json"] --- Library & Settings & Session["session.rs"]
   Protocol["protocol.rs\nhttp://tandem.localhost/ (UI embutida)"] --> UI
 ```
 
@@ -61,7 +61,7 @@ Imprimir e salvar PDF (ShowPrintUI, PrintToPdf)"] --> Chromium
 
 ## Bloqueador, menu da página e PDF
 
-- Bloqueador: modo `off`, `trackers` ou `ads` (padrão `off`, porque ligar baixa listas). Regras de rede em todas as abas; filtro cosmético só em abas Chromium no modo `ads`. As listas vêm por HTTPS (`curl.exe` do Windows, oculto, limite de 12 MB, validação por cabeçalho e contagem de regras) ao ligar e a cada 7 dias, em `%APPDATA%\Tandemilters\`. Uma lista mínima própria (`app/assets/filters/fallback.txt`) vale enquanto as listas não chegam. Sem regras carregadas, nada é bloqueado.
+- Bloqueador: modo `off`, `trackers` ou `ads` (padrão `off`, porque ligar baixa listas). Regras de rede em todas as abas; filtro cosmético só em abas Chromium no modo `ads`. As listas vêm por HTTPS (`curl.exe` do Windows, oculto, limite de 12 MB, validação por cabeçalho e contagem de regras) ao ligar e a cada 7 dias, em `%APPDATA%\Godriilters\`. Uma lista mínima própria (`app/assets/filters/fallback.txt`) vale enquanto as listas não chegam. Sem regras carregadas, nada é bloqueado.
 - Chromium: filtro `WebResourceRequested` em todas as abas normais; pedido bloqueado recebe 403 vazio. O `NavigationStarting` marca o documento principal, que nunca é bloqueado e zera o contador. Abas de IA e painéis web não são filtrados.
 - Filtro cosmético (Chromium, modo `ads`): `Blocker::cosmetic_css` pede ao motor os seletores do site e os genéricos (classes e ids da página, coletados por script); só seletores simples passam (`is_plain_selector`). O CSS entra como `adoptedStyleSheets` em `DOMContentLoaded` e no fim da carga, e é descartado se a URL mudou no meio. Um observador na página (`MutationObserver`, no máximo uma vez a cada 1,5 s e 40 vezes por documento) avisa o núcleo por `postMessage`, que repete só a passagem genérica; o núcleo também limita a 1 por segundo. Abas de IA não recebem.
 - Servo: `Delegate::load_web_resource` cancela os pedidos que não são do quadro principal. O filtro cosmético roda por `evaluate_javascript` quando o cabeçalho termina de ser lido e no fim da carga, só no documento principal e sem observador (o `UserContentManager` do servo 0.8 só vale após recarregar).
