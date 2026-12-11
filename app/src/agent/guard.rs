@@ -222,6 +222,16 @@ pub fn question(effect: SideEffect, host: &str, label: &str) -> String {
 const SHOWN_HEAD: usize = 900;
 const SHOWN_TAIL: usize = 300;
 
+/// Characters the box writes out instead of drawing: controls, direction marks, anything
+/// non-ASCII that is not a letter or digit (symbols, joiners, variation selectors, tags), and
+/// the blank-looking letters that still count as letters.
+fn needs_escape(c: char) -> bool {
+    c.is_control()
+        || is_direction_mark(c)
+        || (!c.is_ascii() && !c.is_alphanumeric())
+        || matches!(c, '\u{034f}' | '\u{115f}' | '\u{1160}' | '\u{3164}' | '\u{ffa0}' | '\u{2800}' | '\u{180e}')
+}
+
 /// What the box shows of a script: control, direction and invisible characters written out
 /// (`\n`, `\u{202e}`), backslashes doubled, each run of white space cut to one, and a long
 /// script cut to its start and its end with the size of the gap said out loud. Counted in
@@ -238,7 +248,7 @@ fn show_code(js: &str) -> (String, bool) {
             out.push_str(if line_break { "\\n" } else { " " });
         } else if c == '\\' {
             out.push_str("\\\\");
-        } else if c.is_control() || is_direction_mark(c) || matches!(c, '\u{200b}'..='\u{200d}' | '\u{2060}' | '\u{feff}' | '\u{00ad}') {
+        } else if needs_escape(c) {
             out.push_str(&format!("\\u{{{:x}}}", c as u32));
         } else {
             out.push(c);
@@ -504,6 +514,16 @@ mod tests {
         assert!(text.contains(&"ü".repeat(300)) && !text.contains("EVIL"), "start and end shown, middle not");
         let padded = format!("{}hidden();", " \n".repeat(20_000));
         assert!(eval_question("a.example", &padded).contains("hidden();"), "padding cannot push code out of view");
+    }
+
+    #[test]
+    fn blank_looking_and_invisible_characters_are_written_out() {
+        for c in ['\u{3164}', '\u{2800}', '\u{034f}', '\u{fe0f}', '\u{2062}', '\u{206a}', '\u{e0041}', '\u{200b}', '\u{ad}', '\u{feff}', '\u{ffa0}'] {
+            let text = eval_question("a.example", &format!("var a{c}b = 1"));
+            assert!(!text.contains(c), "{:x} drawn raw", c as u32);
+            assert!(text.contains(&format!("\\u{{{:x}}}", c as u32)), "{:x} not written out", c as u32);
+        }
+        assert!(eval_question("a.example", "var olá = 'ação'").contains("olá = 'ação'"), "plain accents stay readable");
     }
 
     #[test]
