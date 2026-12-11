@@ -157,8 +157,33 @@ pub fn run_in(roaming: Option<&Path>) {
     log_result(&roaming.join(crate::store::DIR), "appdata", outcome);
 }
 
+/// The WebView2 profile folder next to the exe is named after the exe (`tandem.exe.WebView2`
+/// before the rename). Returns `(old, new)` for the running exe, or `None` when the exe already
+/// has the old name.
+pub fn webview_profile_dirs(exe: &Path) -> Option<(PathBuf, PathBuf)> {
+    let (dir, name) = (exe.parent()?, exe.file_name()?.to_str()?);
+    let old = dir.join(format!("{}.WebView2", crate::store::LEGACY_EXE));
+    let new = dir.join(format!("{name}.WebView2"));
+    (!name.eq_ignore_ascii_case(crate::store::LEGACY_EXE)).then_some((old, new))
+}
+
+/// Moves the old exe-named WebView2 profile (cookies, logins, site data) to the new name.
+/// Skipped when `WEBVIEW2_USER_DATA_FOLDER` is set: then the profile is not exe-named.
+fn run_webview_profile(log_dir: Option<&Path>) {
+    if std::env::var_os("WEBVIEW2_USER_DATA_FOLDER").is_some() {
+        return;
+    }
+    let Some((old, new)) = std::env::current_exe().ok().and_then(|exe| webview_profile_dirs(&exe)) else { return };
+    let outcome = migrate_dir(&old, &new);
+    if let Some(dir) = log_dir {
+        log_result(dir, "webview", outcome);
+    }
+}
+
 pub fn run_at_startup() {
-    run_in(std::env::var_os("APPDATA").map(PathBuf::from).as_deref());
+    let roaming = std::env::var_os("APPDATA").map(PathBuf::from);
+    run_in(roaming.as_deref());
+    run_webview_profile(roaming.map(|r| r.join(crate::store::DIR)).as_deref());
 }
 
 #[cfg(test)]
@@ -264,6 +289,14 @@ mod tests {
         assert_eq!(std::fs::read(base.join("Tandem").join("settings.json")).unwrap(), b"{\"a\":1}");
         assert!(!base.join("Godri").exists());
         let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn webview_profile_follows_the_exe_name() {
+        let exe = Path::new(r"C:\apps\godri.exe");
+        assert_eq!(webview_profile_dirs(exe), Some((PathBuf::from(r"C:\apps\tandem.exe.WebView2"), PathBuf::from(r"C:\apps\godri.exe.WebView2"))));
+        assert_eq!(webview_profile_dirs(Path::new(r"C:\apps\Godri.exe")).unwrap().1, PathBuf::from(r"C:\apps\Godri.exe.WebView2"));
+        assert_eq!(webview_profile_dirs(Path::new(r"C:\apps\TANDEM.EXE")), None, "an old-named exe keeps its folder");
     }
 
     #[test]

@@ -58,7 +58,7 @@ fn half_bounds(size: LogicalSize<f64>) -> wry::Rect {
 
 fn start(event_loop: &ActiveEventLoop, waker: &Waker) -> Rc<AppState> {
     let attrs = Window::default_attributes()
-        .with_title("Tandem — fase 0 (Servo | Chromium)")
+        .with_title("Godri — fase 0 (Servo | Chromium)")
         .with_inner_size(LogicalSize::new(1400.0, 860.0));
     let window = event_loop.create_window(attrs).expect("window");
     let display = event_loop.display_handle().expect("display handle");

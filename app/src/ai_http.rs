@@ -97,7 +97,7 @@ pub fn post(endpoint: &Endpoint, path: &str, headers: &[(String, String)], body:
     let flags = if endpoint.https { WINHTTP_FLAG_SECURE } else { Default::default() };
     // SAFETY: plain WinHTTP calls; every handle is owned by a `Handle`, every pointer outlives its call.
     let request = unsafe {
-        let session = Handle::open(WinHttpOpen(&HSTRING::from("Tandem"), access, PCWSTR::null(), PCWSTR::null(), 0))?;
+        let session = Handle::open(WinHttpOpen(&HSTRING::from("Godri"), access, PCWSTR::null(), PCWSTR::null(), 0))?;
         let _ = WinHttpSetTimeouts(session.0, TIMEOUT_MS, TIMEOUT_MS, TIMEOUT_MS, TIMEOUT_MS);
         let connection = Handle::open(WinHttpConnect(session.0, &HSTRING::from(host.as_str()), endpoint.port, 0))?;
         let request = Handle::open(WinHttpOpenRequest(connection.0, &HSTRING::from("POST"), &HSTRING::from(path), PCWSTR::null(), PCWSTR::null(), std::ptr::null(), flags))?;

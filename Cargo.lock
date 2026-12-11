@@ -2343,6 +2343,39 @@ dependencies = [
 ]
 
 [[package]]
+name = "godri"
+version = "0.1.0"
+dependencies = [
+ "adblock",
+ "cookie 0.18.3",
+ "euclid",
+ "image",
+ "keyboard-types",
+ "psl",
+ "rustls",
+ "serde",
+ "serde_json",
+ "servo",
+ "url",
+ "webview2-com",
+ "windows",
+ "windows-core",
+ "winit",
+ "wry",
+]
+
+[[package]]
+name = "godri-spike"
+version = "0.0.1"
+dependencies = [
+ "rustls",
+ "servo",
+ "url",
+ "winit",
+ "wry",
+]
+
+[[package]]
 name = "gtk"
 version = "0.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8076,39 +8109,6 @@ dependencies = [
  "serde",
  "slotmap",
  "smallvec",
-]
-
-[[package]]
-name = "tandem"
-version = "0.1.0"
-dependencies = [
- "adblock",
- "cookie 0.18.3",
- "euclid",
- "image",
- "keyboard-types",
- "psl",
- "rustls",
- "serde",
- "serde_json",
- "servo",
- "url",
- "webview2-com",
- "windows",
- "windows-core",
- "winit",
- "wry",
-]
-
-[[package]]
-name = "tandem-spike"
-version = "0.0.1"
-dependencies = [
- "rustls",
- "servo",
- "url",
- "winit",
- "wry",
 ]
 
 [[package]]

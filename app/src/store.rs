@@ -10,6 +10,8 @@ use serde::Serialize;
 pub const DIR: &str = "Godri";
 /// The folder the product used before it was renamed; `migrate` moves it to `DIR`.
 pub const LEGACY_DIR: &str = "Tandem";
+/// The exe name before the rename (names the WebView2 profile folder next to it).
+pub const LEGACY_EXE: &str = "tandem.exe";
 
 /// `base\Godri`, unless only `base\Tandem` exists (a migration that failed): then the old
 /// folder stays in use, so the user never sees an empty profile.
