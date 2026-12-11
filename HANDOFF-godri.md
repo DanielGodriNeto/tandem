@@ -63,3 +63,6 @@ Fase 3 concluída: interface estilo Vivaldi ligada ao núcleo real, hibernação
 - Chaves de IA: o alvo no Credential Manager passou de `Tandem/ai/<conta>` para `Godri/ai/<conta>`; na leitura, a chave antiga é copiada, conferida e só então apagada.
 - Mantido de propósito com o nome antigo: a origem interna da UI `http://tandem.localhost/` (o localStorage, com temas, fundo e layout, é guardado por origem), o prefixo `tandem.` das chaves do localStorage, e `%LOCALAPPDATA%\Tandem\extensions` (o WebView2 guarda o caminho de cada extensão; mover a pasta poderia quebrá-las).
 
+
+## Pasta local (2026-12-11)
+- A pasta do projeto passou de `Documents\Github\tandem` para `Documents\Github\godri`; os worktrees de feature ficam em `Documents\Github\godri-worktrees`. Os worktrees antigos de `.claude\worktrees` foram religados com `git worktree repair`. O índice do codegraph foi sincronizado no novo caminho. A primeira compilação depois da troca reconstrói tudo, porque o build guarda o caminho antigo.
