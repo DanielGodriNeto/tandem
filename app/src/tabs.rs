@@ -925,6 +925,23 @@ impl Tabs {
         )
     }
 
+    /// Asks the active web page which feeds it announces. The answer reaches the event loop later
+    /// as `UserEvent::FeedCandidates`. False when the tab cannot be asked (agent, internal, no script engine).
+    pub fn detect_feeds(&self) -> bool {
+        let Some(tab) = self.tabs.get(self.active).filter(|t| t.agent.is_none() && t.reader.is_none()) else { return false };
+        if !tab.url.starts_with("https://") && !tab.url.starts_with("http://") {
+            return false;
+        }
+        let Some(engine) = tab.engine.as_ref() else { return false };
+        let (proxy, url) = (self.factory.proxy.clone(), tab.url.clone());
+        engine.eval(
+            crate::feeds::DETECT_SCRIPT,
+            Box::new(move |json| {
+                let _ = proxy.send_event(crate::UserEvent::FeedCandidates(url.clone(), json));
+            }),
+        )
+    }
+
     /// What the assistant needs to know about tab `id` before it may read it. `None` for an
     /// unknown tab.
     pub fn assistant_tab(&self, id: u32) -> Option<AssistantTab> {

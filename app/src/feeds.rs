@@ -155,6 +155,7 @@ fn clean_line(text: &str, max: usize) -> String {
 }
 
 /// What `fetch` brings back for one feed.
+#[derive(Debug)]
 pub struct Fetched {
     pub id: u32,
     pub result: Result<feed_parse::Feed, Failure>,

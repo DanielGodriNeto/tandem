@@ -121,6 +121,17 @@ pub enum UiCommand {
     /// `onAssistant(json)` carrying the same `req`. `confirm` lists agent or private tabs the
     /// user approved for this request.
     AssistantAsk { req: u64, mode: crate::assistant::Mode, ids: Vec<u32>, question: Option<String>, confirm: Option<Vec<u32>> },
+    /// The feed panel wants the subscriptions and items (`onFeeds`).
+    FeedsGet,
+    /// Subscribes to the feed at `url` and reads it once.
+    FeedAdd { url: String },
+    FeedRemove { id: u32 },
+    /// Reads every subscribed feed now.
+    FeedRefresh,
+    /// Marks read: one item (`feed` and `key`), one feed (`feed`) or everything (neither).
+    FeedRead { feed: Option<u32>, key: Option<String> },
+    /// Asks the active page which feeds it announces (`onFeedCandidates`).
+    FeedDetect,
     /// The human hands an agent tab back.
     AgentResume { id: u32 },
     /// "Parar IA": revoke the agent for this run.
@@ -143,7 +154,7 @@ impl UiCommand {
 
     /// Commands that change nothing the UI shows.
     pub fn is_silent(&self) -> bool {
-        matches!(self, Self::Layout { .. } | Self::Overlay { .. } | Self::PanelLayout { .. } | Self::TileResize { .. } | Self::PageMenuClose | Self::AssistantAsk { .. })
+        matches!(self, Self::Layout { .. } | Self::Overlay { .. } | Self::PanelLayout { .. } | Self::TileResize { .. } | Self::PageMenuClose | Self::AssistantAsk { .. } | Self::FeedsGet | Self::FeedAdd { .. } | Self::FeedRemove { .. } | Self::FeedRefresh | Self::FeedRead { .. } | Self::FeedDetect)
     }
 }
 
@@ -155,6 +166,8 @@ impl Model {
             C::Ready => {}
             // Needs the event-loop proxy, so `Browser::on_model_command` takes it before this point.
             C::AssistantAsk { .. } => {}
+            // The feeds live in `Browser`, which takes these first.
+            C::FeedsGet | C::FeedAdd { .. } | C::FeedRemove { .. } | C::FeedRefresh | C::FeedRead { .. } | C::FeedDetect => {}
             C::PermissionAnswer { id, allow, remember } => self.answer_permission(id, allow, remember.unwrap_or(false)),
             C::PermissionRevoke { origin, kind } => self.revoke_permission(&origin, kind.as_deref()),
             C::PermissionRevokeAll => {
@@ -702,6 +715,11 @@ mod tests {
         assert!(matches!(&ask, Some(UiCommand::AssistantAsk { req: 4, mode: crate::assistant::Mode::Ask, ids, confirm: Some(c), .. }) if ids == &[1, 2] && c == &[2]));
         assert!(ask.is_some_and(|c| c.is_silent()));
         assert!(parse(r#"{"cmd":"assistant_ask","req":1,"mode":"chat","ids":[]}"#).is_none());
+        assert!(matches!(parse(r#"{"cmd":"feed_add","url":"https://a.com/feed"}"#), Some(UiCommand::FeedAdd { .. })));
+        assert!(matches!(parse(r#"{"cmd":"feed_read","feed":2,"key":"k"}"#), Some(UiCommand::FeedRead { feed: Some(2), .. })));
+        assert!(matches!(parse(r#"{"cmd":"feed_read"}"#), Some(UiCommand::FeedRead { feed: None, key: None })));
+        assert!(parse(r#"{"cmd":"feed_remove"}"#).is_none());
+        assert!(UiCommand::FeedsGet.is_silent() && UiCommand::FeedDetect.is_silent());
         assert!(parse(r#"{"cmd":"page_menu_pick","index":-1}"#).is_none());
         assert!(matches!(parse(r#"{"cmd":"capture_save","png":"AAAA"}"#), Some(UiCommand::CaptureSave { .. })));
         assert!(parse(r#"{"cmd":"capture_save"}"#).is_none());

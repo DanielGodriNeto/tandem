@@ -32,6 +32,7 @@ mod ext_manifest;
 mod ext_profile;
 mod extensions;
 mod feeds;
+mod feeds_host;
 mod feed_parse;
 mod factory;
 mod filter_lists;
@@ -145,6 +146,10 @@ pub enum UserEvent {
     AssistantPage(u64, u32, String, String),
     /// The assistant's reply for a request: request number and the JSON for `onAssistant`.
     AssistantAnswer(u64, String),
+    /// A feed refresh round finished (worker thread).
+    FeedsFetched(Vec<feeds::Fetched>),
+    /// The feeds a page announces: JSON text from the detection script, and the page URL asked.
+    FeedCandidates(String, String),
     /// A command from an AI agent on the pipe (docs/AI-MODE.md).
     Agent(agent::AgentJob),
     /// A PNG of the active page (`None` when the capture failed); `true` when the UI will crop it.
@@ -245,6 +250,7 @@ struct Browser {
     gestures: gesture::Gate,
     /// Pages of the assistant question in progress.
     assistant: assistant::Collector,
+    feeds: feeds::Hub,
     proxy: EventLoopProxy<UserEvent>,
 }
 
@@ -319,7 +325,7 @@ impl Browser {
         popup_layer::spawn_press_poller(move || {
             let _ = poll_proxy.send_event(UserEvent::PopupPress);
         });
-        let mut browser = Self { window, ui, ui_hwnd, popup_px: Vec::new(), model, saved_session: String::new(), exiting: false, gestures: gesture::Gate::default(), assistant: assistant::Collector::default(), proxy };
+        let mut browser = Self { window, ui, ui_hwnd, popup_px: Vec::new(), model, saved_session: String::new(), exiting: false, gestures: gesture::Gate::default(), assistant: assistant::Collector::default(), feeds: feeds::Hub::load(), proxy };
         browser.lower_ui();
         startup_trace::mark("browser ready");
         browser
@@ -610,6 +616,9 @@ impl Browser {
             self.assistant_ask(req, mode, &ids, question.as_deref(), &confirm.unwrap_or_default());
             return;
         }
+        if self.feed_command(&cmd) {
+            return;
+        }
         let silent = cmd.is_silent();
         let toast = self.model.dispatch(cmd, unix_now());
         self.lower_ui();
@@ -748,6 +757,7 @@ impl ApplicationHandler<UserEvent> for App {
             }
             UserEvent::StateChanged => b.push_state(),
             UserEvent::Tick => {
+                b.feeds_tick();
                 b.model.tick();
                 b.push_state();
             }
@@ -771,6 +781,8 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::Reader(id, url, json) => b.reader_ready(id, &url, &json),
             UserEvent::AssistantPage(req, id, url, json) => b.assistant_page(req, id, &url, &json),
             UserEvent::AssistantAnswer(req, json) => b.assistant_answer(req, &json),
+            UserEvent::FeedsFetched(results) => b.feeds_fetched(results),
+            UserEvent::FeedCandidates(url, json) => b.feed_candidates(&url, &json),
             UserEvent::Shot(delivery, png) => b.shot_ready(delivery, png),
             UserEvent::Key(press) => b.page_key(&press),
             UserEvent::TileFocus(id) => {
