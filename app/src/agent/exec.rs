@@ -248,7 +248,7 @@ fn eval_checked(tabs: &Tabs, settings: &Settings, id: u32, js: &str, (host, secr
         send(reply, Response::err("eval_denied"));
         return;
     }
-    eval_on(tabs, id, script::eval(js, host, secrets), reply, script::shape_action);
+    eval_on(tabs, id, script::eval(js, host, secrets), reply, script::shape_eval);
 }
 
 /// Scope check for every tab-bound command: user tabs look like missing ones,
