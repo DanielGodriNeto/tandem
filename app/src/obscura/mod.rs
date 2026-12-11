@@ -5,3 +5,4 @@
 //! hashes pinned in `pin.json` decide whether they may run.
 
 pub mod pin;
+pub mod process;
