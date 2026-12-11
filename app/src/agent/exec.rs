@@ -23,6 +23,10 @@ pub enum Op {
     TypeFind { id: u32, selector: String, nonce: u64 },
     TypeApply { id: u32, nonce: u64, text: String },
     TypeAbort { id: u32, nonce: u64 },
+    /// `click` in two steps like `type`: look at the control, the gateway asks if needed, then click.
+    ClickFind { id: u32, selector: String, nonce: u64 },
+    ClickApply { id: u32, nonce: u64, fp: String },
+    ClickAbort { id: u32, nonce: u64 },
     Probe { id: u32, target: WaitTarget },
     /// Asks the page what needs a human (login, card, captcha, payment).
     Detect { id: u32 },
@@ -31,7 +35,7 @@ pub enum Op {
     /// Whether `eval` is already allowed on `host` (the page's real host).
     EvalHost { host: String },
     /// `eval` bound to `host`: the page must still be on that host when it runs.
-    Eval { id: u32, js: String, host: String },
+    Eval { id: u32, js: String, host: String, secrets: bool },
     /// Replaces the page of a tab that landed somewhere not allowed with a blank one.
     Quarantine { id: u32 },
     /// Remembers that the user allowed `eval` on `host` (saved in settings).
@@ -93,6 +97,19 @@ pub fn execute(tabs: &mut Tabs, settings: &mut Settings, job: AgentJob, now: i64
             eval_on(tabs, id, script::type_abort(nonce), &reply, script::shape_action);
             Effects::default()
         }
+        Op::ClickFind { id, selector, nonce } => {
+            note(tabs, now, "click", Some(id));
+            eval_on(tabs, id, script::click_find(&selector, nonce), &reply, script::shape_facts);
+            Effects::default()
+        }
+        Op::ClickApply { id, nonce, fp } => {
+            eval_on(tabs, id, script::click_apply(nonce, &fp), &reply, script::shape_action);
+            Effects::default()
+        }
+        Op::ClickAbort { id, nonce } => {
+            eval_on(tabs, id, script::click_abort(nonce), &reply, script::shape_action);
+            Effects::default()
+        }
         Op::Detect { id } => {
             detect(tabs, id, &reply);
             Effects::default()
@@ -102,9 +119,9 @@ pub fn execute(tabs: &mut Tabs, settings: &mut Settings, job: AgentJob, now: i64
             send(&reply, Response::ok(json!({ "allowed": settings.agent_eval_allowed(&host), "host": host })));
             Effects::default()
         }
-        Op::Eval { id, js, host } => {
+        Op::Eval { id, js, host, secrets } => {
             note(tabs, now, "eval", Some(id));
-            eval_checked(tabs, settings, id, &js, &host, &reply);
+            eval_checked(tabs, settings, id, &js, (&host, secrets), &reply);
             Effects::default()
         }
         Op::Quarantine { id } => {
@@ -147,7 +164,6 @@ fn run_cmd(tabs: &mut Tabs, settings: &Settings, cmd: Cmd, reply: &Sender<Respon
             send(reply, Response::ok(json!({ "id": id })));
         }
         Cmd::Read { id } => eval_on(tabs, id, script::read(), reply, script::shape_read),
-        Cmd::Click { id, selector } => eval_on(tabs, id, script::click(&selector), reply, script::shape_action),
         Cmd::Wait { id, target, .. } => probe(tabs, id, &WaitTarget::parse(&target), reply),
         Cmd::Screenshot { id, file, force } => screenshot(tabs, id, file.as_deref(), force.unwrap_or(false), reply),
         Cmd::Close { id } => {
@@ -160,7 +176,7 @@ fn run_cmd(tabs: &mut Tabs, settings: &Settings, cmd: Cmd, reply: &Sender<Respon
         Cmd::Status { id: None } => {
             send(reply, Response::ok(json!({ "agentTabs": tabs.agent_infos().len() })));
         }
-        Cmd::Open { .. } | Cmd::Type { .. } | Cmd::Eval { .. } => send(reply, Response::err("internal")),
+        Cmd::Open { .. } | Cmd::Click { .. } | Cmd::Type { .. } | Cmd::Eval { .. } => send(reply, Response::err("internal")),
     }
     false
 }
@@ -223,7 +239,7 @@ fn open(tabs: &mut Tabs, settings: &Settings, url: &str, reply: &Sender<Response
 /// `eval` only where the user allowed scripts. `host` is the host of the
 /// page's real location when the gateway looked; the script itself refuses
 /// to run if the page has moved to another host since.
-fn eval_checked(tabs: &Tabs, settings: &Settings, id: u32, js: &str, host: &str, reply: &Sender<Response>) {
+fn eval_checked(tabs: &Tabs, settings: &Settings, id: u32, js: &str, (host, secrets): (&str, bool), reply: &Sender<Response>) {
     if let Err(refusal) = check_tab(tabs, id, &Cmd::Eval { id, js: String::new() }) {
         send(reply, refusal);
         return;
@@ -232,7 +248,7 @@ fn eval_checked(tabs: &Tabs, settings: &Settings, id: u32, js: &str, host: &str,
         send(reply, Response::err("eval_denied"));
         return;
     }
-    eval_on(tabs, id, script::eval(js, host), reply, script::shape_action);
+    eval_on(tabs, id, script::eval(js, host, secrets), reply, script::shape_eval);
 }
 
 /// Scope check for every tab-bound command: user tabs look like missing ones,

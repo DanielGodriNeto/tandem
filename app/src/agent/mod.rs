@@ -4,6 +4,7 @@
 mod approvals;
 pub mod cli;
 mod exec;
+pub mod guard;
 pub mod log;
 pub mod pipe;
 pub mod proto;
@@ -48,6 +49,8 @@ pub struct Gateway {
     asking: Mutex<()>,
     /// Sites the user allowed the agent to open in this run.
     approved: Mutex<Approvals>,
+    /// Sites the task may reach; anything else needs the user's yes (`guard`).
+    task: Mutex<guard::TaskSites>,
     /// When a `denied` line was last logged (at most one per second).
     last_denied_log: Mutex<Option<Instant>>,
 }
@@ -67,6 +70,7 @@ pub fn start(proxy: EventLoopProxy<UserEvent>, enabled: bool) -> Option<Arc<Gate
         nonce: AtomicU64::new(unix_now() as u64),
         asking: Mutex::new(()),
         approved: Mutex::new(Approvals::default()),
+        task: Mutex::new(guard::TaskSites::default()),
         last_denied_log: Mutex::new(None),
     });
     gateway.set_enabled(enabled);
@@ -183,11 +187,12 @@ impl Gateway {
         }
         match cmd {
             Cmd::Type { id, selector, text } => self.type_text(id, selector, text),
+            Cmd::Click { id, selector } => self.click(id, selector, &real_href),
             Cmd::Wait { id, target, timeout_ms } => {
                 let budget = proto::wait_budget(timeout_ms);
                 self.wait(id, &target, budget)
             }
-            Cmd::Eval { id, js } => self.step(Op::Eval { id, js, host: log::host_of(&real_href) }),
+            Cmd::Eval { id, js } => self.eval(id, js, &real_href),
             other => self.step(Op::Cmd(other)),
         }
     }
@@ -234,10 +239,31 @@ impl Gateway {
     /// cookies, and running scripts on a host not yet allowed.
     fn ask_if_needed(&self, cmd: &Cmd, real_href: &str) -> Option<Response> {
         match cmd {
-            Cmd::Open { url } | Cmd::Goto { url, .. } => self.confirm_site(url),
+            Cmd::Open { url } => self.confirm_task_site(None, url).or_else(|| self.confirm_site(url)),
+            Cmd::Goto { id, url } => {
+                let from = self.step(Op::Cmd(Cmd::Status { id: Some(*id) }));
+                let here = from.data.as_ref().and_then(|d| d.get("url")).and_then(Value::as_str).map(log::host_of);
+                self.confirm_task_site(Some((*id, here)), url).or_else(|| self.confirm_site(url))
+            }
             Cmd::Eval { .. } => self.confirm_eval(&log::host_of(real_href)),
             _ => None,
         }
+    }
+
+    /// A move to a site outside the task (`guard::TaskSites`) needs the user's yes.
+    /// `from` is the tab and the host it is on; `None` for a new tab.
+    fn confirm_task_site(&self, from: Option<(u32, Option<String>)>, url: &str) -> Option<Response> {
+        let here = from.as_ref().and_then(|(_, host)| host.as_deref());
+        let ask = self.task.lock().ok()?.needs_question(here, url);
+        if ask {
+            let (to, id) = (log::host_of(url), from.as_ref().map(|(id, _)| *id));
+            let label = format!("{} -> {to}", here.unwrap_or("nova aba"));
+            if !self.confirm_effect(id, guard::SideEffect::LeaveSite, &to, &label) {
+                return Some(Response::err("denied_by_user"));
+            }
+        }
+        self.task.lock().ok()?.allow(url);
+        None
     }
 
     /// A site the agent has not opened yet in this run: public address only
@@ -341,6 +367,56 @@ Scripts rodam dentro da página com as suas sessões abertas nesse site. Você p
             return Response::err(refusal);
         }
         self.step(Op::TypeApply { id, nonce, text })
+    }
+
+    /// `eval`: a script that names cookies or page storage needs the user's yes for that
+    /// run; without it the page's cookie and storage getters throw while the script runs.
+    fn eval(&self, id: u32, js: String, page_href: &str) -> Response {
+        let host = log::host_of(page_href);
+        let secrets = guard::reads_secrets(&js);
+        if secrets && !self.confirm_effect(Some(id), guard::SideEffect::ReadSecrets, &host, "script") {
+            return Response::err("denied_by_user");
+        }
+        self.step(Op::Eval { id, js, host, secrets })
+    }
+
+    /// `click` in two steps: look at the control, ask the human when the click has a
+    /// side effect (`guard`), then click only if the control is still the one approved.
+    fn click(&self, id: u32, selector: String, page_href: &str) -> Response {
+        let nonce = self.nonce.fetch_add(1, Ordering::SeqCst);
+        let found = self.step(Op::ClickFind { id, selector, nonce });
+        if !found.ok {
+            return found;
+        }
+        let facts: guard::ClickFacts = found.data.and_then(|d| serde_json::from_value(d).ok()).unwrap_or_default();
+        if !facts.found {
+            // Facts that did not parse leave a mark on the page; clear it.
+            self.step(Op::ClickAbort { id, nonce });
+            return Response::err(if facts.error.is_empty() { "not_found" } else { "bad_selector" });
+        }
+        let host = log::host_of(page_href);
+        match guard::classify_click(&facts, &host) {
+            guard::Verdict::Allow => {}
+            guard::Verdict::Refuse(code) => {
+                self.step(Op::ClickAbort { id, nonce });
+                return Response::err(code);
+            }
+            guard::Verdict::Ask(effect) => {
+                if !self.confirm_effect(Some(id), effect, &host, &facts.label) {
+                    self.step(Op::ClickAbort { id, nonce });
+                    return Response::err("denied_by_user");
+                }
+            }
+        }
+        self.step(Op::ClickApply { id, nonce, fp: facts.fp })
+    }
+
+    /// Asks in a native box the page cannot reach, and writes the answer (kind of action and
+    /// host only) to the audit log.
+    fn confirm_effect(&self, id: Option<u32>, effect: guard::SideEffect, host: &str, label: &str) -> bool {
+        let yes = self.ask("Godri: a IA quer agir", &guard::question(effect, host, label));
+        log::append(&Entry { unix: unix_now(), cmd: effect.log_word(yes), tab: id, host });
+        yes
     }
 
     /// `wait`: polls from this thread so the event loop stays free.
