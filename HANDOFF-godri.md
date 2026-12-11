@@ -33,7 +33,7 @@
 ## Regras que valem
 - Repo PÚBLICO: nenhum print com nome, abas ou dados pessoais (a UI simulada mostra "Godri").
 - Janelas sempre ocultas (stealth-run.ps1). Commits atômicos, sem atribuição de IA. Varrer o diff antes de commitar.
-- Agentes em worktree usam CARGO_TARGET_DIR=C:\Users\Mancato\Documents\Github\godri\target e porta própria no modo de controle.
+- Agentes em worktree usam CARGO_TARGET_DIR=<pasta do repo>\target e porta própria no modo de controle.
 
 # Handoff: Godri
 
