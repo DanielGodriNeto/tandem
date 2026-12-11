@@ -82,7 +82,7 @@ pub enum SideEffect {
     SendMessage,
     SubmitForm,
     LeaveSite,
-    ReadSecrets,
+    RunScript,
 }
 
 /// What the guard decides for one click.
@@ -105,8 +105,8 @@ impl SideEffect {
             (Self::SubmitForm, false) => "deny_submit_form",
             (Self::LeaveSite, true) => "allow_leave_site",
             (Self::LeaveSite, false) => "deny_leave_site",
-            (Self::ReadSecrets, true) => "allow_read_secrets",
-            (Self::ReadSecrets, false) => "deny_read_secrets",
+            (Self::RunScript, true) => "allow_run_script",
+            (Self::RunScript, false) => "deny_run_script",
         }
     }
 
@@ -116,7 +116,7 @@ impl SideEffect {
             Self::SendMessage => "enviar uma mensagem ou publicar algo",
             Self::SubmitForm => "enviar um formulário",
             Self::LeaveSite => "sair para outro site",
-            Self::ReadSecrets => "ler cookies ou dados guardados da página (sessões e senhas salvas)",
+            Self::RunScript => "executar um script",
         }
     }
 }
@@ -216,6 +216,71 @@ impl TaskSites {
 pub fn question(effect: SideEffect, host: &str, label: &str) -> String {
     let shown: String = label.chars().map(|c| if c.is_control() || is_direction_mark(c) { ' ' } else { c }).take(60).collect();
     format!("A IA quer {} em {host}.\n\nControle: \"{}\"\n\nA página não pode aprovar isto; só você. Permitir?", effect.describe(), shown.trim())
+}
+
+/// Longest stretch of the script shown from its start, and from its end, in the box.
+const SHOWN_HEAD: usize = 900;
+const SHOWN_TAIL: usize = 300;
+
+/// What the box shows of a script: control, direction and invisible characters written out
+/// (`\n`, `\u{202e}`), backslashes doubled, each run of white space cut to one, and a long
+/// script cut to its start and its end with the size of the gap said out loud. Counted in
+/// characters, so the cut never lands inside one.
+fn show_code(js: &str) -> (String, bool) {
+    let mut out = String::new();
+    let mut chars = js.chars().peekable();
+    while let Some(c) = chars.next() {
+        if c.is_whitespace() {
+            let mut line_break = matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}');
+            while let Some(next) = chars.next_if(|n| n.is_whitespace()) {
+                line_break |= matches!(next, '\n' | '\r' | '\u{2028}' | '\u{2029}');
+            }
+            out.push_str(if line_break { "\\n" } else { " " });
+        } else if c == '\\' {
+            out.push_str("\\\\");
+        } else if c.is_control() || is_direction_mark(c) || matches!(c, '\u{200b}'..='\u{200d}' | '\u{2060}' | '\u{feff}' | '\u{00ad}') {
+            out.push_str(&format!("\\u{{{:x}}}", c as u32));
+        } else {
+            out.push(c);
+        }
+    }
+    let all: Vec<char> = out.chars().collect();
+    if all.len() <= SHOWN_HEAD + SHOWN_TAIL {
+        return (out, false);
+    }
+    let head: String = all[..SHOWN_HEAD].iter().collect();
+    let tail: String = all[all.len() - SHOWN_TAIL..].iter().collect();
+    (format!("{head} [... {} caracteres não mostrados ...] {tail}", all.len() - SHOWN_HEAD - SHOWN_TAIL), true)
+}
+
+/// Text of the box that asks before the agent runs a script. The user answers about the exact
+/// code that will run, not a summary of it. Nothing in it comes from the page.
+pub fn eval_question(host: &str, js: &str) -> String {
+    let (code, cut) = show_code(js);
+    let host: String = host.chars().filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '[' | ']')).take(253).collect();
+    let mut text = format!("A IA quer executar um script em {host}.\n\nCódigo:\n{code}\n\n");
+    if cut {
+        text.push_str("O script é longo e o meio dele não aparece aqui. Se não puder conferir tudo, responda Não.\n\n");
+    }
+    if reads_secrets(js) {
+        text.push_str("Ele cita cookies ou dados guardados da página (sessões e senhas salvas).\n\n");
+    }
+    text.push_str("O script roda com as suas sessões abertas nesse site e pode continuar agindo depois da resposta (temporizadores, promessas). A página não pode aprovar isto; só você. Permitir?");
+    text
+}
+
+/// What `eval` needs before it runs. The yes is for this script, once: nothing is remembered
+/// per site, and a script that named cookies or storage is run with those open only because
+/// the box said so. Returns whether the guard on cookies and storage is lifted, or the error
+/// for the agent. `ask` is the box; it gets the full question.
+pub fn eval_gate(host: &str, js: &str, ask: impl FnOnce(&str) -> bool) -> Result<bool, &'static str> {
+    if host.is_empty() || host == "-" {
+        return Err("eval_denied");
+    }
+    if !ask(&eval_question(host, js)) {
+        return Err("denied_by_user");
+    }
+    Ok(reads_secrets(js))
 }
 
 #[cfg(test)]
@@ -412,11 +477,65 @@ mod tests {
 
     #[test]
     fn audit_words_name_the_kind_of_action_and_fit_the_log_field() {
-        for effect in [SideEffect::Purchase, SideEffect::SendMessage, SideEffect::SubmitForm, SideEffect::LeaveSite, SideEffect::ReadSecrets] {
+        for effect in [SideEffect::Purchase, SideEffect::SendMessage, SideEffect::SubmitForm, SideEffect::LeaveSite, SideEffect::RunScript] {
             for allowed in [true, false] {
                 let word = effect.log_word(allowed);
                 assert!(word.len() <= 24 && word.chars().all(|c| c.is_ascii_lowercase() || c == '_'), "{word}");
             }
         }
+    }
+
+    #[test]
+    fn the_script_box_shows_the_code_escaped_and_never_page_text() {
+        let text = eval_question("shop.example", "var a = 'x\u{202e}y';\n\n\n   fetch('/a\\b');\u{0}");
+        assert!(text.contains("shop.example") && text.contains("fetch('/a\\\\b');"), "{text}");
+        assert!(text.contains("\\u{202e}") && text.contains("\\u{0}") && text.contains("\\n"), "{text}");
+        assert!(!text.contains('\u{202e}') && !text.contains('\0') && !text.contains("\n\n\n"), "{text}");
+        assert!(!text.contains("cookies ou dados"), "no secrets warning without the word");
+        assert!(text.ends_with("Permitir?"));
+    }
+
+    #[test]
+    fn a_long_script_is_cut_at_characters_and_the_box_says_so() {
+        let js = format!("{}EVIL();{}", "é".repeat(5000), "ü".repeat(5000));
+        let text = eval_question("a.example", &js);
+        assert!(text.chars().count() < 1800, "{}", text.chars().count());
+        assert!(text.contains("não mostrados") && text.contains("responda Não"), "{text}");
+        assert!(text.contains(&"ü".repeat(300)) && !text.contains("EVIL"), "start and end shown, middle not");
+        let padded = format!("{}hidden();", " \n".repeat(20_000));
+        assert!(eval_question("a.example", &padded).contains("hidden();"), "padding cannot push code out of view");
+    }
+
+    #[test]
+    fn a_script_that_names_cookies_gets_a_warning_in_the_box() {
+        assert!(eval_question("a.example", "document.cookie").contains("cookies ou dados guardados"));
+    }
+
+    #[test]
+    fn every_eval_asks_even_a_harmless_one_and_the_answer_is_not_remembered() {
+        let mut asked = Vec::new();
+        for js in ["1+1", "document.title", "setTimeout(()=>fetch('/x'),10)"] {
+            for _ in 0..2 {
+                assert_eq!(eval_gate("a.example", js, |q| { asked.push(q.to_string()); true }), Ok(false));
+            }
+        }
+        assert_eq!(asked.len(), 6, "one box per eval, no per-site memory");
+        assert!(asked.iter().all(|q| q.contains("Permitir?")));
+    }
+
+    #[test]
+    fn a_no_stops_the_script_and_a_tab_without_host_never_reaches_the_box() {
+        assert_eq!(eval_gate("a.example", "1", |_| false), Err("denied_by_user"));
+        let mut called = false;
+        assert_eq!(eval_gate("-", "1", |_| { called = true; true }), Err("eval_denied"));
+        assert_eq!(eval_gate("", "1", |_| { called = true; true }), Err("eval_denied"));
+        assert!(!called);
+    }
+
+    #[test]
+    fn the_guard_on_cookies_is_lifted_only_after_a_yes_to_code_that_names_them() {
+        assert_eq!(eval_gate("a.example", "document.cookie", |_| true), Ok(true));
+        assert_eq!(eval_gate("a.example", "document['coo'+'kie']", |_| true), Ok(false), "hidden words stay guarded at run time");
+        assert_eq!(eval_gate("a.example", "document.cookie", |_| false), Err("denied_by_user"));
     }
 }

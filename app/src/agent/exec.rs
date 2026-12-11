@@ -32,14 +32,10 @@ pub enum Op {
     Detect { id: u32 },
     /// Applies what the page reported: blocked location, or hand the tab over.
     Decide { id: u32, codes: Vec<String>, href: String },
-    /// Whether `eval` is already allowed on `host` (the page's real host).
-    EvalHost { host: String },
     /// `eval` bound to `host`: the page must still be on that host when it runs.
     Eval { id: u32, js: String, host: String, secrets: bool },
     /// Replaces the page of a tab that landed somewhere not allowed with a blank one.
     Quarantine { id: u32 },
-    /// Remembers that the user allowed `eval` on `host` (saved in settings).
-    AllowEvalHost { host: String },
     /// Does the shared profile hold cookies for `url`?
     HasCookies { url: String },
 }
@@ -115,25 +111,15 @@ pub fn execute(tabs: &mut Tabs, settings: &mut Settings, job: AgentJob, now: i64
             Effects::default()
         }
         Op::Decide { id, codes, href } => decide(tabs, id, &codes, &href, &reply),
-        Op::EvalHost { host } => {
-            send(&reply, Response::ok(json!({ "allowed": settings.agent_eval_allowed(&host), "host": host })));
-            Effects::default()
-        }
         Op::Eval { id, js, host, secrets } => {
             note(tabs, now, "eval", Some(id));
-            eval_checked(tabs, settings, id, &js, (&host, secrets), &reply);
+            eval_checked(tabs, id, &js, (&host, secrets), &reply);
             Effects::default()
         }
         Op::Quarantine { id } => {
             tabs.agent_load(id, "about:blank");
             send(&reply, Response::ok(json!({ "id": id })));
             Effects::default()
-        }
-        Op::AllowEvalHost { host } => {
-            settings.allow_agent_eval(&host);
-            crate::settings::save(settings);
-            send(&reply, Response::ok(json!({ "host": host })));
-            Effects::changed(true)
         }
         Op::HasCookies { url } => {
             send(&reply, Response::ok(json!({ "has": tabs.has_cookies_for(&url) })));
@@ -236,16 +222,12 @@ fn open(tabs: &mut Tabs, settings: &Settings, url: &str, reply: &Sender<Response
     }
 }
 
-/// `eval` only where the user allowed scripts. `host` is the host of the
-/// page's real location when the gateway looked; the script itself refuses
+/// Runs a script the user approved (the gateway asked, with the code). `host` is the host of
+/// the page's real location when the gateway looked; the script itself refuses
 /// to run if the page has moved to another host since.
-fn eval_checked(tabs: &Tabs, settings: &Settings, id: u32, js: &str, (host, secrets): (&str, bool), reply: &Sender<Response>) {
+fn eval_checked(tabs: &Tabs, id: u32, js: &str, (host, secrets): (&str, bool), reply: &Sender<Response>) {
     if let Err(refusal) = check_tab(tabs, id, &Cmd::Eval { id, js: String::new() }) {
         send(reply, refusal);
-        return;
-    }
-    if !settings.agent_eval_allowed(host) {
-        send(reply, Response::err("eval_denied"));
         return;
     }
     eval_on(tabs, id, script::eval(js, host, secrets), reply, script::shape_eval);

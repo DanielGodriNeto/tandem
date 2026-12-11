@@ -182,7 +182,7 @@ impl Gateway {
         if let Cmd::Status { id: Some(id) } = &cmd {
             let _ = self.vet_page(*id);
         }
-        if let Some(stop) = self.ask_if_needed(&cmd, &real_href) {
+        if let Some(stop) = self.ask_if_needed(&cmd) {
             return stop;
         }
         match cmd {
@@ -236,8 +236,8 @@ impl Gateway {
     }
 
     /// Commands that need the user's yes first: opening a site where they have
-    /// cookies, and running scripts on a host not yet allowed.
-    fn ask_if_needed(&self, cmd: &Cmd, real_href: &str) -> Option<Response> {
+    /// cookies, and leaving the task's sites. Scripts ask in `eval`, with their code.
+    fn ask_if_needed(&self, cmd: &Cmd) -> Option<Response> {
         match cmd {
             Cmd::Open { url } => self.confirm_task_site(None, url).or_else(|| self.confirm_site(url)),
             Cmd::Goto { id, url } => {
@@ -245,7 +245,6 @@ impl Gateway {
                 let here = from.data.as_ref().and_then(|d| d.get("url")).and_then(Value::as_str).map(log::host_of);
                 self.confirm_task_site(Some((*id, here)), url).or_else(|| self.confirm_site(url))
             }
-            Cmd::Eval { .. } => self.confirm_eval(&log::host_of(real_href)),
             _ => None,
         }
     }
@@ -292,28 +291,6 @@ impl Gateway {
         }
         self.approved.lock().ok()?.allow(&host);
         None
-    }
-
-    /// `eval` runs with the user's sessions on that site, so each host needs a
-    /// yes once; the answer is saved in settings and can be revoked there.
-    fn confirm_eval(&self, host: &str) -> Option<Response> {
-        let state = self.step(Op::EvalHost { host: host.to_string() });
-        if !state.ok {
-            return Some(state);
-        }
-        if state.data.as_ref().and_then(|d| d.get("allowed")).and_then(Value::as_bool) == Some(true) {
-            return None;
-        }
-        let text = format!(
-            "Permitir que a IA execute scripts em {host}?
-
-Scripts rodam dentro da página com as suas sessões abertas nesse site. Você pode revogar em Configurações, IA."
-        );
-        if host == "-" || !self.ask("Godri: a IA quer executar scripts", &text) {
-            return Some(Response::err("eval_denied"));
-        }
-        let saved = self.step(Op::AllowEvalHost { host: host.to_string() });
-        (!saved.ok).then_some(saved)
     }
 
     /// A Yes/No box (default No); one at a time.
@@ -369,13 +346,23 @@ Scripts rodam dentro da página com as suas sessões abertas nesse site. Você p
         self.step(Op::TypeApply { id, nonce, text })
     }
 
-    /// `eval`: a script that names cookies or page storage needs the user's yes for that
-    /// run; without it the page's cookie and storage getters throw while the script runs.
+    /// `eval`: every script needs the user's yes, in a box the page cannot reach that shows the
+    /// code. The yes is for this script once, never remembered per site: the check on cookies and
+    /// storage only covers code that runs at once, so timers, promises and event handlers could
+    /// slip past it, and the box is what keeps them out. The guard stays as a second line.
     fn eval(&self, id: u32, js: String, page_href: &str) -> Response {
         let host = log::host_of(page_href);
-        let secrets = guard::reads_secrets(&js);
-        if secrets && !self.confirm_effect(Some(id), guard::SideEffect::ReadSecrets, &host, "script") {
-            return Response::err("denied_by_user");
+        let gate = guard::eval_gate(&host, &js, |question| {
+            let yes = self.ask("Godri: a IA quer executar um script", question);
+            log::append(&Entry { unix: unix_now(), cmd: guard::SideEffect::RunScript.log_word(yes), tab: Some(id), host: &host });
+            yes
+        });
+        let secrets = match gate {
+            Ok(secrets) => secrets,
+            Err(code) => return Response::err(code),
+        };
+        if let Some(code) = self.halted() {
+            return Response::err(code);
         }
         self.step(Op::Eval { id, js, host, secrets })
     }
