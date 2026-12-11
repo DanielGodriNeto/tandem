@@ -84,6 +84,7 @@ mod store;
 mod suggest;
 mod tab_meta;
 mod tabs;
+mod translate;
 mod tile;
 mod tile_layouts;
 mod webpanels;
