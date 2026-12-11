@@ -966,6 +966,20 @@ impl Tabs {
         )
     }
 
+    /// Asks tab `id` for its text to translate. The answer reaches the event loop later as
+    /// `UserEvent::TranslatePage`. False when the tab cannot be read now.
+    pub fn read_for_translation(&self, req: u64, id: u32) -> bool {
+        let Some(tab) = self.tabs.iter().find(|t| t.id == id) else { return false };
+        let Some(engine) = tab.engine.as_ref() else { return false };
+        let (proxy, url) = (self.factory.proxy.clone(), tab.url.clone());
+        engine.eval(
+            reader::SCRIPT,
+            Box::new(move |json| {
+                let _ = proxy.send_event(crate::UserEvent::TranslatePage(req, id, url.clone(), json));
+            }),
+        )
+    }
+
     /// Starts a PNG capture of the active tab's page for the user. False when
     /// it cannot (hibernated, internal, reader or agent tabs, or the whole page in Servo). The
     /// picture reaches the event loop later as `UserEvent::Shot`.
