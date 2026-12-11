@@ -5,5 +5,9 @@
 //! hashes pinned in `pin.json` decide whether they may run.
 
 pub mod consent;
+pub mod mcp;
 pub mod pin;
 pub mod process;
+
+#[cfg(test)]
+mod fake;
