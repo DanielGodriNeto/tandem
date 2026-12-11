@@ -95,6 +95,13 @@ T_TEST(async () => {
   assert(sent.length === n && !$('[data-act=consent-yes]', root), 'declining sends nothing');
   assert(!$('[data-act=send]').disabled, 'composer usable after declining');
 
+  /* the palette shortcut for several tabs picks the page tabs and sends nothing by itself */
+  const beforeMulti = sent.length;
+  T.assistant.startMulti();
+  assert(sent.length === beforeMulti, 'startMulti sends nothing');
+  assert($$('.as-tabs input:checked', root).length === 2, 'the two ordinary web tabs are picked, the agent tab is not');
+  assert($('[data-act=multi]', root).getAttribute('aria-pressed') === 'true', 'scope is several tabs');
+
   /* a tab that never answers must not lock the panel: Limpar cancels the wait */
   $('[data-act=summary]').click();
   assert($('[data-act=send]').disabled, 'waiting again');
