@@ -9,6 +9,7 @@ pub mod consent;
 pub mod mcp;
 pub mod pin;
 pub mod rate;
+pub mod research;
 pub mod process;
 
 #[cfg(test)]
