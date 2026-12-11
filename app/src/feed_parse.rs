@@ -215,7 +215,7 @@ pub fn decode_entities(text: &str) -> String {
     while let Some(amp) = rest.find('&') {
         out.push_str(&rest[..amp]);
         rest = &rest[amp..];
-        match rest.find(';').filter(|end| *end <= 10).and_then(|end| entity(&rest[1..end]).map(|c| (c, end))) {
+        match semicolon_within(rest, 12).and_then(|end| entity(&rest[1..end]).map(|c| (c, end))) {
             Some((decoded, end)) => {
                 out.push(decoded);
                 rest = &rest[end + 1..];
@@ -228,6 +228,11 @@ pub fn decode_entities(text: &str) -> String {
     }
     out.push_str(rest);
     out
+}
+
+/// Index of the first ; among the first window bytes of 	ext. A bounded search, so a text full of & stays linear.
+fn semicolon_within(text: &str, window: usize) -> Option<usize> {
+    text.as_bytes().iter().take(window).position(|b| *b == b';')
 }
 
 fn entity(name: &str) -> Option<char> {
@@ -388,9 +393,15 @@ impl<'a> Reader<'a> {
     }
 
     fn text(&mut self, text: &str) {
-        if self.field.is_some() && self.buf.len() < MAX_RAW_FIELD {
-            self.buf.push_str(text);
+        if self.field.is_none() || self.buf.len() >= MAX_RAW_FIELD {
+            return;
         }
+        let room = MAX_RAW_FIELD - self.buf.len();
+        let mut cut = text.len().min(room);
+        while !text.is_char_boundary(cut) {
+            cut -= 1;
+        }
+        self.buf.push_str(&text[..cut]);
     }
 
     fn end(&mut self, name: &str) {
@@ -496,6 +507,7 @@ fn strip_markup(raw: &str) -> String {
     if !raw.contains('<') {
         return raw.to_string();
     }
+    let lower = raw.to_ascii_lowercase();
     let mut out = String::with_capacity(raw.len());
     let mut rest = raw;
     while let Some(lt) = rest.find('<') {
@@ -513,8 +525,9 @@ fn strip_markup(raw: &str) -> String {
         rest = &rest[gt + 1..];
         if (name == "script" || name == "style") && !tag.starts_with('/') {
             let close = format!("</{name}");
-            let lower = rest.to_ascii_lowercase();
-            rest = match lower.find(&close).and_then(|at| rest[at..].find('>').map(|end| at + end + 1)) {
+            // ASCII lowercasing keeps byte positions, so lower is searched at the same offset as est.
+            let from = raw.len() - rest.len();
+            rest = match lower[from..].find(&close).and_then(|at| rest[at..].find('>').map(|end| at + end + 1)) {
                 Some(after) => &rest[after..],
                 None => "",
             };
@@ -757,6 +770,36 @@ mod tests {
         assert_eq!(parse(b"<html><body>oi</body></html>", BASE), Err(ParseError::NotAFeed));
         assert_eq!(parse(b"<rss><channel><title>x", BASE).map(|f| f.items.len()), Ok(0));
         assert_eq!(parse(b"<rss><!-- sem fim", BASE), Err(ParseError::Malformed));
+    }
+
+    #[test]
+    fn huge_inputs_with_bad_patterns_stay_linear() {
+        let started = std::time::Instant::now();
+        let amps = "&".repeat(8_000_000);
+        assert_eq!(decode_entities(&amps).len(), amps.len());
+        let scripts = "<script>x</script>y".repeat(300_000);
+        assert_eq!(strip_markup(&scripts).trim(), "y".repeat(300_000));
+        let unclosed = "<script>".repeat(500_000);
+        assert_eq!(strip_markup(&unclosed), "");
+        let lt = "a < b <".repeat(500_000);
+        assert_eq!(strip_markup(&lt), lt);
+        assert!(started.elapsed() < std::time::Duration::from_secs(10), "took {:?}", started.elapsed());
+    }
+
+    #[test]
+    fn one_giant_field_is_cut_at_the_raw_cap_on_a_char_boundary() {
+        let started = std::time::Instant::now();
+        let body = "é&".repeat(600_000);
+        let xml = rss(&format!("<item><title>t</title><link>https://a.example/</link><description>{body}</description></item>"));
+        assert!(xml.len() < MAX_INPUT);
+        let item = parse(xml.as_bytes(), BASE).unwrap().items.remove(0);
+        assert_eq!(item.summary.chars().count(), MAX_SUMMARY);
+        let mut reader = Reader::new("", None);
+        reader.field = Some((Field::Summary, 0));
+        reader.text(&"é".repeat(MAX_RAW_FIELD));
+        reader.text("é");
+        assert!(reader.buf.len() <= MAX_RAW_FIELD && reader.buf.chars().all(|c| c == 'é'));
+        assert!(started.elapsed() < std::time::Duration::from_secs(10));
     }
 
     #[test]
