@@ -361,10 +361,10 @@ impl ServoHost {
         self.context.present();
     }
 
-    /// With TANDEM_SNAPSHOT=<file.ppm>, saves the framebuffer after 20 frames.
+    /// With GODRI_SNAPSHOT=<file.ppm>, saves the framebuffer after 20 frames.
     /// Window capture tools cannot see GL child windows; this can.
     fn debug_snapshot(&self) {
-        let Ok(path) = std::env::var("TANDEM_SNAPSHOT") else { return };
+        let Ok(path) = std::env::var("GODRI_SNAPSHOT") else { return };
         let frames = self.frames.get() + 1;
         self.frames.set(frames);
         if frames != 20 {

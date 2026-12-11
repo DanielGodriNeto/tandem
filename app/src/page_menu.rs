@@ -188,7 +188,7 @@ mod tests {
     fn only_web_addresses_are_accepted() {
         assert_eq!(web_url(" https://a.com/x?y=1 ").as_deref(), Some("https://a.com/x?y=1"));
         assert!(web_url("http://a.com").is_some());
-        for bad in ["javascript:alert(1)", "file:///c:/x", "data:text/html,hi", "tandem://settings", "https://", "https://a b", "ftp://a.com", "https://a.com/\nx", ""] {
+        for bad in ["javascript:alert(1)", "file:///c:/x", "data:text/html,hi", "godri://settings", "https://", "https://a b", "ftp://a.com", "https://a.com/\nx", ""] {
             assert_eq!(web_url(bad), None, "{bad}");
         }
         assert_eq!(web_url(&format!("https://a.com/{}", "x".repeat(MAX_TEXT))), None);

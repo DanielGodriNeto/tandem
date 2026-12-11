@@ -279,7 +279,7 @@ mod tests {
 
     #[test]
     fn choice_in_a_missing_or_network_folder_is_refused() {
-        assert!(split_choice(Path::new(r"C:\no-such-folder-tandem-test\x.zip")).is_none());
+        assert!(split_choice(Path::new(r"C:\no-such-folder-godri-test\x.zip")).is_none());
         assert!(split_choice(Path::new(r"\\server\share\x.zip")).is_none());
         assert!(split_choice(Path::new("")).is_none());
     }

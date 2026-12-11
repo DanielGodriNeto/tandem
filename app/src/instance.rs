@@ -15,7 +15,7 @@ fn fnv(text: &str) -> u64 {
 
 /// The mutex name for one profile. The WebView2 profile is the folder in
 /// `WEBVIEW2_USER_DATA_FOLDER`, or the default next to the exe; the Godri data folder is
-/// `%APPDATA%\Tandem`. Both go into the name, so the same profile always collides and an
+/// `%APPDATA%\Godri`. Both go into the name, so the same profile always collides and an
 /// isolated test profile never collides with the real one.
 pub fn mutex_name(webview_folder: &str, appdata: &str) -> String {
     format!("Local\\Godri.Instance.{:016x}", fnv(&format!("{}|{}", webview_folder.to_ascii_lowercase(), appdata.to_ascii_lowercase())))

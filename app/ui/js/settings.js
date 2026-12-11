@@ -411,7 +411,7 @@
       R({ label: "Mostrar o arquivo ao terminar", desc: "Abre a pasta com o arquivo selecionado quando o download termina. O arquivo em si nunca é aberto.", type: "toggle", path: "revealDownloads", kw: "download baixar abrir pasta terminar concluído" }),
       R({ label: "Restaurar a sessão anterior", desc: "Reabre as abas da última vez ao iniciar.", type: "toggle", path: "restoreSession" }),
       R({ label: "Mostrar botão Página inicial", desc: "Põe o botão de casa na barra de ferramentas, depois de Recarregar.", type: "toggle", path: "showHomeButton", kw: "home casa pagina inicial botao" }),
-      R({ label: "Página inicial", desc: "Endereço aberto pelo botão de casa. Use tandem://start para a página inicial do Godri.", type: "text", path: "homePage", placeholder: "tandem://start" }),
+      R({ label: "Página inicial", desc: "Endereço aberto pelo botão de casa. Use godri://start para a página inicial do Godri.", type: "text", path: "homePage", placeholder: "godri://start" }),
     ] },
     { id: "aparencia", title: "Aparência", icon: "paint", lead: "Tema, cor de destaque e densidade da interface.", rows: [
       R({ label: "Tema", desc: "Sistema segue o modo do Windows.", type: "seg", path: "theme", options: [["dark", "Escuro"], ["light", "Claro"], ["system", "Sistema"]] }),
@@ -446,7 +446,7 @@
       R({ label: "Lado do painel", desc: "A barra de ícones e o painel ficam deste lado.", type: "seg", path: "panelSide", options: [["left", "Esquerda"], ["right", "Direita"]] }),
       R({ label: "Painéis visíveis", desc: "Escolha o que aparece na barra lateral.", type: "custom", col: true, kw: "favoritos downloads histórico notas leitura janela memória", render: panelsCtl }),
     ] },
-    { id: "inicio", title: "Página inicial", icon: "home", lead: "Atalhos, widgets e fundo da página tandem://start.", rows: [
+    { id: "inicio", title: "Página inicial", icon: "home", lead: "Atalhos, widgets e fundo da página godri://start.", rows: [
       R({ label: "Widget de relógio", type: "toggle", path: "startPage.showClock" }),
       R({ label: "Widget de clima", desc: "Usa Open-Meteo. Só consulta se houver cidade definida.", type: "toggle", path: "startPage.showWeather" }),
       R({ label: "Widget de favoritos", desc: "Os favoritos mais recentes, direto na página inicial.", type: "toggle", path: "startPage.showBookmarks" }),

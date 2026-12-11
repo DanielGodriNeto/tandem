@@ -42,7 +42,7 @@
     return own ? own.name : (ENGINES[key] || ENGINES.duckduckgo).name;
   }
 
-  const isInternal = (u) => typeof u === "string" && u.startsWith("tandem://");
+  const isInternal = (u) => typeof u === "string" && u.startsWith("godri://");
 
   function host(u) {
     try { return new URL(u).hostname.replace(/^www\./, ""); } catch (e) { return ""; }

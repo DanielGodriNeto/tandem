@@ -373,7 +373,7 @@ pub fn set_scripts_enabled(view: &wry::WebView, enabled: bool) {
 }
 
 /// Turns the engine's own password saving and form autofill on or off for this view. The
-/// passwords stay in the WebView2 profile, encrypted by Chromium; Tandem never sees them.
+/// passwords stay in the WebView2 profile, encrypted by Chromium; Godri never sees them.
 pub fn set_password_autofill(view: &wry::WebView, on: bool) {
     // SAFETY: plain calls on the view's own settings object.
     let Ok(settings) = (unsafe { view.webview().Settings() }).and_then(|s| s.cast::<ICoreWebView2Settings4>()) else { return };

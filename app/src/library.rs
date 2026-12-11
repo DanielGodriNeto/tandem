@@ -82,7 +82,7 @@ pub struct Library {
 
 /// Pages worth remembering: real web or file addresses only.
 fn is_recordable(url: &str) -> bool {
-    !url.is_empty() && url != "about:blank" && !url.starts_with("tandem://")
+    !url.is_empty() && url != "about:blank" && !crate::tab_meta::is_internal(url)
 }
 
 impl Library {
@@ -286,7 +286,7 @@ mod tests {
     fn history_ignores_internal_and_blank_pages() {
         let mut lib = Library::default();
         assert!(!lib.record_visit("about:blank", "", 1));
-        assert!(!lib.record_visit("tandem://start", "Nova aba", 1));
+        assert!(!lib.record_visit("godri://start", "Nova aba", 1));
         assert!(lib.history.is_empty());
     }
 

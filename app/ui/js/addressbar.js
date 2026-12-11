@@ -13,7 +13,7 @@
     el.back = ibtn("back", "Voltar (Alt+←)", () => send("back"));
     el.fwd = ibtn("forward", "Avançar (Alt+→)", () => send("forward"));
     el.reload = ibtn("reload", "Recarregar (F5)", () => { const t = S.activeTab(); send(t && t.loading ? "stop" : "reload"); });
-    el.home = ibtn("home", "Página inicial", () => T.actions.navigate(S.settings().homePage || "tandem://start"));
+    el.home = ibtn("home", "Página inicial", () => T.actions.navigate(S.settings().homePage || "godri://start"));
     el.sec = h("span", { class: "sec" });
     el.view = h("div", { class: "view", onMouseDown: (e) => { e.preventDefault(); focus(); } });
     el.input = h("input", { spellcheck: false, autocomplete: "off", "aria-label": "Endereço ou pesquisa", placeholder: "Pesquisar ou digitar um endereço" });
@@ -39,7 +39,7 @@
   }
 
   function wire() {
-    el.input.addEventListener("focus", () => { el.omni.classList.add("focus"); const t = S.activeTab(); el.input.value = t && t.url !== "tandem://start" ? t.url : ""; el.input.select(); if (!el.input.value) update(); });
+    el.input.addEventListener("focus", () => { el.omni.classList.add("focus"); const t = S.activeTab(); el.input.value = t && t.url !== "godri://start" ? t.url : ""; el.input.select(); if (!el.input.value) update(); });
     el.input.addEventListener("blur", () => { el.omni.classList.remove("focus"); closeDD(); render(); });
     el.input.addEventListener("input", (e) => { noInline = /^delete/.test(e.inputType || ""); update(); });
     el.input.addEventListener("keydown", onKey);
@@ -211,7 +211,7 @@
 
   /* ---------- render ---------- */
   function viewNodes(t) {
-    if (!t || t.url === "tandem://start") return h("span", { class: "ph" }, "Pesquisar ou digitar um endereço");
+    if (!t || t.url === "godri://start") return h("span", { class: "ph" }, "Pesquisar ou digitar um endereço");
     const p = U.splitUrl(t.url);
     if (!p) return t.url;
     return [p.secure ? "" : p.scheme, h("b", null, p.host), p.rest];
@@ -303,7 +303,7 @@
       { sep: true },
       ...MODES.map(([v, l]) => ({ label: l, checked: mode === v, onClick: () => S.updateSettings((s) => { s.adblock = v; }) })),
       { sep: true },
-      { label: "Configurações de privacidade", icon: "sliders", onClick: () => T.actions.openInternal("tandem://settings", "privacidade") },
+      { label: "Configurações de privacidade", icon: "sliders", onClick: () => T.actions.openInternal("godri://settings", "privacidade") },
     ], "right");
   }
 

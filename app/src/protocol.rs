@@ -1,5 +1,5 @@
 //! Serves the UI files embedded at build time over the `tandem` custom
-//! protocol. Only the embedded table is consulted: no filesystem access.
+//! protocol (the name is kept on purpose: see `SCHEME`). Only the embedded table is consulted: no filesystem access.
 
 use std::borrow::Cow;
 
@@ -7,7 +7,10 @@ use wry::http::{header, Request, Response, StatusCode};
 
 include!(concat!(env!("OUT_DIR"), "/ui_files.rs"));
 
-/// Scheme name registered with wry; WebView2 exposes it as `http://tandem.localhost/`.
+/// Scheme name registered with wry; WebView2 exposes it as `http://tandem.localhost/`. It keeps the
+/// old product name on purpose: the browser stores the UI's localStorage (custom themes, start
+/// page background, panel layout, reader settings) per origin, and a new origin would lose it
+/// all. The user never sees this address.
 pub const SCHEME: &str = "tandem";
 /// Address of the UI entry page.
 pub const INDEX_URL: &str = "http://tandem.localhost/index.html";

@@ -302,7 +302,7 @@ mod tests {
 
     #[test]
     fn a_folder_with_a_manifest_is_read_and_one_without_is_refused() {
-        let dir = std::env::temp_dir().join(format!("tandem-ext-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("godri-ext-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         assert_eq!(prepare_folder(&dir).err(), Some(InstallError::BadManifest));
         std::fs::write(dir.join("manifest.json"), "\u{feff}{\"name\":\"T\",\"version\":\"1.0\",\"permissions\":[\"tabs\"]}").unwrap();
@@ -314,7 +314,7 @@ mod tests {
 
     #[test]
     fn a_tree_with_only_plain_files_is_accepted() {
-        let dir = std::env::temp_dir().join(format!("tandem-tree-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("godri-tree-test-{}", std::process::id()));
         std::fs::create_dir_all(dir.join("sub")).unwrap();
         std::fs::write(dir.join("sub").join("a.js"), "1").unwrap();
         assert!(tree_is_plain(&dir, 10));
@@ -323,7 +323,7 @@ mod tests {
     }
 
     fn scratch(name: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("tandem-{name}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("godri-{name}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir

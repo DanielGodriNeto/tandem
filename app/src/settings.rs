@@ -10,7 +10,7 @@ const FILE: &str = "settings.json";
 const SEARCH_ENGINES: &[&str] = &["duckduckgo", "google", "bing", "brave", "startpage"];
 const DEFAULT_SEARCH: &str = "duckduckgo";
 const DEFAULT_HIBERNATE_MINUTES: u64 = 10;
-/// Private memory of Tandem and its WebView2 processes (MB) above which the longest idle tab is unloaded; 0 means no ceiling.
+/// Private memory of Godri and its WebView2 processes (MB) above which the longest idle tab is unloaded; 0 means no ceiling.
 const DEFAULT_MEMORY_CEILING_MB: u64 = 2048;
 const DEFAULT_AGENT_MAX_TABS: usize = 8;
 const MAX_ADBLOCK_ALLOW: usize = 500;

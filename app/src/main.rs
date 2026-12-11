@@ -1,4 +1,4 @@
-//! Godri (codename Tandem): browser chrome in a WebView2 UI layer, page content in Servo
+//! Godri: browser chrome in a WebView2 UI layer, page content in Servo
 //! or Chromium depending on the site.
 
 #![windows_subsystem = "windows"]
@@ -353,7 +353,7 @@ impl Browser {
         if popup_layer::contains(&self.popup_px, x - origin.x, y - origin.y) {
             return;
         }
-        let _ = self.ui.evaluate_script("window.tandem && window.tandem.onPopupDismiss && window.tandem.onPopupDismiss()");
+        let _ = self.ui.evaluate_script("window.godri && window.godri.onPopupDismiss && window.godri.onPopupDismiss()");
     }
 
     /// The user quits. With "clear on close" on (and no other Godri on this profile), the plan is
@@ -391,19 +391,19 @@ impl Browser {
         self.lower_ui();
         self.save_session();
         let json = self.model.state_json();
-        let script = format!("window.tandem && window.tandem.onState && window.tandem.onState({json})");
+        let script = format!("window.godri && window.godri.onState && window.godri.onState({json})");
         let _ = self.ui.evaluate_script(&script);
     }
 
     fn toast(&self, message: &str) {
         let json = serde_json::to_string(message).unwrap_or_else(|_| "\"\"".into());
-        let script = format!("window.tandem && window.tandem.onToast && window.tandem.onToast({json})");
+        let script = format!("window.godri && window.godri.onToast && window.godri.onToast({json})");
         let _ = self.ui.evaluate_script(&script);
     }
 
     fn thumb(&self, id: u32, jpeg: &[u8]) {
         let url = serde_json::to_string(&capture::data_url("image/jpeg", jpeg)).unwrap_or_else(|_| "\"\"".into());
-        let script = format!("window.tandem && window.tandem.onThumb && window.tandem.onThumb({id},{url})");
+        let script = format!("window.godri && window.godri.onThumb && window.godri.onThumb({id},{url})");
         let _ = self.ui.evaluate_script(&script);
     }
 
@@ -414,13 +414,13 @@ impl Browser {
             return;
         };
         self.push_state();
-        let script = format!("window.tandem && window.tandem.onReader && window.tandem.onReader({id},{article})");
+        let script = format!("window.godri && window.godri.onReader && window.godri.onReader({id},{article})");
         let _ = self.ui.evaluate_script(&script);
     }
 
     /// Sends the assistant's reply (JSON) to the panel.
     fn assistant_reply(&self, json: &str) {
-        let _ = self.ui.evaluate_script(&format!("window.tandem && window.tandem.onAssistant && window.tandem.onAssistant({json})"));
+        let _ = self.ui.evaluate_script(&format!("window.godri && window.godri.onAssistant && window.godri.onAssistant({json})"));
     }
 
     /// A question from the assistant panel: checks it, asks for consent where needed, then
@@ -498,7 +498,7 @@ impl Browser {
             // The clipboard API only works in a focused document.
             let _ = self.ui.focus();
         }
-        let script = format!("window.tandem && window.tandem.onCapture && window.tandem.onCapture({url},\"{mode}\")");
+        let script = format!("window.godri && window.godri.onCapture && window.godri.onCapture({url},\"{mode}\")");
         let _ = self.ui.evaluate_script(&script);
     }
 
@@ -542,17 +542,17 @@ impl Browser {
             return;
         }
         let Some(json) = host.menu_json() else { return };
-        let _ = self.ui.evaluate_script(&format!("window.tandem && window.tandem.onPageMenu && window.tandem.onPageMenu({json})"));
+        let _ = self.ui.evaluate_script(&format!("window.godri && window.godri.onPageMenu && window.godri.onPageMenu({json})"));
     }
 
     fn suggestions(&self, seq: u64, list: &[String]) {
         let json = serde_json::to_string(list).unwrap_or_else(|_| "[]".into());
-        let script = format!("window.tandem && window.tandem.onSuggest && window.tandem.onSuggest({seq},{json})");
+        let script = format!("window.godri && window.godri.onSuggest && window.godri.onSuggest({seq},{json})");
         let _ = self.ui.evaluate_script(&script);
     }
 
     fn find_result(&self, json: &str) {
-        let script = format!("window.tandem && window.tandem.onFind && window.tandem.onFind({json})");
+        let script = format!("window.godri && window.godri.onFind && window.godri.onFind({json})");
         let _ = self.ui.evaluate_script(&script);
     }
 
@@ -577,7 +577,7 @@ impl Browser {
     /// Tells the UI whether the window is maximized, so the button shows the right icon.
     fn push_window_state(&self) {
         let maximized = self.window.is_maximized();
-        let script = format!("window.tandem && window.tandem.onWindowState && window.tandem.onWindowState({{maximized:{maximized}}})");
+        let script = format!("window.godri && window.godri.onWindowState && window.godri.onWindowState({{maximized:{maximized}}})");
         let _ = self.ui.evaluate_script(&script);
     }
 

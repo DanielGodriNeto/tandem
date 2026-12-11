@@ -357,7 +357,7 @@ mod tests {
         let a = article(&json);
         let p = page_from_article(3, "https://a.com/x", &a).unwrap();
         assert_eq!((p.tab, p.passages.len()), (3, 2));
-        assert!(page_from_article(3, "tandem://start", &a).is_none());
+        assert!(page_from_article(3, "godri://start", &a).is_none());
         assert!(page_from_article(3, "file:///c:/x.html", &a).is_none());
         assert!(page_from_article(3, "javascript:alert(1)", &a).is_none());
     }

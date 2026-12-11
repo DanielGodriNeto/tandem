@@ -13,7 +13,7 @@ const opened = [];
 let tabs = [
   { id: 1, url: "https://a.example/", title: "Página A", active: true, engine: "chromium", workspace: "Geral" },
   { id: 2, url: "https://b.example/", title: "Página B", engine: "chromium", workspace: "Geral" },
-  { id: 3, url: "tandem://start", title: "Nova aba", engine: "internal", workspace: "Geral" },
+  { id: 3, url: "godri://start", title: "Nova aba", engine: "internal", workspace: "Geral" },
   { id: 4, url: "https://c.example/", title: "Agente", engine: "chromium", workspace: "Geral", agent: true },
 ];
 T.ipc = { send: (cmd, f) => sent.push({ cmd, ...f }) };

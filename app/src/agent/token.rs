@@ -1,4 +1,4 @@
-//! The agent token: 32 random bytes as hex in `%APPDATA%\Tandem\agent.token`,
+//! The agent token: 32 random bytes as hex in `%APPDATA%\Godri\agent.token`,
 //! readable only by the current user, compared in constant time.
 
 use std::io::{self, Write};

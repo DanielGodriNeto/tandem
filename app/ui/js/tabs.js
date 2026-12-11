@@ -354,7 +354,7 @@
 
   /* Tandem logo at the far left; the only way into the main menu. */
   function logoButton() {
-    return h("button", { class: "logo-btn", title: "Menu do Tandem", "aria-label": "Menu do Tandem", "aria-haspopup": "menu", onClick: (e) => T.addressbar.mainMenu(e.currentTarget) }, T.icon("tandem", 18), T.icon("chevD", 10));
+    return h("button", { class: "logo-btn", title: "Menu do Tandem", "aria-label": "Menu do Tandem", "aria-haspopup": "menu", onClick: (e) => T.addressbar.mainMenu(e.currentTarget) }, T.icon("godri", 18), T.icon("chevD", 10));
   }
 
   /* ---------- group suggestion: a dot beside the tab list, a menu with accept / decline per group ---------- */

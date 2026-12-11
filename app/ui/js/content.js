@@ -5,8 +5,8 @@
 
   function kindOf(tab) {
     if (!tab) return "none";
-    if (tab.url.indexOf("tandem://start") === 0) return "start";
-    if (tab.url.indexOf("tandem://settings") === 0) return "settings";
+    if (tab.url.indexOf("godri://start") === 0) return "start";
+    if (tab.url.indexOf("godri://settings") === 0) return "settings";
     if (T.reader.has(tab)) return "reader";
     return "web";
   }

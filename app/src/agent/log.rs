@@ -1,4 +1,4 @@
-//! `%APPDATA%\Tandem\agent.log`: time, command, tab id and host. The entry
+//! `%APPDATA%\Godri\agent.log`: time, command, tab id and host. The entry
 //! type holds nothing else, so typed text, script code, cookies and page
 //! content cannot end up in the file.
 

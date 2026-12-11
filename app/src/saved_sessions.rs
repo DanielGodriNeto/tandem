@@ -101,10 +101,11 @@ fn used_workspaces(session: &Session) -> Vec<String> {
 }
 
 fn allowed(tab: &SessionTab) -> bool {
-    ["https://", "http://", "tandem://"].iter().any(|scheme| tab.url.starts_with(scheme))
+    ["https://", "http://", "godri://", "tandem://"].iter().any(|scheme| tab.url.starts_with(scheme))
 }
 
-/// Keeps only tabs a session may open (web and Godri pages), at most
+/// Keeps only tabs a session may open (web and Godri pages; the old `tandem://` alias is
+/// accepted and rewritten when the tab is restored), at most
 /// `MAX_TABS`, and fixes the active index.
 fn clean(session: &Session) -> Session {
     let active_url = session.tabs.get(session.active);
@@ -133,6 +134,12 @@ pub fn save(sessions: &SavedSessions) {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_saved_session_with_the_old_internal_scheme_is_kept() {
+        let session = Session { tabs: vec![tab("tandem://start", "Geral"), tab("godri://settings", "Geral"), tab("javascript:1", "Geral")], active: 0, workspaces: vec![] };
+        assert_eq!(clean(&session).tabs.len(), 2);
+    }
 
     fn tab(url: &str, workspace: &str) -> SessionTab {
         SessionTab { url: url.into(), title: url.into(), pinned: false, group: None, group_suggested: false, group_locked: false, workspace: workspace.into() }
@@ -196,7 +203,7 @@ mod tests {
             tab("file:///C:/secret.txt", "Geral"),
             tab("javascript:alert(1)", "Geral"),
             tab("https://ok.com/", "Geral"),
-            tab("tandem://start", "Geral"),
+            tab("godri://start", "Geral"),
         ];
         let mut list = SavedSessions::default();
         list.save("x", &session(tabs, 2), 1);

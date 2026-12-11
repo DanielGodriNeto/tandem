@@ -256,7 +256,7 @@ mod tests {
 
     /// A data folder with every file (and a `.corrupt` and `.tmp` copy of each) present.
     fn full_folder(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("tandem-erase-{tag}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("godri-erase-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         for name in ALL_FILES.into_iter().chain(["groups.json", "agent.log", "agent.log.1", "settings.json"]) {
@@ -408,7 +408,7 @@ mod tests {
     }
 
     fn temp_marker(tag: &str) -> PathBuf {
-        let dir = std::env::temp_dir().join(format!("tandem-clear-{tag}-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("godri-clear-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         std::fs::create_dir_all(&dir).unwrap();
         dir.join("pending-clear.json")
