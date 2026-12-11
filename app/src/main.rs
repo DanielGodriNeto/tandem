@@ -51,6 +51,7 @@ mod migrate;
 mod omnibox;
 mod model;
 mod net_proxy;
+mod obscura;
 mod page_menu;
 mod permissions;
 mod popup_layer;
