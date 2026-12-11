@@ -141,6 +141,30 @@ mod tests {
     }
 
     #[test]
+    fn a_redirect_is_returned_not_followed() {
+        use std::io::{Read, Write};
+        use std::net::TcpListener;
+        let target = TcpListener::bind("127.0.0.1:0").unwrap();
+        target.set_nonblocking(true).unwrap();
+        let target_port = target.local_addr().unwrap().port();
+        let origin = TcpListener::bind("127.0.0.1:0").unwrap();
+        let origin_port = origin.local_addr().unwrap().port();
+        std::thread::spawn(move || {
+            let (mut stream, _) = origin.accept().unwrap();
+            let mut buf = [0u8; 4096];
+            let _ = stream.read(&mut buf);
+            let answer = format!("HTTP/1.1 302 Found\r\nLocation: http://127.0.0.1:{target_port}/stolen\r\nContent-Length: 0\r\nConnection: close\r\n\r\n");
+            let _ = stream.write_all(answer.as_bytes());
+        });
+        let endpoint = Endpoint { https: false, host: "127.0.0.1".into(), port: origin_port, base_path: String::new() };
+        let headers = [("X-Test-Key".to_string(), "sk-redirect-test".to_string())];
+        let response = post(&endpoint, "/v1/x", &headers, b"{}", 1024).unwrap();
+        assert_eq!(response.status, 302);
+        std::thread::sleep(std::time::Duration::from_millis(300));
+        assert!(target.accept().is_err(), "the redirect target must never be contacted");
+    }
+
+    #[test]
     fn look_alike_names_are_not_connected_over_plain_http() {
         assert_eq!(connect_host(&http("localhost.evil.com")), Err(HttpError::NotLoopback));
         assert_eq!(connect_host(&http("127.0.0.1.evil.com")), Err(HttpError::NotLoopback));
