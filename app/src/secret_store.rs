@@ -11,7 +11,9 @@ use windows::Win32::Security::Credentials::{
 
 /// Credential Manager's own limit for a blob.
 const MAX_SECRET_BYTES: usize = 2560;
-const TARGET_PREFIX: &str = "Tandem/ai/";
+const TARGET_PREFIX: &str = "Godri/ai/";
+/// Where keys were stored before the rename; read once, then moved to `TARGET_PREFIX`.
+const LEGACY_TARGET_PREFIX: &str = "Tandem/ai/";
 
 /// A secret that cannot be printed by accident: `Debug` hides it and it has no `Serialize`.
 #[derive(Clone, PartialEq, Eq)]
@@ -57,16 +59,43 @@ pub trait SecretStore {
     fn delete(&self, account: &str) -> bool;
 }
 
+/// Raw access to credentials by full target name: the Windows API in production, a map in tests.
+trait Raw {
+    fn read(&self, target: &str) -> Option<Secret>;
+    fn write(&self, target: &str, secret: &Secret) -> Result<(), SecretError>;
+    fn remove(&self, target: &str) -> bool;
+}
+
+/// Reads `account`. When the new entry is missing but the pre-rename one exists, copies it to the
+/// new name and deletes the old one, but only after the new one reads back identical, so a failed
+/// write never loses the key. A new entry is never overwritten.
+fn get_migrating(raw: &dyn Raw, account: &str) -> Option<Secret> {
+    let (new, old) = (format!("{TARGET_PREFIX}{account}"), format!("{LEGACY_TARGET_PREFIX}{account}"));
+    if let Some(found) = raw.read(&new) {
+        return Some(found);
+    }
+    let legacy = raw.read(&old)?;
+    if raw.write(&new, &legacy).is_ok() && raw.read(&new).as_ref() == Some(&legacy) {
+        raw.remove(&old);
+    }
+    Some(legacy)
+}
+
+/// Deletes both the new entry and any pre-rename one, so "forget key" really forgets it.
+fn delete_both(raw: &dyn Raw, account: &str) -> bool {
+    let new = raw.remove(&format!("{TARGET_PREFIX}{account}"));
+    let old = raw.remove(&format!("{LEGACY_TARGET_PREFIX}{account}"));
+    new || old
+}
+
 /// The Windows Credential Manager, per user, local machine only.
 pub struct CredentialManager;
 
-fn target(account: &str) -> HSTRING {
-    HSTRING::from(format!("{TARGET_PREFIX}{account}"))
-}
+struct WinCred;
 
-impl SecretStore for CredentialManager {
-    fn get(&self, account: &str) -> Option<Secret> {
-        let name = target(account);
+impl Raw for WinCred {
+    fn read(&self, target: &str) -> Option<Secret> {
+        let name = HSTRING::from(target);
         let mut found: *mut CREDENTIALW = std::ptr::null_mut();
         // SAFETY: `name` outlives the call; on success `found` points to a block we free below.
         unsafe { CredReadW(&name, CRED_TYPE_GENERIC, None, &mut found) }.ok()?;
@@ -85,8 +114,8 @@ impl SecretStore for CredentialManager {
         Secret::new(&text?)
     }
 
-    fn set(&self, account: &str, secret: &Secret) -> Result<(), SecretError> {
-        let mut name = target(account).to_string().encode_utf16().chain([0]).collect::<Vec<u16>>();
+    fn write(&self, target: &str, secret: &Secret) -> Result<(), SecretError> {
+        let mut name = target.encode_utf16().chain([0]).collect::<Vec<u16>>();
         let mut blob = secret.expose().as_bytes().to_vec();
         let cred = CREDENTIALW {
             Flags: CRED_FLAGS(0),
@@ -103,9 +132,23 @@ impl SecretStore for CredentialManager {
         written.map_err(|_| SecretError)
     }
 
-    fn delete(&self, account: &str) -> bool {
+    fn remove(&self, target: &str) -> bool {
         // SAFETY: plain call with an owned string.
-        unsafe { CredDeleteW(&target(account), CRED_TYPE_GENERIC, None) }.is_ok()
+        unsafe { CredDeleteW(&HSTRING::from(target), CRED_TYPE_GENERIC, None) }.is_ok()
+    }
+}
+
+impl SecretStore for CredentialManager {
+    fn get(&self, account: &str) -> Option<Secret> {
+        get_migrating(&WinCred, account)
+    }
+
+    fn set(&self, account: &str, secret: &Secret) -> Result<(), SecretError> {
+        WinCred.write(&format!("{TARGET_PREFIX}{account}"), secret)
+    }
+
+    fn delete(&self, account: &str) -> bool {
+        delete_both(&WinCred, account)
     }
 }
 
@@ -171,5 +214,70 @@ mod tests {
         assert_eq!(store.get(account), Some(secret));
         assert!(store.delete(account));
         assert!(store.get(account).is_none());
+    }
+
+    /// A map of target name to secret, with a switch to make every write fail.
+    #[derive(Default)]
+    struct Map {
+        entries: Mutex<HashMap<String, Secret>>,
+        fail_writes: bool,
+    }
+
+    impl Raw for Map {
+        fn read(&self, target: &str) -> Option<Secret> {
+            self.entries.lock().unwrap().get(target).cloned()
+        }
+        fn write(&self, target: &str, secret: &Secret) -> Result<(), SecretError> {
+            if self.fail_writes {
+                return Err(SecretError);
+            }
+            self.entries.lock().unwrap().insert(target.into(), secret.clone());
+            Ok(())
+        }
+        fn remove(&self, target: &str) -> bool {
+            self.entries.lock().unwrap().remove(target).is_some()
+        }
+    }
+
+    fn key(text: &str) -> Secret {
+        Secret::new(text).unwrap()
+    }
+
+    #[test]
+    fn a_pre_rename_key_is_moved_to_the_new_name_on_first_read() {
+        let raw = Map::default();
+        raw.write("Tandem/ai/openai", &key("sk-old-key-0001")).unwrap();
+        assert_eq!(get_migrating(&raw, "openai"), Some(key("sk-old-key-0001")));
+        assert_eq!(raw.read("Godri/ai/openai"), Some(key("sk-old-key-0001")));
+        assert!(raw.read("Tandem/ai/openai").is_none(), "the old entry is deleted after the copy");
+    }
+
+    #[test]
+    fn an_existing_new_key_is_never_overwritten_by_the_old_one() {
+        let raw = Map::default();
+        raw.write("Tandem/ai/openai", &key("sk-old-key-0001")).unwrap();
+        raw.write("Godri/ai/openai", &key("sk-new-key-0002")).unwrap();
+        assert_eq!(get_migrating(&raw, "openai"), Some(key("sk-new-key-0002")));
+        assert_eq!(raw.read("Tandem/ai/openai"), Some(key("sk-old-key-0001")), "untouched");
+    }
+
+    #[test]
+    fn a_failed_write_keeps_the_old_key_and_still_returns_it() {
+        let raw = Map { fail_writes: true, ..Map::default() };
+        raw.entries.lock().unwrap().insert("Tandem/ai/openai".into(), key("sk-old-key-0001"));
+        assert_eq!(get_migrating(&raw, "openai"), Some(key("sk-old-key-0001")));
+        assert_eq!(raw.read("Tandem/ai/openai"), Some(key("sk-old-key-0001")), "never delete before the copy is confirmed");
+        assert!(raw.read("Godri/ai/openai").is_none());
+    }
+
+    #[test]
+    fn no_key_anywhere_reads_as_none_and_forget_removes_both_names() {
+        let raw = Map::default();
+        assert!(get_migrating(&raw, "openai").is_none());
+        raw.write("Tandem/ai/openai", &key("sk-old-key-0001")).unwrap();
+        raw.write("Godri/ai/openai", &key("sk-new-key-0002")).unwrap();
+        assert!(delete_both(&raw, "openai"));
+        assert!(raw.read("Tandem/ai/openai").is_none() && raw.read("Godri/ai/openai").is_none());
+        assert!(!delete_both(&raw, "openai"));
     }
 }
