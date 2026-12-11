@@ -231,30 +231,6 @@ impl Settings {
         self.0.get("agentMode").and_then(Value::as_bool).unwrap_or(false)
     }
 
-    /// Hosts where the user allowed the agent to run scripts (`eval`).
-    pub fn agent_eval_hosts(&self) -> Vec<String> {
-        let list = self.0.get("agentEvalHosts").and_then(Value::as_array);
-        list.map(|a| a.iter().filter_map(Value::as_str).map(str::to_ascii_lowercase).collect()).unwrap_or_default()
-    }
-
-    pub fn agent_eval_allowed(&self, host: &str) -> bool {
-        let host = host.to_ascii_lowercase();
-        !host.is_empty() && host != "-" && self.agent_eval_hosts().contains(&host)
-    }
-
-    /// Adds `host` to the allowed eval hosts (no duplicates).
-    pub fn allow_agent_eval(&mut self, host: &str) {
-        let host = host.to_ascii_lowercase();
-        if host.is_empty() || host == "-" || self.agent_eval_allowed(&host) {
-            return;
-        }
-        let mut hosts = self.agent_eval_hosts();
-        hosts.push(host);
-        if let Some(object) = self.0.as_object_mut() {
-            object.insert("agentEvalHosts".into(), Value::from(hosts));
-        }
-    }
-
     /// Ad and tracker blocking level: `off` (default), `trackers` or `ads`.
     pub fn adblock_mode(&self) -> crate::blocker::Mode {
         crate::blocker::Mode::parse(self.0.get("adblock").and_then(Value::as_str).unwrap_or("off"))
@@ -486,21 +462,6 @@ mod tests {
         assert!(!Settings::default().agent_mode());
         assert!(!settings(json!({"agentMode": "yes"})).agent_mode());
         assert!(settings(json!({"agentMode": true})).agent_mode());
-    }
-
-    #[test]
-    fn eval_hosts_are_remembered_per_host_without_duplicates() {
-        let mut s = Settings::default();
-        assert!(!s.agent_eval_allowed("example.com"));
-        s.allow_agent_eval("Example.com");
-        s.allow_agent_eval("example.com");
-        assert!(s.agent_eval_allowed("EXAMPLE.com"));
-        assert!(!s.agent_eval_allowed("other.com"));
-        assert!(!s.agent_eval_allowed(""));
-        s.allow_agent_eval("-");
-        assert!(!s.agent_eval_allowed("-"), "a tab without a host can never be allowed");
-        assert_eq!(s.agent_eval_hosts(), vec!["example.com".to_string()]);
-        assert_eq!(s.value()["agentEvalHosts"][0], "example.com");
     }
 
     #[test]
