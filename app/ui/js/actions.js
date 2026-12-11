@@ -206,6 +206,7 @@
     { id: "new-workspace", label: "Novo espaço de trabalho", icon: "layers", run: newWorkspace },
     { id: "history-clear", label: "Limpar histórico", icon: "trash", run: () => T.panels.clearHistory() },
   ];
+  T.presets.list.forEach((p) => A.push({ id: "layout-" + p.id, label: "Layout: " + p.label, icon: "layout", run: () => T.presets.apply(p.id) }));
   if (T.ipc.isMock) A.push({ id: "mock-flood", label: "[mock] Criar 40 abas", icon: "tabs", run: () => T.mock.flood(40) });
 
   T.actions = {

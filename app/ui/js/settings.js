@@ -93,6 +93,15 @@
     return wrap;
   }
 
+  /* One button per layout preset; the one matching the current settings is pressed. */
+  function presetsCtl() {
+    const wrap = h("div", { class: "presets" });
+    const paint = () => wrap.querySelectorAll(".preset-btn").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.id === T.presets.current())));
+    T.presets.list.forEach((p) => wrap.appendChild(h("button", { class: "btn preset-btn", dataset: { id: p.id }, title: p.desc, onClick: () => { T.presets.apply(p.id); paint(); } }, p.label)));
+    paint();
+    return wrap;
+  }
+
   function accentCtl() {
     const wrap = h("div", { class: "swatches" });
     const paint = () => wrap.querySelectorAll(".swatch").forEach((b) => b.setAttribute("aria-pressed", String(!!b.dataset.c && b.dataset.c === get("accent"))));
@@ -405,6 +414,7 @@
       R({ label: "Página inicial", desc: "Endereço aberto pelo botão de casa. Use godri://start para a página inicial do Godri.", type: "text", path: "homePage", placeholder: "godri://start" }),
     ] },
     { id: "aparencia", title: "Aparência", icon: "paint", lead: "Tema, cor de destaque e densidade da interface.", rows: [
+      R({ label: "Layout", desc: "Posição das abas, estilo das pilhas, densidade e barra de status de uma vez. Não muda tema nem cores.", type: "custom", col: true, kw: "layout preset predefinição abas lateral compacto foco", render: presetsCtl }),
       R({ label: "Tema", desc: "Sistema segue o modo do Windows.", type: "seg", path: "theme", options: [["dark", "Escuro"], ["light", "Claro"], ["system", "Sistema"]] }),
       R({ label: "Estilo do tema escuro", desc: "Vivaldi: cinzas lisos, sem bordas. Quente: marrons e laranja.", type: "seg", path: "themeStyle", options: [["vivaldi", "Vivaldi"], ["warm", "Quente"]] }),
       R({ label: "Agendar tema", desc: "Troca entre claro e escuro nos horários abaixo e ignora a escolha de tema acima.", type: "toggle", path: "themeSchedule.enabled" }),

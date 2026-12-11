@@ -136,3 +136,5 @@
 .net-err{color:var(--danger);font-size:.85em}.net-err:empty{display:none}
 /* Search results: the matched words. */
 .srow .st mark{background:color-mix(in srgb,var(--accent) 35%,transparent);color:inherit;border-radius:.125rem}
+.presets{display:flex;gap:.5rem;flex-wrap:wrap}
+.preset-btn[aria-pressed=true]{border-color:var(--accent-line);background:var(--accent-soft);color:var(--accent-fg)}
