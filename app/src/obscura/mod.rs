@@ -4,5 +4,6 @@
 //! (docs/OBSCURA-STEALTH.md). Godri never downloads it: the user supplies the files and the
 //! hashes pinned in `pin.json` decide whether they may run.
 
+pub mod consent;
 pub mod pin;
 pub mod process;
