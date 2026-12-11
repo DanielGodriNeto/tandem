@@ -31,6 +31,7 @@ mod ext_install;
 mod ext_manifest;
 mod ext_profile;
 mod extensions;
+mod feeds;
 mod feed_parse;
 mod factory;
 mod filter_lists;
