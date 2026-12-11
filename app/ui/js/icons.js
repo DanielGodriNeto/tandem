@@ -1,6 +1,6 @@
 (function (T) {
   "use strict";
-  /* Original 16px line icons drawn for Tandem (1.5px round strokes, currentColor). Not derived from any third-party icon set. */
+  /* Original 16px line icons drawn for Godri (1.5px round strokes, currentColor). Not derived from any third-party icon set. */
   const P = {
     back: "M13 8H3M7.5 3.5L3 8l4.5 4.5",
     forward: "M3 8h10M8.5 3.5L13 8l-4.5 4.5",
@@ -63,7 +63,7 @@
     winMax: "M2.500 2.500h11v11h-11z",
     winRestore: "M5 5h8.500v8.500H5zM2.500 11V2.500H11",
     winClose: "M2.500 2.500l11 11M13.500 2.500l-11 11",
-    tandem: "M5.800 13a3.200 3.200 0 1 0 0-6.400 3.200 3.200 0 0 0 0 6.400zM10.200 9.400a3.200 3.200 0 1 0 0-6.400 3.200 3.200 0 0 0 0 6.400z",
+    godri: "M5.800 13a3.200 3.200 0 1 0 0-6.400 3.200 3.200 0 0 0 0 6.400zM10.200 9.400a3.200 3.200 0 1 0 0-6.400 3.200 3.200 0 0 0 0 6.400z",
     print: "M4.5 6V2.5h7V6M4.5 11.5h-2v-5h11v5h-2M4.5 9.5h7v4h-7z",
     textSmaller: "M2 12.5L5.5 3.5l3.500 9M3.200 9.500h4.600M10.500 8h3.500",
     textLarger: "M2 12.5L5.5 3.5l3.500 9M3.200 9.500h4.600M10.500 8h3.500M12.250 6.250v3.500",

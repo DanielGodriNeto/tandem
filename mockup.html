@@ -2,7 +2,7 @@
 <html lang="pt-BR">
 <head>
 <meta charset="utf-8">
-<title>Tandem — mockup</title>
+<title>Godri — mockup</title>
 <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
 <style>
 :root{
@@ -62,7 +62,7 @@ body{background:#0d0b09;color:var(--text);height:100vh;display:grid;place-items:
 <body>
 <div class="win">
   <nav class="rail">
-    <div class="logo" title="Tandem"></div>
+    <div class="logo" title="Godri"></div>
     <button data-p="mem" class="on" title="Memória">◔</button>
     <button data-p="dl" title="Downloads">↓</button>
     <button data-p="ext" title="Extensões">⧉</button>
@@ -120,7 +120,7 @@ function select(i){
   cur=i;const x=tabs[i];
   if(x.z){x.z=0;x.mb=x.e==="servo"?35:180;toast(`Acordando aba no ${x.e==="servo"?"Servo":"Chromium"}…`)}
   $("host").textContent=x.h;$("path").textContent=x.p;$("ptitle").textContent=x.t;
-  $("pdesc").textContent=x.e==="servo"?"Esta aba roda no Servo, o motor em Rust. Ela gasta pouca memória e abre na hora.":"Este site precisa de recursos que só o Chromium tem, então o Tandem trocou sozinho. Extensões funcionam aqui.";
+  $("pdesc").textContent=x.e==="servo"?"Esta aba roda no Servo, o motor em Rust. Ela gasta pouca memória e abre na hora.":"Este site precisa de recursos que só o Chromium tem, então o Godri trocou sozinho. Extensões funcionam aqui.";
   renderAll();
 }
 function swap(){

@@ -61,7 +61,7 @@
       { label: "Organizar abas lado a lado", icon: "layout", onClick: () => A.run("tile") },
       { label: "Separar abas lado a lado", icon: "layout", onClick: () => A.run("untile") },
       { sep: true },
-      { label: "Configurações", icon: "sliders", kbd: "Ctrl+,", onClick: () => A.openInternal("tandem://settings") },
+      { label: "Configurações", icon: "sliders", kbd: "Ctrl+,", onClick: () => A.openInternal("godri://settings") },
     ];
   }
 
@@ -77,7 +77,7 @@
   }
 
   function helpMenu(A) {
-    return [{ label: "Atalhos de teclado", icon: "keyboard", onClick: () => A.openInternal("tandem://settings", "atalhos") }];
+    return [{ label: "Atalhos de teclado", icon: "keyboard", onClick: () => A.openInternal("godri://settings", "atalhos") }];
   }
 
   /* Vivaldi's top level has no icons, only the label and (here) a chevron. */

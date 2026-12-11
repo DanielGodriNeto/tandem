@@ -1,4 +1,4 @@
-# Roadmap: Tandem até o nível do Vivaldi
+# Roadmap: Godri até o nível do Vivaldi
 
 Base: [VIVALDI-GAP.md](VIVALDI-GAP.md). Os números (#1, #2…) apontam para as seções de lá: função, como implementar, arquivos, teste e risco.
 
@@ -22,7 +22,7 @@ Base: [VIVALDI-GAP.md](VIVALDI-GAP.md). Os números (#1, #2…) apontam para as 
 - [x] Detalhes técnicos escondidos atrás de opção (`1171f96`)
 - [x] Menus por cima da página, versão 1: a página some enquanto o menu está aberto (`221cc9a`)
 - [x] Menus por cima da página, versão 2: página continua visível (falta confirmar clique fora no desktop real)
-- [x] Modo de controle para testes: `TANDEM_DEVTOOLS_PORT` + `scripts/ui-drive.mjs` (`f80bbbe`)
+- [x] Modo de controle para testes: `GODRI_DEVTOOLS_PORT` + `scripts/ui-drive.mjs` (`f80bbbe`)
 
 ---
 

@@ -3,11 +3,11 @@
 # with hidden windows and an isolated data folder, and grades what Servo draws against Chromium.
 #   scripts\compat.ps1 -Out C:\tmp\compat [-Only github] [-Wait 25]
 #   scripts\compat.ps1 -SelfTest        (grading logic only, no app)
-# Servo has no DevTools port: it is judged by pixels (TANDEM_SNAPSHOT framebuffer), not by DOM.
+# Servo has no DevTools port: it is judged by pixels (GODRI_SNAPSHOT framebuffer), not by DOM.
 # A green row means "draws as much as Chromium does", not "works". Interaction is not tested.
 param(
-  [string]$Out = (Join-Path $env:TEMP 'tandem-compat'),
-  [string]$Exe = (Join-Path ($(if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $PSScriptRoot '..\target' })) 'release\tandem.exe'),
+  [string]$Out = (Join-Path $env:TEMP 'godri-compat'),
+  [string]$Exe = (Join-Path ($(if ($env:CARGO_TARGET_DIR) { $env:CARGO_TARGET_DIR } else { Join-Path $PSScriptRoot '..\target' })) 'release\godri.exe'),
   [string]$Only = '',
   [int]$Wait = 25,       # seconds each page gets to produce its capture
   [int]$Settle = 20,     # seconds Servo gets to load before the snapshot window is shown
@@ -127,7 +127,7 @@ $work = Join-Path $Out 'run'
 New-Item -ItemType Directory -Force $work | Out-Null
 # Own copy of the exe (refreshed when the source changes): its WebView2 data folder sits beside it,
 # so we never share state with another instance.
-$exeCopy = Join-Path $work 'tandem.exe'
+$exeCopy = Join-Path $work 'godri.exe'
 $src = Get-Item (Resolve-Path $Exe)
 if (-not (Test-Path $exeCopy) -or (Get-Item $exeCopy).Length -ne $src.Length -or (Get-Item $exeCopy).LastWriteTimeUtc -ne $src.LastWriteTimeUtc) {
   Copy-Item $src.FullName $exeCopy -Force -ErrorAction Stop
@@ -143,7 +143,7 @@ $drive = Join-Path $PSScriptRoot 'ui-drive.mjs'
 function Start-Run([string]$engine, [string]$url, [string]$tag) {
   $data = Join-Path $work "appdata-$tag"
   Remove-Item $data -Recurse -Force -ErrorAction SilentlyContinue
-  $dir = Join-Path $data 'Tandem'
+  $dir = Join-Path $data 'Godri'
   New-Item -ItemType Directory -Force $dir | Out-Null
   $policy = if ($engine -eq 'servo') { 'auto' } else { 'chromium' }
   '{"enginePolicy":"' + $policy + '"}' | Set-Content (Join-Path $dir 'settings.json') -Encoding ascii
@@ -164,7 +164,7 @@ function Clear-Run {
   foreach ($id in @($script:live)) { Stop-Process -Id $id -Force -ErrorAction SilentlyContinue }
   $script:live.Clear()
   $env:APPDATA = $oldAppData
-  $env:TANDEM_DEVTOOLS_PORT = $null; $env:TANDEM_SNAPSHOT = $null; $env:PORT = $null; $env:TARGET = $null
+  $env:GODRI_DEVTOOLS_PORT = $null; $env:GODRI_SNAPSHOT = $null; $env:PORT = $null; $env:TARGET = $null
   Start-Sleep 1
   Get-ChildItem $work -Directory -Filter 'appdata-*' -ErrorAction SilentlyContinue | Remove-Item -Recurse -Force -ErrorAction SilentlyContinue
   Remove-Item "$exeCopy.WebView2" -Recurse -Force -ErrorAction SilentlyContinue
@@ -211,7 +211,7 @@ foreach ($p in $pages) {
 
   # Chromium: DevTools port gives the DOM probe, console errors and a screenshot.
   $chromBmp = $null; $chromRatio = 0.0
-  $env:TANDEM_DEVTOOLS_PORT = "$Port"; $env:TANDEM_SNAPSHOT = $null
+  $env:GODRI_DEVTOOLS_PORT = "$Port"; $env:GODRI_SNAPSHOT = $null
   $id = Start-Run 'chromium' $p.url "c$tag"
   Start-Sleep $Wait
   $png = Join-Path $Out "$tag-chromium.png"
@@ -220,7 +220,7 @@ foreach ($p in $pages) {
   $env:PORT = "$Port"; $env:TARGET = $hostPart
   $outTxt = & node $drive $Out $steps 2>&1
   Stop-Run $id
-  $env:TANDEM_DEVTOOLS_PORT = $null
+  $env:GODRI_DEVTOOLS_PORT = $null
   $row.consoleErrors = ($outTxt | Where-Object { $_ -match '^ERRORS ' } | Select-Object -First 1) -replace '^ERRORS ', ''
   $row.chromProbe = ($outTxt | Where-Object { $_ -match '^\{.*\}$' } | Select-Object -First 1)
   if (Test-Path $png) {
@@ -234,7 +234,7 @@ foreach ($p in $pages) {
   $servoBmp = $null; $drew = $false; $sr = 0.0; $sc = 0.0
   $ppm = Join-Path $Out "$tag-servo.ppm"
   Remove-Item $ppm -ErrorAction SilentlyContinue
-  $env:TANDEM_SNAPSHOT = $ppm
+  $env:GODRI_SNAPSHOT = $ppm
   $t0 = Get-Date
   $id = Start-Run 'servo' $p.url "s$tag"
   Start-Sleep $Settle
@@ -244,7 +244,7 @@ foreach ($p in $pages) {
   $row.servoSeconds = [Math]::Round(((Get-Date) - $t0).TotalSeconds, 1)
   Start-Sleep 1
   Stop-Run $id
-  $env:TANDEM_SNAPSHOT = $null
+  $env:GODRI_SNAPSHOT = $null
   if (Test-Path $ppm) {
     $w = 0; $h = 0
     $buf = [Px]::PpmToBgra($ppm, [ref]$w, [ref]$h)

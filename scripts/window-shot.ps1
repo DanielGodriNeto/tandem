@@ -1,4 +1,4 @@
-# Saves a PNG of the running Tandem window (UI + pages), without moving or focusing it.
+# Saves a PNG of the running Godri window (UI + pages), without moving or focusing it.
 param([string]$Out)
 Add-Type -AssemblyName System.Drawing
 Add-Type @'
@@ -9,7 +9,7 @@ public class WShot {
   [DllImport("user32.dll")] public static extern bool PrintWindow(IntPtr h, IntPtr dc, uint f);
 }
 '@
-$p = Get-Process tandem -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1
+$p = Get-Process godri -ErrorAction SilentlyContinue | Where-Object MainWindowHandle -ne 0 | Select-Object -First 1
 if (-not $p) { Write-Output "NOT RUNNING"; exit 1 }
 $r = New-Object WShot+R; [WShot]::GetWindowRect($p.MainWindowHandle, [ref]$r) | Out-Null
 $bmp = New-Object System.Drawing.Bitmap ($r.r - $r.l), ($r.b - $r.t)

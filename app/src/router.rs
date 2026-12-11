@@ -80,9 +80,9 @@ fn search_page(engine: &str) -> (&'static str, &'static str) {
 /// Turns address-bar text into a URL; plain text becomes a search on `search_engine`.
 pub fn to_url(text: &str, search_engine: &str) -> String {
     let text = text.trim();
-    const SCHEMES: &[&str] = &["http://", "https://", "about:", "data:", "file:", "tandem://"];
+    const SCHEMES: &[&str] = &["http://", "https://", "about:", "data:", "file:", "godri://", "tandem://"];
     if SCHEMES.iter().any(|s| text.starts_with(s)) {
-        return text.to_string();
+        return crate::tab_meta::canonical_internal(text).into_owned();
     }
     let looks_like_host = !text.contains(' ') && text.contains('.');
     if looks_like_host {
@@ -185,7 +185,8 @@ mod tests {
     fn turns_text_into_urls() {
         assert_eq!(to_url("servo.org", "duckduckgo"), "https://servo.org");
         assert_eq!(to_url("https://a.b/c", "duckduckgo"), "https://a.b/c");
-        assert_eq!(to_url("tandem://settings", "google"), "tandem://settings");
+        assert_eq!(to_url("godri://settings", "google"), "godri://settings");
+        assert_eq!(to_url("tandem://settings", "google"), "godri://settings", "the old name is redirected");
         assert!(to_url("rust ownership", "duckduckgo").starts_with("https://duckduckgo.com/?q=rust+ownership"));
     }
 

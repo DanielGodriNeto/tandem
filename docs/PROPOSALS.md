@@ -78,7 +78,7 @@ Arquivos comuns a todas: `app/ui/js/settings.js` (linhas novas com `R({...})`), 
 - **Partida:** `SEEDS` com 20 palavras por grupo (Dev, Faculdade, Trabalho, Lazer, Compras, Notícias), peso 20 cada.
 - **Decisão** (`predict`): só considera tokens que o modelo conhece; exige que o grupo vencedor tenha visto ao menos um deles e probabilidade >= 0,6 (`MIN_PROBABILITY`). Senão, não sugere.
 - **Onde roda:** `Tabs::suggest_groups` (`tabs.rs:979`) em abas sem grupo, sem trava (`group_locked`) e não internas. O grupo sai marcado `group_suggested`, e a interface mostra um aviso discreto.
-- **Persistência:** `%APPDATA%\Tandem\groups.json` (`load`/`save`).
+- **Persistência:** `%APPDATA%\Godri\groups.json` (`load`/`save`).
 
 ### 2.2 De que aprende
 - **Só do arrastar e do soltar:** `set_group` (`tabs.rs:~968`) chama `relocate(url, título, de, para)`. Se o grupo anterior era sugerido, desaprende esse grupo (`unlearn`) e aprende o novo com peso 60 (`USER_WEIGHT`, três vezes a semente).
@@ -95,7 +95,7 @@ Hoje não dá para saber se uma mudança melhora ou piora. Proposta:
    - **Definições:** precisão do grupo G = acertos de G / vezes que previu G. Recall = acertos de G / linhas de G. Uma previsão "sem grupo" para linha rotulada conta como recall perdido, não como erro de precisão.
    - **Portões** (começar pelos números medidos hoje, depois só subir): precisão média >= 0,90 (errar o grupo irrita mais que não sugerir), recall >= 0,50 só com sementes, >= 0,75 após o treino. O teste falha se cair abaixo.
 3. **Ajuste dirigido pelos números:** varrer `MIN_PROBABILITY` (0,5 a 0,9) e `USER_WEIGHT/SEED_WEIGHT` na fixture, escolher o ponto onde a precisão passa de 0,90 com maior recall. Registrar a tabela no comentário do teste.
-4. **Ferramenta de treino:** `cargo test -p tandem grouping_eval -- --nocapture` imprime a matriz de confusão; um alvo opcional lê um `groups.json` do usuário (exportado por ele, local) e roda a mesma avaliação sobre as abas dele. Nada sai da máquina.
+4. **Ferramenta de treino:** `cargo test -p godri grouping_eval -- --nocapture` imprime a matriz de confusão; um alvo opcional lê um `groups.json` do usuário (exportado por ele, local) e roda a mesma avaliação sobre as abas dele. Nada sai da máquina.
 5. **Melhorias que a avaliação vai julgar** (cada uma um commit, aceita só se os portões subirem): ponderar tokens de host mais que de título; sinal "aceitou a sugestão" com peso baixo (5); esquecimento por decaimento (multiplicar contagens por 0,98 a cada N aprendizados); co-abertura (abas abertas a partir da mesma aba herdam o grupo como prior); teto de vocabulário.
 
 - **Por que importa:** o usuário vê grupos certos sem organizar nada; um grupo errado é pior que nenhum.
@@ -109,7 +109,7 @@ Hoje (`hibernate.rs`): descarrega aba parada há mais de `hibernateMinutes` (15)
 **Política nova, em camadas (cada camada é pura e testável, no estilo de `due`):**
 1. **Proteções** (nunca hibernar): aba tocando som, download em andamento, formulário com texto digitado (script de página avisa "sujo"), chamada de vídeo, aba de IA em uso, painel web, aba em tile. Pede um sinal `audible` e `dirty` ao motor; sem o sinal, vale o comportamento atual.
 2. **Probabilidade de volta por host:** guardar localmente, por host, as últimas 20 "folgas" (tempo parado antes de a pessoa voltar à aba). Hiberna quando o tempo parado passa do percentil 80 das folgas daquele host (mínimo 3 min, máximo o `hibernateMinutes`). E-mail e chat voltam rápido: ficam. Documentação de referência e notícias quase nunca voltam: saem cedo. Sem histórico do host: usa o relógio atual.
-3. **Pressão de memória:** acima de um teto (padrão 70 % da RAM livre ou 2 GB do Tandem), hiberna a aba de maior custo e menor probabilidade de volta primeiro, uma por tick, até baixar. `memory.rs` já mede.
+3. **Pressão de memória:** acima de um teto (padrão 70 % da RAM livre ou 2 GB do Godri), hiberna a aba de maior custo e menor probabilidade de volta primeiro, uma por tick, até baixar. `memory.rs` já mede.
 4. **Arrependimento como sinal:** se a aba hibernada foi reaberta em menos de 2 min, o host ganha "proteção" por um tempo (dobra a folga). Isso corrige a política sozinha.
 
 **Avaliação offline (replay):** gravar, só localmente e só se a pessoa ligar, um log de eventos `(ts, aba, host, ativou/saiu/som)`. Um teste reproduz o log contra a política e mede dois números: **MB·minuto economizados** e **arrependimentos** (voltou em menos de 2 min). Fixture sintética em `hibernate.rs` com 3 perfis (trabalhador de e-mail, estudante, pesquisador com 40 abas). Portão: arrependimentos <= 5 % das hibernações e economia >= a do timer fixo de 15 min.
@@ -130,7 +130,7 @@ As 5 otimizações do doc de baseline (início, hibernação por memória, rotea
 
 ### P1. Achar onde estão os 4,8 s antes do `main()` (primeiro de tudo)
 - **Achado:** cerca de 770 ms dentro do processo e cerca de 4,8 s antes do `main()`. Hipótese: o antivírus examinando o exe de 116 MB na criação do processo.
-- **Como confirmar sem mexer na proteção da pessoa:** (a) gravar um rastro com `wpr -start CPU -start FileIO` ou Process Monitor do clique até a primeira janela e olhar onde o processo espera (imagem carregando, `MsMpEng.exe` lendo o exe); (b) comparar o tempo de um exe de 5 MB qualquer na mesma máquina; (c) comparar o `tandem.exe` depois de reduzido (P2); (d) em máquina de teste, não na do usuário, rodar com a exclusão do Defender para a pasta e comparar. **Pedir autorização do usuário antes de (d).**
+- **Como confirmar sem mexer na proteção da pessoa:** (a) gravar um rastro com `wpr -start CPU -start FileIO` ou Process Monitor do clique até a primeira janela e olhar onde o processo espera (imagem carregando, `MsMpEng.exe` lendo o exe); (b) comparar o tempo de um exe de 5 MB qualquer na mesma máquina; (c) comparar o `godri.exe` depois de reduzido (P2); (d) em máquina de teste, não na do usuário, rodar com a exclusão do Defender para a pasta e comparar. **Pedir autorização do usuário antes de (d).**
 - **Se for o antivírus:** o tamanho é o fator controlável, então P2 e P3. Assinatura Authenticode ajuda na reputação do SmartScreen, mas custa dinheiro: decisão do usuário.
 - **Se não for:** suspeitos de carga do processo: tabelas de relocação de um exe gigante, DLLs carregadas na partida (WebView2Loader, GL), inicializadores estáticos do Servo. O rastro mostra qual.
 - **Esforço:** S. **Risco:** B. **Teste:** `scripts/bench.ps1` (coluna Início) antes e depois, mediana de 6 execuções.
@@ -153,8 +153,8 @@ Meta: abaixo de 70 MB só com perfil; abaixo de 30 MB com P3. **Arquivos:** `Car
 ### P3. Tirar o Servo do exe principal
 O Servo é o grosso do arquivo. Três caminhos, do mais barato ao mais caro:
 
-1. **Build "leve" por feature (M, recomendado):** recurso Cargo `servo` ligado por padrão; sem ele, `servo_engine.rs`, `ServoHost` e o roteador compilam como stubs e todas as abas vão para o Chromium. Gera um `tandem-lite.exe` (dezenas de MB), útil para medir quanto do atraso é tamanho (P1) e como opção de instalador para quem não quer o Servo. **Risco:** B a M: muitos `#[cfg]` em `tabs.rs` (grande) e `factory.rs`.
-2. **Servo em DLL carregada sob demanda (L):** `tandem_servo.dll` com interface C estável (`create_view`, `navigate`, `paint`, `event`...), carregada com `LoadLibrary` na primeira aba Servo. O exe fica pequeno e o antivírus examina a DLL só quando precisa. **Risco:** M a A: ABI do Rust não é estável (só C), o contexto GL e o laço de eventos (winit) precisam atravessar a fronteira, versões do exe e da DLL têm de andar juntas.
+1. **Build "leve" por feature (M, recomendado):** recurso Cargo `servo` ligado por padrão; sem ele, `servo_engine.rs`, `ServoHost` e o roteador compilam como stubs e todas as abas vão para o Chromium. Gera um `godri-lite.exe` (dezenas de MB), útil para medir quanto do atraso é tamanho (P1) e como opção de instalador para quem não quer o Servo. **Risco:** B a M: muitos `#[cfg]` em `tabs.rs` (grande) e `factory.rs`.
+2. **Servo em DLL carregada sob demanda (L):** `godri_servo.dll` com interface C estável (`create_view`, `navigate`, `paint`, `event`...), carregada com `LoadLibrary` na primeira aba Servo. O exe fica pequeno e o antivírus examina a DLL só quando precisa. **Risco:** M a A: ABI do Rust não é estável (só C), o contexto GL e o laço de eventos (winit) precisam atravessar a fronteira, versões do exe e da DLL têm de andar juntas.
 3. **Servo em processo separado (L, fora da fase 3):** isola falhas e memória, mas exige compartilhar a superfície de renderização entre processos (textura compartilhada do D3D/GL) e IPC de eventos. Só vale se o isolamento de falha virar prioridade.
 
 **Recomendação:** fazer o caminho 1 na fase 3 e decidir o 2 só depois dos números de P1 e P2.
@@ -169,7 +169,7 @@ Ao restaurar 30 abas, criar motor só para a ativa; as outras entram já como hi
 `TrySuspend` já está nas 5 do doc base. Acrescentar `MemoryUsageTargetLevel = Low` em abas fora de vista (API separada do WebView2, reduz o working set sem suspender). **Risco:** B. **Teste:** bench de 5 abas, memória privada total.
 
 ### P7. Teto de memória por aba Servo (M)
-Servo roda dentro do `tandem.exe` sem isolamento: uma página pesada (news = 494 MB) pesa no processo todo. Medir a memória por aba Servo (já há `memory.rs`) e, passando de um teto, oferecer "esta página pesa muito, abrir no Chromium?" (ou trocar sozinho, com a regra aprendida). Une com a política "leve para Servo, pesado para Chromium" do doc base. **Risco:** M (trocar a aba perde o estado da página). **Teste:** abrir uma página pesada de teste e conferir a troca e a regra.
+Servo roda dentro do `godri.exe` sem isolamento: uma página pesada (news = 494 MB) pesa no processo todo. Medir a memória por aba Servo (já há `memory.rs`) e, passando de um teto, oferecer "esta página pesa muito, abrir no Chromium?" (ou trocar sozinho, com a regra aprendida). Une com a política "leve para Servo, pesado para Chromium" do doc base. **Risco:** M (trocar a aba perde o estado da página). **Teste:** abrir uma página pesada de teste e conferir a troca e a regra.
 
 ### P8. Portão de regressão no bench (S)
 `scripts/bench.ps1` leva ~25 min, então não entra no `cargo test`. Criar uma versão curta (2 páginas, 3 execuções) que falha se tamanho do exe, início ou memória piorarem mais de 10 % contra um arquivo `bench-baseline.json`. **Risco:** B. **Teste:** rodar nele mesmo.

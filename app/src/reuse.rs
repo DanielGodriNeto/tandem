@@ -7,7 +7,7 @@
 //! - the file is read only up to `MAX_FILE_BYTES`; a bad or oversized file means an empty state;
 //! - nothing here logs, and `Reuse` has no `Debug`, so a site name cannot reach a trace by accident.
 //!
-//! Pure data plus a thin load/save/erase edge under `%APPDATA%\Tandem\`.
+//! Pure data plus a thin load/save/erase edge under `%APPDATA%\Godri\`.
 
 use std::collections::BTreeMap;
 
@@ -268,7 +268,7 @@ mod tests {
     #[test]
     fn internal_pages_ips_and_localhost_are_not_recorded() {
         let mut r = Reuse::default();
-        for url in ["tandem://start", "about:blank", "file:///c:/a.txt", "http://127.0.0.1:3000/", "http://localhost/", "http://intranet/", "not a url"] {
+        for url in ["godri://start", "about:blank", "file:///c:/a.txt", "http://127.0.0.1:3000/", "http://localhost/", "http://intranet/", "not a url"] {
             r.note_left(url, DAY1, false);
         }
         assert_eq!(r.len(), 0);
@@ -332,7 +332,7 @@ mod tests {
         assert!(r.take_dirty());
         assert_eq!(r.probability("https://alpha-example.com/"), NEUTRAL);
         assert_ne!(r.probability("https://beta-example.org/"), NEUTRAL, "other sites stay");
-        assert!(!r.forget("tandem://start"));
+        assert!(!r.forget("godri://start"));
     }
 
     #[test]
@@ -366,7 +366,7 @@ mod tests {
 
     #[test]
     fn erasing_removes_the_file_and_its_leftovers() {
-        let dir = std::env::temp_dir().join(format!("tandem-reuse-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("godri-reuse-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join(FILE_NAME);
         for name in [FILE_NAME, "site-reuse.json.corrupt", "site-reuse.json.tmp"] {

@@ -18,11 +18,11 @@
       tab(6, "https://www.youtube.com/watch?v=abc", "Lo-fi Rust coding mix - YouTube", "chromium", { hibernated: true }),
       tab(7, "https://en.wikipedia.org/wiki/Web_browser", "Web browser - Wikipedia", "servo", { group: "Estudos", groupSuggested: true, groupWhy: ["wikipedia", "browser"] }),
       tab(8, "https://developer.mozilla.org/en-US/docs/Web/CSS", "CSS: Cascading Style Sheets | MDN", "servo", { group: "Estudos", groupSuggested: true, groupWhy: ["docs", "css"] }),
-      tab(9, "tandem://start", "Nova aba", "internal", {}),
+      tab(9, "godri://start", "Nova aba", "internal", {}),
       tab(10, "https://www.mercadolivre.com.br/", "Monitor ultrawide 34 polegadas curvo 165Hz com um título muito comprido para testar a elipse", "chromium", { group: "Mercado", hibernated: true }),
       tab(11, "https://www.amazon.com.br/", "Amazon.com.br", "chromium", { group: "Mercado" }),
-      tab(12, "https://linear.app/tandem/active", "Linear - Sprint 42", "chromium", { workspace: "Trabalho", pinned: true }),
-      tab(13, "https://www.figma.com/file/x", "Tandem UI - Figma", "chromium", { workspace: "Trabalho", group: "Design" }),
+      tab(12, "https://linear.app/godri/active", "Linear - Sprint 42", "chromium", { workspace: "Trabalho", pinned: true }),
+      tab(13, "https://www.figma.com/file/x", "Godri UI - Figma", "chromium", { workspace: "Trabalho", group: "Design" }),
       tab(14, "https://docs.google.com/document/d/x", "Roadmap Q1 - Documentos Google", "chromium", { workspace: "Trabalho" }),
       tab(15, "https://dribbble.com/shots", "Dribbble - Discover the World's Top Designers", "servo", { workspace: "Trabalho", group: "Design" }),
       tab(16, "https://app.slack.com/client", "Slack | #browser", "chromium", { workspace: "Trabalho", hibernated: true }),
@@ -64,7 +64,7 @@
       { id: 1, name: "Pesquisa da faculdade", time: now - 90000, tabs: 6, workspaces: ["Geral", "Estudos"] },
     ],
     downloads: [
-      { id: 1, url: "https://example.com/tandem-0.3.zip", file: "C:\\Users\\exemplo\\Downloads\\tandem-0.3.zip", state: "done" },
+      { id: 1, url: "https://example.com/godri-0.3.zip", file: "C:\\Users\\exemplo\\Downloads\\godri-0.3.zip", state: "done" },
       { id: 2, url: "https://example.com/video-grande.mp4", file: "C:\\Users\\exemplo\\Downloads\\video-grande-com-nome-longo.mp4", state: "running" },
       { id: 3, url: "https://example.com/relatorio.pdf", file: "C:\\Users\\exemplo\\Downloads\\relatorio.pdf", state: "failed" },
       { id: 4, url: "https://example.com/fonte.ttf", file: "C:\\Users\\exemplo\\Downloads\\fonte.ttf", state: "done" },
@@ -90,7 +90,7 @@
     ["https://github.com/servo/servo", "servo/servo: The Servo Browser Engine"], ["https://www.rust-lang.org/", "Rust Programming Language"],
     ["https://doc.rust-lang.org/book/", "The Rust Programming Language - Book"], ["https://news.ycombinator.com/", "Hacker News"],
     ["https://developer.mozilla.org/en-US/docs/Web/CSS", "CSS: Cascading Style Sheets | MDN"], ["https://www.youtube.com/watch?v=abc", "Lo-fi Rust coding mix - YouTube"],
-    ["https://crates.io/", "crates.io: Rust Package Registry"], ["https://web.dev/", "web.dev"], ["https://www.figma.com/file/x", "Tandem UI - Figma"],
+    ["https://crates.io/", "crates.io: Rust Package Registry"], ["https://web.dev/", "web.dev"], ["https://www.figma.com/file/x", "Godri UI - Figma"],
     ["https://en.wikipedia.org/wiki/Web_browser", "Web browser - Wikipedia"], ["https://www.mercadolivre.com.br/", "Mercado Livre"],
     ["https://dribbble.com/shots", "Dribbble"], ["https://example.com/", "Example Domain"], ["https://servo.org/", "Servo"],
   ].map((r, i) => ({ id: i + 1, url: r[0], title: r[1], time: now - i * 2400 - (i > 7 ? 86400 : 0) }));
@@ -128,8 +128,8 @@
   }
 
   function titleFor(url, text) {
-    if (url === "tandem://start") return "Nova aba";
-    if (url === "tandem://settings") return "Configurações";
+    if (url === "godri://start") return "Nova aba";
+    if (url === "godri://settings") return "Configurações";
     return U.host(url) === U.host(U.ENGINES.duckduckgo.url) || /[?&]q=/.test(url) ? "Pesquisa: " + text : U.host(url) || text;
   }
 
@@ -159,17 +159,17 @@
     const i = S.tabs.findIndex((t) => t.id === id);
     if (i < 0) return;
     const [t] = S.tabs.splice(i, 1);
-    if (!U.isInternal(t.url) || t.url !== "tandem://start") closed.push(t);
+    if (!U.isInternal(t.url) || t.url !== "godri://start") closed.push(t);
     if (t.active) {
       const same = S.tabs.filter((x) => x.workspace === t.workspace);
       const next = same[Math.min(i, same.length - 1)] || S.tabs[0];
       if (next) setActive(next.id);
     }
-    if (!S.tabs.length) S.tabs.push(tab(nextId++, "tandem://start", "Nova aba", "internal", { active: true }));
+    if (!S.tabs.length) S.tabs.push(tab(nextId++, "godri://start", "Nova aba", "internal", { active: true }));
   }
 
   function newTab(url) {
-    const u = url || "tandem://start";
+    const u = url || "godri://start";
     const t = tab(nextId++, u, titleFor(u, u), engineFor(u), {});
     S.tabs.push(t);
     setActive(t.id);
@@ -206,10 +206,10 @@
   function emit() {
     recompute();
     const snap = JSON.parse(JSON.stringify(S));
-    queueMicrotask(() => window.tandem && window.tandem.onState(snap));
+    queueMicrotask(() => window.godri && window.godri.onState(snap));
   }
   let mockExtensions = [{ id: "ddkjiahejlhfcafbddmgiahcphecmpfh", name: "uBlock Origin Lite", enabled: true }];
-  const toast = (t) => setTimeout(() => window.tandem && window.tandem.onToast(t), 0);
+  const toast = (t) => setTimeout(() => window.godri && window.godri.onToast(t), 0);
 
   const H = {
     ready() {},
@@ -218,7 +218,7 @@
       const t = active();
       T.toast.show(t && t.engine === "chromium" ? "PDF salvo em Downloads: " + (t.title || "pagina") + ".pdf" : "Imprimir só funciona em abas Chromium abertas. Troque o motor da aba.");
     },
-    ext_list() { setTimeout(() => window.tandem.onExtensions(mockExtensions), 0); },
+    ext_list() { setTimeout(() => window.godri.onExtensions(mockExtensions), 0); },
     ext_set(m) { const e = mockExtensions.find((x) => x.id === m.id); if (e) e.enabled = m.enabled; toast("Extensão atualizada."); },
     ext_remove(m) { mockExtensions = mockExtensions.filter((x) => x.id !== m.id); toast("Extensão removida."); this.ext_list(); },
     ext_install() { toast("Instalação de extensões só funciona no app."); },
@@ -235,8 +235,8 @@
       const g = c.getContext("2d");
       g.fillStyle = "#4fa3a5"; g.fillRect(0, 0, 1280, 800);
       g.fillStyle = "#fff"; g.font = "64px sans-serif"; g.fillText(T.util.host(t.url), 60, 400);
-      if (m.copy) window.tandem.onCapture(c.toDataURL("image/png"), "copy");
-      else if (m.area && !m.full) window.tandem.onCapture(c.toDataURL("image/png"), "crop");
+      if (m.copy) window.godri.onCapture(c.toDataURL("image/png"), "copy");
+      else if (m.area && !m.full) window.godri.onCapture(c.toDataURL("image/png"), "crop");
       else T.toast.show("Captura salva em Imagens\\Godri: Godri (mock).png");
     },
     capture_save() { T.toast.show("Captura salva em Imagens\\Godri: Godri (mock).png"); },
@@ -247,11 +247,11 @@
       const hay = (t.title + " " + t.url).toLowerCase(), q = m.text.toLowerCase();
       let n = 0, i = 0;
       while (q && (i = hay.indexOf(q, i)) >= 0) { n++; i += q.length; }
-      setTimeout(() => window.tandem.onFind({ n, ok: n > 0 }), 30);
+      setTimeout(() => window.godri.onFind({ n, ok: n > 0 }), 30);
     },
     suggest_query(m) {
       if (!S.settings.searchSuggest) return;
-      setTimeout(() => window.tandem.onSuggest(m.seq, [m.text + " tutorial", m.text + " download"]), 20);
+      setTimeout(() => window.godri.onSuggest(m.seq, [m.text + " tutorial", m.text + " download"]), 20);
     },
     omnibox_typed() {},
     omnibox_query(m) {
@@ -260,7 +260,7 @@
       const items = q ? known.filter((k) => (k.title + " " + k.url).toLowerCase().includes(q)).slice(0, 6) : [];
       const host = (known.map((k) => U.host(k.url)).find((x) => x.startsWith(q)) || "");
       const inline = q && !/[\s/]/.test(q) && host.length > q.length ? m.text + host.slice(q.length) : null;
-      setTimeout(() => window.tandem.onOmnibox(m.seq, { inline, items }), 5);
+      setTimeout(() => window.godri.onOmnibox(m.seq, { inline, items }), 5);
     },
     layout(m) { T.content && T.content.onLayout(m); },
     navigate(m) { const t = active(); t ? openIn(t, m.text) : newTab(resolve(m.text)); },
@@ -339,10 +339,10 @@
       if (!want) { if (t) t.reader = false; return; }
       if (!t || t.engine !== "chromium") return toast("O modo leitura só funciona em abas Chromium com uma página aberta. Troque o motor da aba.");
       t.reader = true;
-      setTimeout(() => { emit(); window.tandem.onReader(t.id, sampleArticle(t)); }, 40);
+      setTimeout(() => { emit(); window.godri.onReader(t.id, sampleArticle(t)); }, 40);
     },
     assistant_ask(m) {
-      const reply = (r) => setTimeout(() => window.tandem.onAssistant(Object.assign({ req: m.req }, r)), 400);
+      const reply = (r) => setTimeout(() => window.godri.onAssistant(Object.assign({ req: m.req }, r)), 400);
       const tabs = m.ids.map((id) => S.tabs.find((t) => t.id === id)).filter(Boolean);
       const held = tabs.filter((t) => t.agent && !(m.confirm || []).includes(t.id));
       if (held.length) return reply({ status: "consent", tabs: held.map((t) => ({ id: t.id, title: t.title })) });

@@ -22,7 +22,7 @@
   }
 
   function boot() {
-    window.tandem = {
+    window.godri = {
       onState: (s) => S.setState(s),
       onToast: (t) => T.toast.show(String(t)),
       onExtensions: (list) => T.settingsPage.setExtensions(Array.isArray(list) ? list : []),
@@ -51,7 +51,7 @@
     T.themeEditor.applySaved();
     S.subscribe(schedule);
     T.ipc.send("ready");
-    if (T.ipc.isMock) window.tandem.onState(T.mock.initial());
+    if (T.ipc.isMock) window.godri.onState(T.mock.initial());
     setInterval(() => { if (document.hidden) return; T.startpage.update(); }, 20000);
   }
 

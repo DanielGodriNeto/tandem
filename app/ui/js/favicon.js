@@ -7,7 +7,7 @@
     return h("span", { class: "fav", style: { background: T.util.tileColor(T.util.host(url) || title) } }, T.util.letter(title, url));
   }
 
-  /* Favicon from DuckDuckGo (only when remoteFavicons is on), with a letter tile fallback. Internal pages get the Tandem mark. */
+  /* Favicon from DuckDuckGo (only when remoteFavicons is on), with a letter tile fallback. Internal pages get the Godri mark. */
   function make(url, title, size) {
     const px = ((size || 16) / 16) + "rem";
     let el;

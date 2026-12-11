@@ -90,7 +90,7 @@ mod tests {
 
     #[test]
     fn other_schemes_are_left_alone() {
-        for url in ["https://example.com/", "tandem://start", "file:///C:/x.html", "about:blank", "data:text/html,hi", "javascript:alert(1)", "ftp://example.com/", "not a url", ""] {
+        for url in ["https://example.com/", "godri://start", "file:///C:/x.html", "about:blank", "data:text/html,hi", "javascript:alert(1)", "ftp://example.com/", "not a url", ""] {
             assert_eq!(https_for(url), None, "{url}");
         }
     }

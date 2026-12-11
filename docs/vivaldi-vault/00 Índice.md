@@ -1,6 +1,6 @@
-# Vault Vivaldi → Tandem
+# Vault Vivaldi → Godri
 
-Prints tirados de um Vivaldi 8.3 com perfil vazio (sem dados pessoais), controlado por automação. Cada nota diz: o que é, o que faz, como está no Tandem e como fazer.
+Prints tirados de um Vivaldi 8.3 com perfil vazio (sem dados pessoais), controlado por automação. Cada nota diz: o que é, o que faz, como está no Godri e como fazer.
 
 Referência textual da ajuda oficial: [[../VIVALDI-UI-REFERENCE|VIVALDI-UI-REFERENCE]]. Plano: [[../ROADMAP|ROADMAP]].
 
@@ -16,7 +16,7 @@ Referência textual da ajuda oficial: [[../VIVALDI-UI-REFERENCE|VIVALDI-UI-REFER
 - [[Configurações]]
 - [[Não capturado]]
 
-## Princípios que o Vivaldi segue (e o Tandem deve seguir)
+## Princípios que o Vivaldi segue (e o Godri deve seguir)
 - Nada técnico na tela: sem nome de motor, memória ou contadores.
 - Tudo tem dica ao passar o mouse, com nome + atalho (ex.: "Downloads (Ctrl+Shift+D)").
 - Painéis vazios mostram ilustração + uma frase de como começar.

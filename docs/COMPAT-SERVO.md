@@ -4,7 +4,7 @@ Medido em 2026-12-10 com `scripts/compat.ps1`. Cada página abre uma vez no Serv
 
 ## Como ler
 
-- **Servo não tem porta de DevTools.** O script o avalia só por pixels: o framebuffer (`TANDEM_SNAPSHOT`) dá a fatia de pixels que diferem da cor dominante, comparada com a da captura do Chromium. Automático: verde com 70% ou mais, amarelo de 35% a 70%, vermelho abaixo disso, em branco ou sem imagem.
+- **Servo não tem porta de DevTools.** O script o avalia só por pixels: o framebuffer (`GODRI_SNAPSHOT`) dá a fatia de pixels que diferem da cor dominante, comparada com a da captura do Chromium. Automático: verde com 70% ou mais, amarelo de 35% a 70%, vermelho abaixo disso, em branco ou sem imagem.
 - **A nota automática é só triagem e erra.** O WhatsApp saiu verde (97%) porque a tela "WhatsApp works with Firefox 115+, update" ocupa tantos pixels quanto a tela do QR. Por isso a coluna "Final" existe: olhe as capturas antes de confiar numa cor.
 - **Verde quer dizer "desenha", não "funciona".** Clique, login e edição não são testados. O vídeo é julgado só pelo que a página mostra.
 - O Chromium rodou no tema escuro e o Servo no claro, e a janela do Servo é menor. Isso desloca a razão em alguns pontos, não em 50% ou mais.
@@ -48,4 +48,4 @@ scripts\compat.ps1 -Out C:\tmp\compat [-Only github] [-Wait 20] [-Settle 20]
 scripts\compat.ps1 -SelfTest      # só a lógica de nota (10 verificações)
 ```
 
-Precisa do PowerShell 7 e de um `tandem.exe` de release (usa `$env:CARGO_TARGET_DIR\release` se definido). O script copia o exe para a pasta de saída e roda a cópia, para não dividir estado com outra instância. Saída: `report.md`, `results.json`, `NN-lado-a-lado.png`. Leva cerca de 15 minutos.
+Precisa do PowerShell 7 e de um `godri.exe` de release (usa `$env:CARGO_TARGET_DIR\release` se definido). O script copia o exe para a pasta de saída e roda a cópia, para não dividir estado com outra instância. Saída: `report.md`, `results.json`, `NN-lado-a-lado.png`. Leva cerca de 15 minutos.

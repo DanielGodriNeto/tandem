@@ -100,7 +100,7 @@ mod tests {
         assert!(drops_for_site(&prefs, Some("https://www.example.com/a"), image));
         assert!(!drops_for_site(&prefs, Some("https://other.com/"), image));
         assert!(!drops_for_site(&prefs, None, image));
-        assert!(!drops_for_site(&prefs, Some("tandem://start"), image));
+        assert!(!drops_for_site(&prefs, Some("godri://start"), image));
     }
 
     #[test]

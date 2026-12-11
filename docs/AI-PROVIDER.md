@@ -23,7 +23,7 @@ let answer: Result<String, AiError> = ai_chat::complete(&config, &ChatRequest {
 Comandos `ai_provider_set`, `ai_provider_clear`, `ai_key_set`, `ai_key_clear` (ver `docs/IPC.md`). Em `state.ai` a UI recebe `configured`, `ready` (provedor válido e, se for remoto, com chave), `kind`, `baseUrl`, `model`, `needsKey` e `keyHints` (`"••••1234"` por provedor). A UI nunca recebe uma chave.
 
 ## Regras de segurança (checklist)
-- [x] Chaves só no Windows Credential Manager (`Tandem/ai/<provedor>`), nunca em `settings.json`, log, trace, Debug, IPC ou estado da UI. `Secret` não tem `Serialize` e o `Debug` esconde o texto. `Settings::from_value` remove qualquer campo extra de `aiProvider` (inclusive uma chave colada por engano).
+- [x] Chaves só no Windows Credential Manager (`Godri/ai/<provedor>`), nunca em `settings.json`, log, trace, Debug, IPC ou estado da UI. `Secret` não tem `Serialize` e o `Debug` esconde o texto. `Settings::from_value` remove qualquer campo extra de `aiProvider` (inclusive uma chave colada por engano).
 - [x] A mensagem da UI (`UiBody`) esconde o conteúdo no `Debug`, porque `ai_key_set` carrega a chave.
 - [x] Remoto: só HTTPS. HTTP só para IP de loopback literal (127.0.0.0/8, `::1`) ou o nome exato `localhost`. `localhost.evil.com`, `x.localhost` e IPs de rede local são recusados. Ollama e LM Studio só aceitam loopback. Sem usuário/senha, query ou fragmento na URL.
 - [x] `localhost` é resolvido uma vez, todos os endereços têm de ser loopback, e a conexão vai para o IP (sem nova resolução).
@@ -34,6 +34,6 @@ Comandos `ai_provider_set`, `ai_provider_clear`, `ai_key_set`, `ai_key_clear` (v
 
 ## Limites conhecidos
 - A UI de Configurações para escolher o provedor ainda não existe (só IPC e estado); a frente do painel assistente a consome.
-- Uma UI comprometida pode apontar `base_url` para um servidor HTTPS do atacante e enviar o prompt para lá. A chave só sai se o usuário a salvou para aquele provedor. O token de DevTools (`TANDEM_DEVTOOLS_PORT`) dá acesso à UI: nunca ligar no uso normal.
+- Uma UI comprometida pode apontar `base_url` para um servidor HTTPS do atacante e enviar o prompt para lá. A chave só sai se o usuário a salvou para aquele provedor. O token de DevTools (`GODRI_DEVTOOLS_PORT`) dá acesso à UI: nunca ligar no uso normal.
 - A chave fica num `String` normal durante a chamada (não é zerada na memória).
 - Sem teste de conexão pela UI ainda.

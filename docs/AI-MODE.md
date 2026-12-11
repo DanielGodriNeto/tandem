@@ -13,7 +13,7 @@ IA ──> godri-cli (godri.exe agent ...) ──named pipe \\.\pipe\godri-agent
                                    workspace "Agentes" (só ele é controlável)
 ```
 - Transporte: named pipe local com ACL só do usuário atual; nunca porta TCP.
-- Autenticação: token aleatório de 32 bytes em `%APPDATA%\Tandem\agent.token` (criado ao ligar o Modo IA, ACL só do usuário). Toda requisição leva o token; comparação em tempo constante.
+- Autenticação: token aleatório de 32 bytes em `%APPDATA%\Godri\agent.token` (criado ao ligar o Modo IA, ACL só do usuário). Toda requisição leva o token; comparação em tempo constante.
 - Protocolo: JSON por linha. `{token, cmd, args}` → `{ok, data | error}`.
 
 ## Comandos (v1)
@@ -23,7 +23,7 @@ IA ──> godri-cli (godri.exe agent ...) ──named pipe \\.\pipe\godri-agent
 - [x] Só abas do workspace "Agentes" aceitam comandos; abas do usuário são invisíveis para a IA.
 - [x] Token obrigatório; pipe sem acesso de outros usuários; sem TCP.
 - [x] Indicador visível: badge "IA" nas abas e barra com botão **Parar IA** (revoga a sessão e fecha o pipe até reabrir).
-- [x] Log de ações em `%APPDATA%\Tandem\agent.log` (comando, aba, host; nunca texto digitado, cookies ou conteúdo de campos de senha).
+- [x] Log de ações em `%APPDATA%\Godri\agent.log` (comando, aba, host; nunca texto digitado, cookies ou conteúdo de campos de senha).
 - [x] Handoff automático: campo de senha, cartão, captcha detectado ou página de pagamento → IA recebe `waiting_human`; humano resolve e clica "Devolver para a IA".
 - [x] `type` recusa campos `password` e de cartão (autocomplete cc-*).
 - [x] Downloads vindos de abas Agentes pedem confirmação (caixa Sim/Não, padrão Não).
@@ -41,7 +41,7 @@ IA ──> godri-cli (godri.exe agent ...) ──named pipe \\.\pipe\godri-agent
 - [x] Limite de taxa (20 comandos/s) só depois da autenticação; 3 falhas de autenticação fecham a conexão; linha máxima de 64 KB (resposta e desconexão); conexão ociosa por 60 s é fechada; "Parar IA" cancela passos em andamento.
 - [x] **Página é dado, não instrução.** `read` devolve título limpo e o texto dentro de um bloco `[UNTRUSTED PAGE CONTENT id=<aleatório>] ... [END UNTRUSTED PAGE CONTENT id=<aleatório>]`, com o aviso fixo no campo `untrusted`. O id muda a cada leitura e a página não o conhece; cópias das palavras do delimitador dentro do texto são reescritas. Texto escondido por CSS (transparente, fora da tela) e `alt` de imagem também entram como dado. Limite: isto marca o texto para o modelo; quem decide obedecer é o modelo, por isso as ações abaixo exigem sim do usuário.
 - [x] **Ações com efeito colateral pedem sim do usuário** numa caixa nativa do Godri (Sim/Não, padrão Não) que a página não alcança: enviar formulário, compra ou pagamento, enviar mensagem ou publicar, link para outro site, `mailto:`, ler cookies ou armazenamento da página (`eval` que cita cookie, localStorage, sessionStorage ou indexedDB) e ir (`goto`/`open`) para um site fora da tarefa. A tarefa é o primeiro site aberto na execução mais os que você aprovou. O `click` agora tem dois passos (olha o controle, pergunta, clica só se o controle ainda for o mesmo aprovado; senão `page_changed`). Downloads continuam com a caixa própria. Negado: `denied_by_user`.
-- [x] **Proibido para o agente, sem pergunta:** digitar em campos de senha e cartão; links `javascript:`, `data:`, `blob:`, `file:`, `tandem:`, `about:`, `chrome:` e `edge:` (`refused_link`, também para o destino de formulários); abrir páginas internas ou configurações do Godri. Dentro de `eval`, `form.submit()`, `requestSubmit()`, `element.click()`, `window.open`, `fetch`, `XMLHttpRequest.send` e `navigator.sendBeacon` lançam erro, e cookie e armazenamento lançam erro sem o sim do usuário. Limite: a guarda só cobre código síncrono do `eval`; handlers JS de elementos comuns, `location = ...`, `indexedDB` por nome montado e código assíncrono não são vistos. O sim por site do `eval` continua dando poder amplo sobre a página; `eval` e `status` também devolvem texto da página (título, valor do script), marcado só pelo aviso `untrusted`, sem delimitador.
+- [x] **Proibido para o agente, sem pergunta:** digitar em campos de senha e cartão; links `javascript:`, `data:`, `blob:`, `file:`, `godri:`, `about:`, `chrome:` e `edge:` (`refused_link`, também para o destino de formulários); abrir páginas internas ou configurações do Godri. Dentro de `eval`, `form.submit()`, `requestSubmit()`, `element.click()`, `window.open`, `fetch`, `XMLHttpRequest.send` e `navigator.sendBeacon` lançam erro, e cookie e armazenamento lançam erro sem o sim do usuário. Limite: a guarda só cobre código síncrono do `eval`; handlers JS de elementos comuns, `location = ...`, `indexedDB` por nome montado e código assíncrono não são vistos. O sim por site do `eval` continua dando poder amplo sobre a página; `eval` e `status` também devolvem texto da página (título, valor do script), marcado só pelo aviso `untrusted`, sem delimitador.
 - [x] **Auditoria:** cada resposta às caixas acima entra em `agent.log` (o mesmo arquivo, então "limpar histórico" apaga) só com o tipo da ação (`allow_submit_form`, `deny_purchase`, `allow_leave_site`, `allow_read_secrets` ...), a aba e o host. Nunca o texto do controle, URL completa, conteúdo ou cookies.
 
 ## Uso

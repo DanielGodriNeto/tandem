@@ -1,6 +1,6 @@
-# Guia do Tandem
+# Guia do Godri
 
-Este guia mostra os recursos prontos do Tandem.
+Este guia mostra os recursos prontos do Godri.
 Quando um recurso é parcial, o item diz o que falta.
 Os atalhos são os padrões. Você pode mudá-los em Configurações > Atalhos.
 
@@ -143,7 +143,7 @@ Os atalhos são os padrões. Você pode mudá-los em Configurações > Atalhos.
 - Zoom: fica salvo para cada painel.
 - Layout de celular: alterna para o modo de celular e recarrega a página.
 - Badge de não lidas: aparece no trilho quando o título tem um prefixo "(N)".
-- Limite: cada painel já aberto continua na memória até fechar o Tandem.
+- Limite: cada painel já aberto continua na memória até fechar o Godri.
 
 ## Página inicial
 
@@ -152,7 +152,7 @@ Os atalhos são os padrões. Você pode mudá-los em Configurações > Atalhos.
 - Arraste um atalho sobre uma pasta para adicioná-lo.
 - Abra a pasta para usar os atalhos ou tirar alguns.
 - Limite: uma pasta não pode ter outra pasta dentro.
-- Widgets: relógio, clima e estatísticas do Tandem.
+- Widgets: relógio, clima e estatísticas do Godri.
 - Ligue ou desligue os widgets em Configurações > Página inicial.
 - O clima usa a cidade de Configurações > Página inicial > "Cidade do clima". Essa cidade vai ao Open-Meteo.
 - Listas: favoritos e recentes, com seis linhas cada. Ligue ou desligue em Configurações > Página inicial.
@@ -172,17 +172,17 @@ Os atalhos são os padrões. Você pode mudá-los em Configurações > Atalhos.
 - Ou ative "Seguir o sol" para trocar no nascer e no pôr do sol da sua cidade.
 - O nome da cidade vai ao Open-Meteo. Só o nome e a posição ficam guardados.
 - O horário do sol tem margem de alguns minutos. No inverno, em latitudes altas, pode chegar a cerca de dez minutos.
-- Em dia de sol constante ou noite constante, o Tandem usa os horários fixos.
+- Em dia de sol constante ou noite constante, o Godri usa os horários fixos.
 
 ### Atalhos de teclado
 - Abra Configurações > Atalhos.
 - Clique no atalho e pressione a nova combinação.
 - Esc cancela. Backspace ou Delete remove o atalho.
 - Use Ctrl, Alt ou uma tecla F. Outras teclas não são aceitas.
-- Se a combinação já é de outra ação, o Tandem avisa.
+- Se a combinação já é de outra ação, o Godri avisa.
 - "Restaurar atalhos" volta tudo ao padrão.
 - Limite: não há combinações em duas etapas nem atalhos de mouse.
-- Limite: fora da lista fixa, o atalho só funciona com o foco na interface do Tandem.
+- Limite: fora da lista fixa, o atalho só funciona com o foco na interface do Godri.
 
 ### Gestos do mouse
 - Ligados por padrão. Desligue em Configurações > Motores > "Gestos do mouse".
@@ -205,8 +205,8 @@ Os atalhos são os padrões. Você pode mudá-los em Configurações > Atalhos.
 - Escolha entre "Desligado", "Só rastreadores" e "Rastreadores e anúncios".
 - O escudo na barra de endereço mostra quantos itens foram bloqueados.
 - Exceções por site ficam na mesma seção.
-- Ao ligar, o Tandem baixa as listas EasyList e EasyPrivacy. Depois, atualiza uma vez por semana.
-- Sem a lista baixada, o Tandem usa uma lista pequena embutida.
+- Ao ligar, o Godri baixa as listas EasyList e EasyPrivacy. Depois, atualiza uma vez por semana.
+- Sem a lista baixada, o Godri usa uma lista pequena embutida.
 - No modo "Rastreadores e anúncios", abas Chromium também escondem os espaços vazios.
 - Limite: as regras de script ainda não fazem nada. As listas atuais não têm essas regras.
 - Limite: abas de IA e painéis web não são filtrados.
@@ -262,7 +262,7 @@ Os atalhos são os padrões. Você pode mudá-los em Configurações > Atalhos.
 
 ## Modo IA
 
-O Modo IA deixa uma IA controlar abas do espaço "Agentes", pela CLI do próprio Tandem.
+O Modo IA deixa uma IA controlar abas do espaço "Agentes", pela CLI do próprio Godri.
 Ligue em Configurações > IA (agentes). Com o modo desligado, a resposta é `disabled`.
 Os comandos usam o executável `Godri.exe`.
 
@@ -281,7 +281,7 @@ Godri.exe agent close 3
 
 - A saída é uma linha JSON.
 - O código de saída é 0 quando `ok`, e 1 quando não.
-- Com o Tandem fechado, a resposta é `{"ok":false,"error":"godri_not_running"}`.
+- Com o Godri fechado, a resposta é `{"ok":false,"error":"godri_not_running"}`.
 - Erros possíveis: `unauthorized`, `revoked`, `rate_limited`, `no_such_tab`, `waiting_human`, `not_found`, `unsupported`, `timeout`, `disabled`, `blocked_host`, `eval_denied`, `denied_by_user`, `too_many_tabs`, `tab_create_failed` e `cancelled`.
 - `type` recusa campos de senha e de cartão.
 - O CLI anexa o console de quem chama, mas o PowerShell não espera o executável. Use `| Out-String`, ou `Start-Process` com `-Wait` e `-RedirectStandardOutput`.
@@ -290,7 +290,7 @@ Godri.exe agent close 3
 - `eval` falha em páginas com CSP que bloqueia `eval`.
 - Campos em shadow DOM e em iframes de outra origem não são lidos.
 - Conexões ociosas por 60 s são fechadas. O limite é de 16 ao mesmo tempo.
-- Antivírus como o Avast podem rodar o CLI duas vezes. Se isso acontecer, libere a pasta de instalação do Tandem.
+- Antivírus como o Avast podem rodar o CLI duas vezes. Se isso acontecer, libere a pasta de instalação do Godri.
 
 ## Ainda não existe
 

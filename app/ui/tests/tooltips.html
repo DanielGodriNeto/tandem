@@ -21,7 +21,7 @@ T_TEST(async () => {
     const miss = bare();
     assert(miss.length === 0, 'icon buttons without title' + (id ? ' (panel ' + id + ')' : '') + ': ' + miss.join(' | '));
   }
-  assert(d.querySelector('.logo-btn').title === 'Menu do Tandem', 'logo tooltip');
+  assert(d.querySelector('.logo-btn').title === 'Menu do Godri', 'logo tooltip');
   assert(d.querySelector('#toolbar [aria-label^="Painel lateral"]').title === 'Painel lateral (F4)', 'panel toggle shows its key');
 });
 </script>

@@ -1,4 +1,4 @@
-//! Startup timing. With `TANDEM_TRACE_STARTUP=1` each `mark` prints the
+//! Startup timing. With `GODRI_TRACE_STARTUP=1` each `mark` prints the
 //! milliseconds since the process started to stderr; otherwise it costs nothing.
 
 use std::sync::OnceLock;
@@ -13,7 +13,7 @@ pub fn begin() {
 }
 
 pub fn mark(label: &str) {
-    if !*ENABLED.get_or_init(|| std::env::var_os("TANDEM_TRACE_STARTUP").is_some()) {
+    if !*ENABLED.get_or_init(|| std::env::var_os("GODRI_TRACE_STARTUP").is_some()) {
         return;
     }
     let ms = START.get().map_or(0, |s| s.elapsed().as_millis());

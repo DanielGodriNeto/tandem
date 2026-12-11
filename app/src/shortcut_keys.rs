@@ -87,7 +87,7 @@ pub fn swallow(press: &KeyPress) -> bool {
 /// Script for the UI that replays `press` as a keydown on the window.
 pub fn replay_script(press: &KeyPress) -> String {
     format!(
-        "window.tandem&&window.tandem.onKey&&window.tandem.onKey({{key:\"{}\",ctrlKey:{},shiftKey:{},altKey:{}}})",
+        "window.godri&&window.godri.onKey&&window.godri.onKey({{key:\"{}\",ctrlKey:{},shiftKey:{},altKey:{}}})",
         press.key, press.ctrl, press.shift, press.alt
     )
 }
@@ -144,7 +144,7 @@ mod tests {
         let press = translate(0x4C, true, false, false).unwrap();
         assert_eq!(
             replay_script(&press),
-            "window.tandem&&window.tandem.onKey&&window.tandem.onKey({key:\"l\",ctrlKey:true,shiftKey:false,altKey:false})"
+            "window.godri&&window.godri.onKey&&window.godri.onKey({key:\"l\",ctrlKey:true,shiftKey:false,altKey:false})"
         );
     }
 }

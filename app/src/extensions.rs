@@ -54,7 +54,7 @@ pub fn refresh(ui: &wry::WebView, proxy: &EventLoopProxy<UserEvent>) {
 /// The script that hands the list to the settings page.
 pub fn list_script(list: &[Installed]) -> String {
     let json = serde_json::to_string(list).unwrap_or_else(|_| "[]".into());
-    format!("window.tandem && window.tandem.onExtensions && window.tandem.onExtensions({json})")
+    format!("window.godri && window.godri.onExtensions && window.godri.onExtensions({json})")
 }
 
 fn install_from_store(text: &str, proxy: &EventLoopProxy<UserEvent>) {

@@ -1,6 +1,6 @@
 # Desempenho: linha de base (fase 2)
 
-Medido em 2026-12-09 com `scripts/bench.ps1`, Windows 11, build release do Tandem (`main` 438c849, exe de 11:51).
+Medido em 2026-12-09 com `scripts/bench.ps1`, Windows 11, build release do Godri (`main` 438c849, exe de 11:51).
 Cada navegador usa um perfil temporário próprio; nada do usuário foi tocado.
 Edge não está instalado (não medido). Nada foi baixado.
 
@@ -12,7 +12,7 @@ Edge não está instalado (não medido). Nada foi baixado.
 - **servo**: sempre Servo, exceto sites da lista fixa ou aprendidos como quebrados (esses vão para Chromium).
 - **chromium**: sempre Chromium.
 
-Forçar uma página no Servo: política `servo` (global), ou `rules.remember(url, Servo)` (regra por site, `%APPDATA%\Tandem\engine-rules.json`), ou troca manual de motor na aba (`swap_engine`, lembra a escolha). Sites da lista fixa só ficam no Servo com regra aprendida em modo auto.
+Forçar uma página no Servo: política `servo` (global), ou `rules.remember(url, Servo)` (regra por site, `%APPDATA%\Godri\engine-rules.json`), ou troca manual de motor na aba (`swap_engine`, lembra a escolha). Sites da lista fixa só ficam no Servo com regra aprendida em modo auto.
 Nas páginas medidas (nenhuma está na lista) **auto == servo**.
 
 ## Resultados
@@ -23,28 +23,28 @@ Início = da criação do processo até existir a primeira janela (cache de disc
 
 | Navegador | example.com | wikipedia | github | news (bbc) | 5 abas | CPU ocioso (1 aba / 5 abas) | Início |
 |---|---|---|---|---|---|---|---|
-| Tandem auto (Servo) | 184 MB | 262 | 298 | 494 | **553** | 0,3 / 0,8 % | 5,0 s |
-| Tandem forçado Chromium | 162 | 218 | 264 | 320 | **424** | 0,2 / 2,6 % | 5,1 s |
+| Godri auto (Servo) | 184 MB | 262 | 298 | 494 | **553** | 0,3 / 0,8 % | 5,0 s |
+| Godri forçado Chromium | 162 | 218 | 264 | 320 | **424** | 0,2 / 2,6 % | 5,1 s |
 | Vivaldi | 344 | 419 | 452 | 548 | **604** | 1,2 / 3,0 % | 0,67 s |
 | Chrome | 164 | 193 | 234 | 263 | **400** | ~0 / 0,9 % | 0,57 s |
 | Firefox (ver aviso) | 266 | 264 | 266 | 268 | 267 | 5,8 / 5,7 % | 0,84 s |
 
-Tandem sem abas (só a interface, página inicial interna): 146 MB total, 0,2 % de CPU.
+Godri sem abas (só a interface, página inicial interna): 146 MB total, 0,2 % de CPU.
 
 Avisos:
 - **Firefox não é confiável**: a memória não cresce com as abas (9 processos sempre), então as páginas provavelmente não abriram pela linha de comando. Medido só como referência. Repetir com `-new-tab`.
 - O Servo não aparece na porta de depuração, então não confirmamos que as 4 páginas carregaram nele; a memória cresce com cada página, o que indica que carregaram.
-- Início do Tandem: uma execução levou 17,8 s (ruído de disco/antivírus); as outras ficaram em 4,9 a 6,6 s. O início fica em ~5 s mesmo sem URL, ou seja, vem do próprio Tandem (não foi perfilado aqui).
+- Início do Godri: uma execução levou 17,8 s (ruído de disco/antivírus); as outras ficaram em 4,9 a 6,6 s. O início fica em ~5 s mesmo sem URL, ou seja, vem do próprio Godri (não foi perfilado aqui).
 - Uma medição por configuração; ruído de uns 10 % em memória é normal. CPU é um único intervalo de 30 s.
 - Brutos em `bench-out/` (ignorado pelo git): `results.json`, `processes.csv`.
 
-## Para onde vai a memória do Tandem
+## Para onde vai a memória do Godri
 
 Medição de 5 abas, MB privados por tipo de processo:
 
 | Processo | Auto (Servo) | Chromium |
 |---|---|---|
-| `tandem.exe` (núcleo, Servo e suas abas) | **447** | 49 |
+| `godri.exe` (núcleo, Servo e suas abas) | **447** | 49 |
 | Renderers WebView2 | 30 (só a interface) | **275** (interface + 5 abas, ~46 cada) |
 | GPU WebView2 | 40 | 44 |
 | Processo de navegador WebView2 | 24 | 38 |
@@ -52,10 +52,10 @@ Medição de 5 abas, MB privados por tipo de processo:
 | **Total** | **553** | **424** |
 
 Leitura:
-- **Interface (um WebView2 próprio)** custa ~100 MB fixos: com 0 abas o total é 146 MB (cerca de 40 MB no núcleo, o resto em renderer, GPU, navegador e utilitários do WebView2). É o piso do Tandem, pago também por quem só usa Servo.
-- **Servo** roda dentro do `tandem.exe`: ~70 MB por aba aqui e sem isolamento de processo; mais barato que o renderer do Chromium em páginas simples, mais caro em páginas pesadas (news: 494 MB contra 320 MB no Chromium, apesar de uma aba só).
+- **Interface (um WebView2 próprio)** custa ~100 MB fixos: com 0 abas o total é 146 MB (cerca de 40 MB no núcleo, o resto em renderer, GPU, navegador e utilitários do WebView2). É o piso do Godri, pago também por quem só usa Servo.
+- **Servo** roda dentro do `godri.exe`: ~70 MB por aba aqui e sem isolamento de processo; mais barato que o renderer do Chromium em páginas simples, mais caro em páginas pesadas (news: 494 MB contra 320 MB no Chromium, apesar de uma aba só).
 - **Chromium**: um renderer por aba (~46 MB), mas o processo de navegador e a GPU são compartilhados (mesma pasta de dados e mesmos argumentos, ver `devtools.rs`).
-- Contra os concorrentes: Tandem+Chromium (424) fica perto do Chrome (400) e abaixo do Vivaldi (604). Tandem+Servo (553) é pior que o Chrome em 5 abas e muito pior em páginas pesadas. O início de ~5 s é a maior diferença: 8 a 10 vezes mais lento que os outros.
+- Contra os concorrentes: Godri+Chromium (424) fica perto do Chrome (400) e abaixo do Vivaldi (604). Godri+Servo (553) é pior que o Chrome em 5 abas e muito pior em páginas pesadas. O início de ~5 s é a maior diferença: 8 a 10 vezes mais lento que os outros.
 
 ## As 5 otimizações com melhor ganho por esforço
 
@@ -70,11 +70,11 @@ Descartado: "ambiente WebView2 compartilhado". O wry já cria cada view na mesma
 ## Reproduzir
 
 ```powershell
-$c='car'+'go'; Start-Process $c -ArgumentList 'build','--release','-p','tandem' -WindowStyle Hidden -Wait   # se precisar
+$c='car'+'go'; Start-Process $c -ArgumentList 'build','--release','-p','godri' -WindowStyle Hidden -Wait   # se precisar
 Start-Process pwsh -ArgumentList '-NoProfile','-File','scripts\bench.ps1' -WindowStyle Hidden -RedirectStandardOutput bench.log
 ```
 
-Opções: `-Only tandem-auto,chrome`, `-Settle 20`, `-IdleSecs 30`, `-TandemExe <caminho>`. Dura ~25 min. Rode como processo filho (um shell interativo morreu uma vez durante o teste do script).
+Opções: `-Only godri-auto,chrome`, `-Settle 20`, `-IdleSecs 30`, `-GodriExe <caminho>`. Dura ~25 min. Rode como processo filho (um shell interativo morreu uma vez durante o teste do script).
 
 ## Parte 7, trilha de medição (2026-12-10)
 
@@ -91,6 +91,6 @@ Opções: `-Only tandem-auto,chrome`, `-Settle 20`, `-IdleSecs 30`, `-TandemExe 
 
 ## Portão curto de regressão (P8)
 
-`scripts/bench-gate.ps1` (~2 min): 2 páginas (example, wikipedia), 3 execuções cada, mediana. Compara tamanho do exe, tempo até a primeira janela e memória privada com `bench-baseline.json`; falha (saída 1) se algo piorar mais de 10 % (início tem folga extra de 75 ms, porque oscila dezenas de ms). `-Update` regrava a linha de base (use um exe que já rodou uma vez, senão a varredura do antivírus infla o início); `-SelfTest` testa só a lógica de comparação; `-TandemExe` aponta outro exe.
+`scripts/bench-gate.ps1` (~2 min): 2 páginas (example, wikipedia), 3 execuções cada, mediana. Compara tamanho do exe, tempo até a primeira janela e memória privada com `bench-baseline.json`; falha (saída 1) se algo piorar mais de 10 % (início tem folga extra de 75 ms, porque oscila dezenas de ms). `-Update` regrava a linha de base (use um exe que já rodou uma vez, senão a varredura do antivírus infla o início); `-SelfTest` testa só a lógica de comparação; `-GodriExe` aponta outro exe.
 
 Linha de base de 2026-12-10: exe 116,2 MB; example 283 ms e 200 MB; wikipedia 261 ms e 296 MB.

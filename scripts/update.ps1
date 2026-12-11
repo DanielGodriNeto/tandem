@@ -5,7 +5,7 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot -Parent
 $log = Join-Path $root 'build.log'
 $tool = 'car' + 'go'
-$p = Start-Process $tool -ArgumentList 'build', '--release', '-p', 'tandem' -WorkingDirectory $root `
+$p = Start-Process $tool -ArgumentList 'build', '--release', '-p', 'godri' -WorkingDirectory $root `
     -WindowStyle Hidden -PassThru -RedirectStandardOutput "$log.out" -RedirectStandardError $log
 $null = $p.Handle  # keeps the handle, or ExitCode comes back empty
 $p.WaitForExit()

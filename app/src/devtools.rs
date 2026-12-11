@@ -1,4 +1,4 @@
-//! Test-only control port. With `TANDEM_DEVTOOLS_PORT` set, every WebView2 view
+//! Test-only control port. With `GODRI_DEVTOOLS_PORT` set, every WebView2 view
 //! (the UI and the pages) opens the Chrome DevTools protocol on 127.0.0.1 at that port,
 //! so scripts can click menus and take screenshots. Unset, nothing changes.
 
@@ -28,13 +28,13 @@ fn args_for(value: Option<&str>, proxy_arg: Option<&str>) -> Option<String> {
     Some(args)
 }
 
-/// Adds the browser arguments to a builder: the control port when `TANDEM_DEVTOOLS_PORT` is
+/// Adds the browser arguments to a builder: the control port when `GODRI_DEVTOOLS_PORT` is
 /// set and the network proxy the settings chose. All views must get the same arguments:
 /// WebView2 shares one browser process.
 pub fn apply(builder: wry::WebViewBuilder) -> wry::WebViewBuilder {
     use wry::WebViewBuilderExtWindows;
     let proxy = crate::net_proxy::current().chromium_arg();
-    match args_for(std::env::var("TANDEM_DEVTOOLS_PORT").ok().as_deref(), proxy.as_deref()) {
+    match args_for(std::env::var("GODRI_DEVTOOLS_PORT").ok().as_deref(), proxy.as_deref()) {
         Some(args) => builder.with_additional_browser_args(&args),
         None => builder,
     }

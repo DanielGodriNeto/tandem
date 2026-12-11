@@ -340,8 +340,7 @@ pub fn tokens(url: &str, title: &str) -> Vec<String> {
 // ---- persistence (I/O edge) ----
 
 fn model_path() -> Option<PathBuf> {
-    let base = std::env::var_os("APPDATA")?;
-    Some(PathBuf::from(base).join("Tandem").join("groups.json"))
+    crate::store::path("groups.json")
 }
 
 pub fn load() -> GroupModel {
@@ -524,7 +523,7 @@ mod tests {
 }
 
 /// Offline quality evaluation against a labelled fixture (public, invented data).
-/// Run `cargo test -p tandem grouping_eval -- --nocapture` for the per-group report.
+/// Run `cargo test -p godri grouping_eval -- --nocapture` for the per-group report.
 #[cfg(test)]
 mod eval {
     use super::*;
@@ -701,7 +700,7 @@ mod eval {
     }
 
     /// Prints the grid used to choose the production constants.
-    /// Run `cargo test -p tandem grouping_sweep -- --nocapture`.
+    /// Run `cargo test -p godri grouping_sweep -- --nocapture`.
     #[test]
     #[ignore = "prints a tuning grid; run with --ignored --nocapture"]
     fn grouping_sweep() {

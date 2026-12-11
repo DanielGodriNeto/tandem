@@ -157,7 +157,7 @@ mod tests {
 
     #[test]
     fn only_web_pages_have_keys() {
-        for url in ["tandem://start", "file:///C:/x.html", "about:blank", "javascript:alert(1)", "not a url", "https://[::1]/", ""] {
+        for url in ["godri://start", "file:///C:/x.html", "about:blank", "javascript:alert(1)", "not a url", "https://[::1]/", ""] {
             assert_eq!(key_of(url), None, "{url}");
         }
     }
@@ -205,7 +205,7 @@ mod tests {
         prefs.update("example.com", |p| p.no_images = true);
         assert!(prefs.for_url("https://www.example.com/x").no_images);
         assert!(!prefs.for_url("https://other.com/").no_images);
-        assert_eq!(prefs.for_url("tandem://start"), SitePref::default());
+        assert_eq!(prefs.for_url("godri://start"), SitePref::default());
     }
 
     #[test]
@@ -216,7 +216,7 @@ mod tests {
         assert_eq!(prefs.zoom_on_arrival("https://big.com/", "https://a.com/", 1.5), Some(1.0));
         assert_eq!(prefs.zoom_on_arrival("https://big.com/a", "https://big.com/b", 1.5), None, "same site");
         assert_eq!(prefs.zoom_on_arrival("https://a.com/", "https://b.com/", 1.0), None, "already right");
-        assert_eq!(prefs.zoom_on_arrival("https://big.com/", "tandem://start", 1.5), None, "internal page");
+        assert_eq!(prefs.zoom_on_arrival("https://big.com/", "godri://start", 1.5), None, "internal page");
     }
 
     #[test]
@@ -224,8 +224,8 @@ mod tests {
         let mut prefs = SitePrefs::default();
         prefs.set_default_zoom(1.25);
         assert_eq!(prefs.zoom_for_url("https://a.com/"), 1.25);
-        assert_eq!(prefs.zoom_for_url("tandem://start"), 1.0, "internal page");
-        assert_eq!(prefs.zoom_on_arrival("tandem://start", "https://a.com/", 1.0), Some(1.25));
+        assert_eq!(prefs.zoom_for_url("godri://start"), 1.0, "internal page");
+        assert_eq!(prefs.zoom_on_arrival("godri://start", "https://a.com/", 1.0), Some(1.25));
         prefs.set_zoom("a.com", 1.0);
         assert_eq!(prefs.zoom_for_url("https://a.com/"), 1.0, "100% is kept as the site's choice");
         prefs.set_zoom("a.com", 1.25);

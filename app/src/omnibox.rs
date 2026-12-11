@@ -208,7 +208,7 @@ mod tests {
     #[test]
     fn inline_stays_empty_when_nothing_or_too_much_is_typed() {
         let lib = lib_with(&[("https://youtube.com/a", "Video", NOW), ("about:blank", "", NOW)]);
-        for text in ["youtube.com", "xyz", "yo u", "youtube.com/a", "", "yo?", "tandem://yo"] {
+        for text in ["youtube.com", "xyz", "yo u", "youtube.com/a", "", "yo?", "godri://yo"] {
             assert_eq!(query(&lib, text, NOW).inline, None, "{text}");
         }
     }

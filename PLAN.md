@@ -1,4 +1,4 @@
-# Tandem — plano de arquitetura
+# Godri — plano de arquitetura
 
 Navegador híbrido: interface própria em Rust, dois motores por baixo.
 Servo (Rust) para sites que ele renderiza bem; Chromium para o resto, trocando sozinho.
@@ -11,7 +11,7 @@ Servo (Rust) para sites que ele renderiza bem; Chromium para o resto, trocando s
 ## Arquitetura
 
 ```
-┌──────────────────── Tandem (processo principal, Rust) ───────────────────┐
+┌──────────────────── Godri (processo principal, Rust) ───────────────────┐
 │  UI (Slint ou wgpu+egui) : abas, barra, painéis, comandos, temas         │
 │  ─────────────────────────────────────────────────────────────────────── │
 │  Tab Manager ── Engine Router ── Hibernation ── Session Store            │

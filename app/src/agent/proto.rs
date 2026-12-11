@@ -172,7 +172,7 @@ fn check_len(text: &str, max: usize) -> Result<(), &'static str> {
     Ok(())
 }
 
-/// Agents open public web pages only: no `file:`, `javascript:`, `tandem:` or
+/// Agents open public web pages only: no `file:`, `javascript:`, `godri:` (or the old `tandem:`) or
 /// `about:`, and no loopback, private or link-local hosts (`blocked_host`).
 fn check_url(text: &str) -> Result<(), &'static str> {
     match url::Url::parse(text) {
@@ -308,7 +308,7 @@ mod tests {
 
     #[test]
     fn only_web_urls_are_accepted() {
-        for bad in ["file:///c:/x", "javascript:alert(1)", "tandem://settings", "about:blank", "example.com"] {
+        for bad in ["file:///c:/x", "javascript:alert(1)", "godri://settings", "tandem://settings", "about:blank", "example.com"] {
             let line = format!(r#"{{"token":"t","cmd":"open","args":{{"url":"{bad}"}}}}"#);
             assert_eq!(cmd(&line).err(), Some("bad_url"), "{bad}");
         }

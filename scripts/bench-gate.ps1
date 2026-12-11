@@ -1,6 +1,6 @@
 <#
   Short regression gate for the bench (about 2 minutes; scripts/bench.ps1 takes ~25 min).
-  Launches tandem.exe on 2 pages, 3 runs each, and measures: exe size, start to first window
+  Launches godri.exe on 2 pages, 3 runs each, and measures: exe size, start to first window
   and private memory. Fails (exit 1) if any value is more than -TolerancePct worse than
   bench-baseline.json (start also gets -StartSlackMs of absolute slack: it is noisy).
   Re-baseline with -Update on an exe that already ran once: the first launch of a freshly
@@ -23,8 +23,8 @@ param(
   [double]$TolerancePct = 10,
   [double]$StartSlackMs = 75,
   [string]$Baseline = (Join-Path $PSScriptRoot '..\bench-baseline.json'),
-  [string]$Scratch = (Join-Path $env:TEMP 'tandem-gate'),
-  [string]$TandemExe = (Join-Path $PSScriptRoot '..\target\release\tandem.exe')
+  [string]$Scratch = (Join-Path $env:TEMP 'godri-gate'),
+  [string]$GodriExe = (Join-Path $PSScriptRoot '..\target\release\godri.exe')
 )
 
 $ErrorActionPreference = 'Stop'
@@ -129,8 +129,8 @@ function Invoke-Run([string]$exe, [string]$name, [string]$url, [int]$n) {
   $dir = Join-Path $Scratch "$name-$n"
   if (Test-Path $dir) { Remove-Item $dir -Recurse -Force -ErrorAction SilentlyContinue }
   $data = Join-Path $dir 'appdata'
-  New-Item -ItemType Directory -Force (Join-Path $data 'Tandem') | Out-Null
-  Set-Content -Path (Join-Path $data 'Tandem\settings.json') -Value '{"enginePolicy":"auto","restoreSession":false}'
+  New-Item -ItemType Directory -Force (Join-Path $data 'Godri') | Out-Null
+  Set-Content -Path (Join-Path $data 'Godri\settings.json') -Value '{"enginePolicy":"auto","restoreSession":false}'
   $env = @{ APPDATA = $data; LOCALAPPDATA = $data; WEBVIEW2_USER_DATA_FOLDER = (Join-Path $dir 'wv2') }
   $saved = @{}
   foreach ($k in $env.Keys) { $saved[$k] = [Environment]::GetEnvironmentVariable($k); [Environment]::SetEnvironmentVariable($k, $env[$k]) }
@@ -149,10 +149,10 @@ function Invoke-Run([string]$exe, [string]$name, [string]$url, [int]$n) {
   }
 }
 
-function Measure-Tandem {
-  if (-not (Test-Path $TandemExe)) { Stop-Measure "tandem.exe not found: $TandemExe" }
+function Measure-Godri {
+  if (-not (Test-Path $GodriExe)) { Stop-Measure "godri.exe not found: $GodriExe" }
   if (-not (Test-Path $stealth)) { Stop-Measure "stealth-run.ps1 not found: $stealth (needed to start the app minimized without focus)" }
-  $exe = (Resolve-Path $TandemExe).Path
+  $exe = (Resolve-Path $GodriExe).Path
   New-Item -ItemType Directory -Force $Scratch | Out-Null
   $m = [ordered]@{ exeMB = [math]::Round((Get-Item $exe).Length / 1MB, 1); pages = [ordered]@{} }
   foreach ($page in $pages.Keys) {
@@ -170,7 +170,7 @@ function Measure-Tandem {
 if ($SelfTest) { Invoke-SelfTest }
 
 $measureError = $null
-try { $measured = Measure-Tandem }
+try { $measured = Measure-Godri }
 catch { $measureError = $_.Exception.Message -replace '^MEASURE: ', '' }
 finally { try { [IO.Directory]::Delete($Scratch) } catch { } }  # only removes the folder if it is empty
 if ($measureError) { Write-Host "ERROR $measureError"; exit 2 }

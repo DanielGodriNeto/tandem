@@ -137,7 +137,7 @@ mod tests {
     #[test]
     fn only_http_and_https_addresses_are_accepted() {
         let mut p = WebPanels::default();
-        for bad in ["", "example.com", "ftp://x.com", "file:///c:/a", "javascript:alert(1)", "https://", "https:///x", "https://a b.com", "tandem://start"] {
+        for bad in ["", "example.com", "ftp://x.com", "file:///c:/a", "javascript:alert(1)", "https://", "https:///x", "https://a b.com", "godri://start"] {
             assert!(p.add(bad, "").is_err(), "{bad}");
         }
         assert!(p.add("https://chat.example.com/app?x=1", "").is_ok());

@@ -607,7 +607,7 @@ e.example##+js(addEventListener-defuser, load)
     #[test]
     fn only_web_pages_get_scriptlets() {
         let b = scriptlet_blocker(Mode::Ads, &[]);
-        assert_eq!(b.scriptlet_js("tandem://start"), None);
+        assert_eq!(b.scriptlet_js("godri://start"), None);
         assert_eq!(b.scriptlet_js("not a url"), None);
     }
 

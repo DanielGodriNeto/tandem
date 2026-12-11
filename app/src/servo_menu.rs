@@ -158,7 +158,7 @@ mod tests {
 
     #[test]
     fn only_web_addresses_get_entries() {
-        for bad in ["javascript:alert(1)", "file:///C:/x", "data:text/html,hi", "blob:https://a.com/1", "tandem://settings"] {
+        for bad in ["javascript:alert(1)", "file:///C:/x", "data:text/html,hi", "blob:https://a.com/1", "godri://settings"] {
             let input = Input { link: Some(bad.into()), image: Some(bad.into()), natives: natives(&[(Native::Reload, true)]), ..Input::default() };
             assert_eq!(labels(&entries(&input)), ["Recarregar"], "{bad}");
         }

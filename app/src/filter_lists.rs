@@ -1,6 +1,6 @@
 //! Filter lists for the blocker: where they are cached, the download over
 //! HTTPS, and the checks a list must pass before it replaces the cached copy.
-//! Files live in `%APPDATA%\Tandem\filters\`.
+//! Files live in `%APPDATA%\Godri\filters\`.
 
 use std::hash::{Hash, Hasher};
 use std::os::windows::process::CommandExt;
@@ -295,7 +295,7 @@ mod tests {
         assert!(FALLBACK.lines().filter(|l| l.starts_with("||")).count() >= 20);
     }
     fn temp_cache(name: &str) -> std::path::PathBuf {
-        let dir = std::env::temp_dir().join(format!("tandem-engine-cache-{}-{name}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("godri-engine-cache-{}-{name}", std::process::id()));
         let _ = std::fs::remove_dir_all(&dir);
         dir.join("filters").join("engine-ads.bin")
     }
@@ -356,13 +356,13 @@ mod tests {
         assert_eq!(cache_key(Mode::Ads), cache_key(Mode::Ads));
     }
 
-    /// Run by hand with TANDEM_BENCH_LISTS set to a folder holding the four list files, using the ignored-tests and nocapture flags.
+    /// Run by hand with GODRI_BENCH_LISTS set to a folder holding the four list files, using the ignored-tests and nocapture flags.
     #[test]
     #[ignore]
     fn engine_cache_timing() {
         let file = temp_cache("timing");
         let started = Instant::now();
-        let dir = std::path::PathBuf::from(std::env::var_os("TANDEM_BENCH_LISTS").expect("set TANDEM_BENCH_LISTS"));
+        let dir = std::path::PathBuf::from(std::env::var_os("GODRI_BENCH_LISTS").expect("set GODRI_BENCH_LISTS"));
         let read = |s: Source| std::fs::read_to_string(dir.join(s.file)).unwrap();
         let lists = Lists { ads: Some(read(ADS)), privacy: Some(read(PRIVACY)), ubo: vec![read(UBO), read(UBO_QUICK)], fallback: String::new() };
         let engine = blocker::build_engine(Mode::Ads, &lists).unwrap();

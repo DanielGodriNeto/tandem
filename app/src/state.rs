@@ -1,4 +1,4 @@
-//! The full snapshot pushed to the UI as `window.tandem.onState(state)`.
+//! The full snapshot pushed to the UI as `window.godri.onState(state)`.
 //! Field names follow docs/IPC.md.
 
 use serde::Serialize;

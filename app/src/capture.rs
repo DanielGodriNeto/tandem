@@ -308,7 +308,7 @@ mod tests {
 
     #[test]
     fn saving_twice_makes_two_files() {
-        let dir = std::env::temp_dir().join(format!("tandem-cap-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("godri-cap-{}", std::process::id()));
         let png = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0];
         let one = save_png_in(&dir, &png).unwrap();
         let two = save_png_in(&dir, &png).unwrap();
@@ -319,7 +319,7 @@ mod tests {
 
     #[test]
     fn never_overwrites_without_force() {
-        let dir = std::env::temp_dir().join(format!("tandem-shot-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("godri-shot-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
         let file = dir.join("a.png");
         save_screenshot(&file, b"one", false).unwrap();

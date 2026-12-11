@@ -1,5 +1,5 @@
 //! Tab list: lifecycle, organization, hibernation and which engine view is
-//! visible. Internal pages (`tandem://…`) and hibernated tabs have no engine.
+//! visible. Internal pages (`godri://…`) and hibernated tabs have no engine.
 
 use std::time::{Duration, Instant};
 
@@ -27,7 +27,7 @@ mod agent;
 
 pub use agent::{AgentInfo, AgentTab};
 
-pub const START_PAGE: &str = "tandem://start";
+pub const START_PAGE: &str = "godri://start";
 const DEFAULT_WORKSPACE: &str = "Geral";
 const MIN_ZOOM: f64 = 0.25;
 const MAX_ZOOM: f64 = 5.0;
@@ -359,6 +359,7 @@ impl Tabs {
     }
 
     fn push_tab(&mut self, url: String, title: String, workspace: String, hibernated: bool) {
+        let url = crate::tab_meta::canonical_internal(&url).into_owned();
         self.ensure_workspace(&workspace);
         let tab = Tab {
             id: self.next_id,

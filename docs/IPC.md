@@ -1,13 +1,13 @@
-# Tandem — UI ↔ core contract (v2)
+# Godri — UI ↔ core contract (v2)
 
 The browser chrome is an HTML app (`app/ui/`) running in a WebView2 layer that
 covers the whole window. Page content (Servo or Chromium views) is drawn ABOVE it,
 inside the rectangle the UI reports with `layout`. Anything the UI draws inside
 that rectangle is hidden while a web tab is active. Internal pages
-(`tandem://start`, `tandem://settings`) have no engine: the core hides every
+(`godri://start`, `godri://settings`) have no engine: the core hides every
 engine view and the UI draws the page in that rectangle.
 
-UI files are served by the core from the custom protocol `tandem://ui/<path>`
+UI files are served by the core from the custom protocol `godri://ui/<path>`
 (on Windows WebView2 exposes it as `http://tandem.localhost/<path>`; use only
 relative paths inside the UI). `index.html` must also work opened directly from
 disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
@@ -20,9 +20,9 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
 |---|---|---|
 | `ready` | | core replies with a full `onState` |
 | `layout` | `x, y, width, height` (CSS px, relative to window) | content rect for engine views |
-| `overlay` | `open`, `popups` | the UI draws a menu, dropdown or dialog over the page area (`open: true`) or closed it. The core hides every page view and the web panel view while it is open and shows them again on `false`; the `layout` rects do not change, so pages are not resized. `popups` lists `[x, y, width, height]` (CSS px) of menus, dropdowns and cards: the page stays visible, the core raises the UI view above the pages and clips it (window region) to the chrome plus those rects. Clicks outside a popup reach the page, and the core calls `window.tandem.onPopupDismiss()` to close it. A Servo tab hides instead, as for `open`. Sent only when the state changes |
+| `overlay` | `open`, `popups` | the UI draws a menu, dropdown or dialog over the page area (`open: true`) or closed it. The core hides every page view and the web panel view while it is open and shows them again on `false`; the `layout` rects do not change, so pages are not resized. `popups` lists `[x, y, width, height]` (CSS px) of menus, dropdowns and cards: the page stays visible, the core raises the UI view above the pages and clips it (window region) to the chrome plus those rects. Clicks outside a popup reach the page, and the core calls `window.godri.onPopupDismiss()` to close it. A Servo tab hides instead, as for `open`. Sent only when the state changes |
 | `navigate` | `text` | URL or search text, active tab |
-| `new_tab` | `url?` | default `tandem://start` |
+| `new_tab` | `url?` | default `godri://start` |
 | `select` | `id` | |
 | `close` | `id` | |
 | `reopen_closed` | | last closed tab |
@@ -57,7 +57,7 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
 | `webpanel_mobile` | `id, mobile` | asks the site for its phone layout (Android Chrome user agent) and reloads; saved with the panel |
 | `panel_layout` | `x, y, width, height` | where the web panel body is, in the same units as `layout`; height 0 hides the view (sent when no web panel is shown) |
 | `mute` | `id, muted` | mute or unmute the sound of tab `id`. Chromium tabs with an engine only: others get a toast. The state is read back from the page, so the next snapshot shows `muted` |
-| `session_save` | `name, workspace?` | saves the open tabs (or only those of `workspace`) as a named session in `sessions.json`. Same name (ignoring case) replaces. Only http, https and tandem URLs are kept; at most 300 tabs per session and 50 sessions. Agent tabs are never saved. Toast with the result |
+| `session_save` | `name, workspace?` | saves the open tabs (or only those of `workspace`) as a named session in `sessions.json`. Same name (ignoring case) replaces. Only http, https and godri URLs are kept; at most 300 tabs per session and 50 sessions. Agent tabs are never saved. Toast with the result |
 | `session_open` | `id` | adds the saved tabs after the open ones (hibernated, the saved active tab is shown); recreates its workspaces. Nothing is closed |
 | `session_delete` | `id` | removes a saved session; open tabs do not change |
 | `hibernate` | `id` | unload engine now, keep tab |
@@ -70,7 +70,7 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
 | `permission_answer` | `id, allow, remember?` | answers the site permission prompt `id` (`state.permissionPrompt`). Without an answer, within 45 s, or when the tab closes, the request is denied. `remember` is honoured only for http(s) origins |
 | `permission_revoke` | `origin, kind?` | forgets a remembered decision; without `kind`, all of the origin's. An unknown `kind` is ignored |
 | `permission_revoke_all` | | forgets every remembered site permission |
-| `settings_set` | `settings` (full object) | persisted to `%APPDATA%\Tandem\settings.json` |
+| `settings_set` | `settings` (full object) | persisted to `%APPDATA%\Godri\settings.json` |
 | `bookmark_add` | `url, title, folder?` | |
 | `bookmark_remove` | `id` | |
 | `note_save` | `id?, text, url?` | |
@@ -99,18 +99,18 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
 
 ## core → UI
 
-- `window.tandem.onState(state)` — full snapshot, sent after every change.
-- `window.tandem.onToast(text)` — short user message.
-- `window.tandem.onWindowState({maximized})` — sent on every window resize; the UI switches the maximize/restore icon and hides the resize edges while maximized.
-- `window.tandem.onThumb(id, dataUrl)` — page picture (JPEG data URL, full size) of the active Chromium tab, sent about a second after a page finishes loading or a tab is shown (at most every 4 s per tab). The UI shrinks it, keeps at most 40 in memory and never saves them.
-- `window.tandem.onKey({key, ctrlKey, shiftKey, altKey})` — a shortcut the user pressed while a Chromium page had the keyboard. The core keeps only Godri-owned combinations (`shortcut_keys.rs`), moves focus to the UI and sends them here; the UI replays them as a `keydown` on the window.
-- `window.tandem.onCapture(dataUrl, mode)` — PNG data URL of the page; `mode` is `"crop"` (answer to `area`) or `"copy"` (answer to `copy`).
-- `window.tandem.onPageMenu({items:[{label,enabled,sep?}], x, y})` — page menu of a Servo tab (the core builds the entries from what Servo reports). The UI draws it and answers with `page_menu_pick{index}`; the selected text is read first, so the menu appears a moment after the click; the UI sends `page_menu_close` when the menu closes.
-- `window.tandem.onOmnibox(seq, {inline, items})` — answer to `omnibox_query`; `seq` is the number the UI sent, so it can drop late answers. `items` has at most 6 rows `{url, title, bookmark, historyId}` (every word of `text` found in the title or the address; `historyId` is null for a bookmark never visited, and is what `history_remove` takes). `inline` is `text` plus the rest of the best host (`yo` gives `youtube.com`), or null; it only completes up to the end of the host, and never for text with a space, a path (`/ ? # @ :`) or a scheme other than http(s). Empty `text` gives no rows. Frecency per address: each visit counts 100 (up to 4 days old), 70 (14), 50 (31), 30 (90) or 10, plus 40 per `omnibox_typed` and 150 for a bookmark; a host adds the scores of its addresses.
-- `window.tandem.onSuggest(seq, phrases)` — answer to `suggest_query`: at most 6 phrases, possibly none (timeout, error). The UI drops answers whose `seq` is not the last one.
-- `window.tandem.onFind({n, ok})` — answer to `find`: `n` matches in the page text, `ok` true when one was selected.
-- `window.tandem.onAssistant({req, status, ...})` — answer to `assistant_ask` (same `req`; the UI drops other numbers). `status` is `done` (`text`, `citations: [{n, tab, title, url}]`, `skipped: [tab ids with no readable text]`), `consent` (`tabs: [{id, title}]` waiting for the user's yes) or `error` (`message`). `text` is plain text with `[n]` markers; the UI draws it with `textContent` and turns `[n]` into a button only when citation `n` exists and its `url` is http(s). A citation `url` is the page address plus a `#:~:text=` fragment of the quoted passage.
-- `window.tandem.onReader(id, article)` — article for the reader view of tab `id`: `{title, byline, site, lang, minutes, blocks}`, blocks being `{t:"h2"|"h3"|"p"|"li"|"quote"|"pre", x}` or `{t:"img", src, alt}` (https only). Without an article the core sends a toast and no `onReader`. The UI draws it with `textContent` only.
+- `window.godri.onState(state)` — full snapshot, sent after every change.
+- `window.godri.onToast(text)` — short user message.
+- `window.godri.onWindowState({maximized})` — sent on every window resize; the UI switches the maximize/restore icon and hides the resize edges while maximized.
+- `window.godri.onThumb(id, dataUrl)` — page picture (JPEG data URL, full size) of the active Chromium tab, sent about a second after a page finishes loading or a tab is shown (at most every 4 s per tab). The UI shrinks it, keeps at most 40 in memory and never saves them.
+- `window.godri.onKey({key, ctrlKey, shiftKey, altKey})` — a shortcut the user pressed while a Chromium page had the keyboard. The core keeps only Godri-owned combinations (`shortcut_keys.rs`), moves focus to the UI and sends them here; the UI replays them as a `keydown` on the window.
+- `window.godri.onCapture(dataUrl, mode)` — PNG data URL of the page; `mode` is `"crop"` (answer to `area`) or `"copy"` (answer to `copy`).
+- `window.godri.onPageMenu({items:[{label,enabled,sep?}], x, y})` — page menu of a Servo tab (the core builds the entries from what Servo reports). The UI draws it and answers with `page_menu_pick{index}`; the selected text is read first, so the menu appears a moment after the click; the UI sends `page_menu_close` when the menu closes.
+- `window.godri.onOmnibox(seq, {inline, items})` — answer to `omnibox_query`; `seq` is the number the UI sent, so it can drop late answers. `items` has at most 6 rows `{url, title, bookmark, historyId}` (every word of `text` found in the title or the address; `historyId` is null for a bookmark never visited, and is what `history_remove` takes). `inline` is `text` plus the rest of the best host (`yo` gives `youtube.com`), or null; it only completes up to the end of the host, and never for text with a space, a path (`/ ? # @ :`) or a scheme other than http(s). Empty `text` gives no rows. Frecency per address: each visit counts 100 (up to 4 days old), 70 (14), 50 (31), 30 (90) or 10, plus 40 per `omnibox_typed` and 150 for a bookmark; a host adds the scores of its addresses.
+- `window.godri.onSuggest(seq, phrases)` — answer to `suggest_query`: at most 6 phrases, possibly none (timeout, error). The UI drops answers whose `seq` is not the last one.
+- `window.godri.onFind({n, ok})` — answer to `find`: `n` matches in the page text, `ok` true when one was selected.
+- `window.godri.onAssistant({req, status, ...})` — answer to `assistant_ask` (same `req`; the UI drops other numbers). `status` is `done` (`text`, `citations: [{n, tab, title, url}]`, `skipped: [tab ids with no readable text]`), `consent` (`tabs: [{id, title}]` waiting for the user's yes) or `error` (`message`). `text` is plain text with `[n]` markers; the UI draws it with `textContent` and turns `[n]` into a button only when citation `n` exists and its `url` is http(s). A citation `url` is the page address plus a `#:~:text=` fragment of the quoted passage.
+- `window.godri.onReader(id, article)` — article for the reader view of tab `id`: `{title, byline, site, lang, minutes, blocks}`, blocks being `{t:"h2"|"h3"|"p"|"li"|"quote"|"pre", x}` or `{t:"img", src, alt}` (https only). Without an article the core sends a toast and no `onReader`. The UI draws it with `textContent` only.
 
 ```jsonc
 {
@@ -208,6 +208,6 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
 ## Extensões (Parte 3)
 
 UI para o núcleo: `ext_list`, `ext_install {text}` (ID ou link da Chrome Web Store), `ext_install_folder` (abre o seletor de pasta),
-`ext_set {id, enabled}`, `ext_remove {id}`. Núcleo para a UI: `window.tandem.onExtensions([{id, name, enabled}])`
+`ext_set {id, enabled}`, `ext_remove {id}`. Núcleo para a UI: `window.godri.onExtensions([{id, name, enabled}])`
 e `onToast`. A instalação sempre pede confirmação numa caixa nativa com as permissões do manifest.
 A opção `passwords` (padrão `true`) liga o salvar/preencher senhas do Chromium nas abas do usuário.

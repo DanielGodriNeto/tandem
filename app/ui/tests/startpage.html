@@ -12,7 +12,7 @@ T_TEST(async () => {
   const w = f.contentWindow, d = f.contentDocument, T = w.T;
   const q = (s) => d.querySelector(s);
   const refresh = async () => { T.startpage.update(); await wait(60); };
-  T.actions.openInternal('tandem://start');
+  T.actions.openInternal('godri://start');
   await wait(200);
   T.content.render();
   await wait(100);
