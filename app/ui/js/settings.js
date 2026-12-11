@@ -295,15 +295,6 @@
     return h("div", { class: "list-ed" }, rows, add);
   }
 
-  /* Hosts where the user let the AI run scripts; each one can be revoked. */
-  function evalHostsCtl() {
-    const hosts = get("agentEvalHosts") || [];
-    if (!hosts.length) return h("div", { class: "mono-note" }, "Nenhum site liberado. A IA pergunta antes de executar scripts num site novo.");
-    return h("div", { class: "list-ed" }, hosts.map((host) => h("div", { class: "ed eng" },
-      h("span", { class: "mono" }, host),
-      h("button", { class: "btn sm", "aria-label": "Revogar scripts da IA em " + host, onClick: () => { S.updateSettings((s) => { s.agentEvalHosts = (s.agentEvalHosts || []).filter((x) => x !== host); }); lastKey = keyOf(); renderMain(true); } }, "Revogar"))));
-  }
-
   /* Extensions: the list comes from the core (WebView2 profile); every action asks it again. */
   let extList = null;
   let extAsked = false;
@@ -491,7 +482,6 @@
       R({ label: "Modo IA", desc: "Desligado por padrão. Ligado, qualquer programa seu com o token local pode abrir e controlar abas do espaço Agentes. Essas abas usam os seus logins reais: a IA pode agir como você nos sites em que você está logado. Ligue só se confiar no agente.", type: "toggle", path: "agentMode", kw: "ia agente agent claude cli token" }),
       R({ label: "Aviso", desc: "A IA pode ser enganada por texto de uma página (injeção de prompt). Por isso o Godri pergunta antes de a IA abrir um site onde você tem sessão e antes de executar scripts num site, e bloqueia endereços locais (localhost, 192.168.x.x). A detecção de senha e cartão é heurística e não cobre tudo.", type: "info" }),
       R({ label: "Máximo de abas da IA", desc: "Acima disso a IA recebe o erro too_many_tabs.", type: "slider", path: "agentMaxTabs", min: 1, max: 16, step: 1, fmt: (v) => String(v), to: (v) => (v == null ? 8 : v), kw: "limite abas agente" }),
-      R({ label: "Sites com scripts liberados", desc: "Sites onde você deixou a IA executar scripts (eval). Revogue para voltar a perguntar.", type: "custom", col: true, kw: "eval scripts revogar sites ia", render: evalHostsCtl }),
     ] },
     { id: "extensoes", title: "Extensões", icon: "puzzle", lead: "Extensões do Chromium (uBlock Origin Lite, Dark Reader e outras). Só funcionam em abas Chromium.", rows: [
       R({ label: "Extensões instaladas", desc: "Ligue, desligue ou remova.", type: "custom", col: true, kw: "extensão extensões extension addon complemento", render: extensionsCtl }),
