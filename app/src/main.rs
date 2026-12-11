@@ -4,6 +4,10 @@
 #![windows_subsystem = "windows"]
 
 mod agent;
+mod ai_chat;
+mod ai_http;
+mod ai_provider;
+mod ai_service;
 mod blocker;
 mod capture;
 mod chromium_engine;
@@ -61,6 +65,7 @@ mod servo_engine;
 mod servo_fallback;
 mod servo_menu;
 mod scriptlets;
+mod secret_store;
 mod session;
 mod site_actions;
 mod site_prefs;
@@ -100,6 +105,15 @@ use factory::EngineFactory;
 use model::Model;
 use tabs::Tabs;
 
+/// A message from the UI page. It can carry an API key, so Debug never shows it.
+pub struct UiBody(pub String);
+
+impl std::fmt::Debug for UiBody {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "UiBody(<{} bytes>)", self.0.len())
+    }
+}
+
 #[derive(Debug)]
 pub enum UserEvent {
     ServoWake,
@@ -111,7 +125,7 @@ pub enum UserEvent {
     Tick,
     /// Servo crashed or showed nothing; the reason is user-facing text.
     ServoFailed(servo::WebViewId, &'static str),
-    Ui(String),
+    Ui(UiBody),
     /// A mouse button went down while popups are open over the page.
     PopupPress,
     /// A page answered a find-in-page search (JSON text from `find::parse_result`).
@@ -280,7 +294,7 @@ impl Browser {
             .with_url(protocol::INDEX_URL)
             .with_bounds(full_rect(&window))
             .with_ipc_handler(move |req| {
-                let _ = ui_proxy.send_event(UserEvent::Ui(req.body().clone()));
+                let _ = ui_proxy.send_event(UserEvent::Ui(UiBody(req.body().clone())));
             })
             .build_as_child(&*window)
             .expect("ui webview");
@@ -660,7 +674,7 @@ impl ApplicationHandler<UserEvent> for App {
                     b.toast(&message);
                 }
             }
-            UserEvent::Ui(body) => {
+            UserEvent::Ui(UiBody(body)) => {
                 if b.on_ui(&body) {
                     b.clear_before_exit();
                     event_loop.exit();

@@ -65,6 +65,9 @@ pub struct Model {
     pub proxy: EventLoopProxy<UserEvent>,
     /// When the filter lists were last checked for a newer download.
     blocker_checked: Option<Instant>,
+    /// Masked API keys ("••••1234") by provider kind; the keys themselves stay in the
+    /// Credential Manager.
+    pub ai_key_hints: std::collections::BTreeMap<&'static str, String>,
 }
 
 impl Model {
@@ -88,7 +91,8 @@ impl Model {
 
     pub fn new(parts: ModelParts) -> Self {
         let ModelParts { tabs, library, settings, sessions, webpanels, tile_layouts, downloads, sites, permissions, agent, blocker, proxy } = parts;
-        let mut model = Self { tabs, library, settings, sessions, webpanels, tile_layouts, downloads, sites, permissions, agent, blocker, proxy, blocker_checked: None };
+        let ai_key_hints = crate::ai_service::key_hints(&crate::secret_store::CredentialManager);
+        let mut model = Self { tabs, library, settings, sessions, webpanels, tile_layouts, downloads, sites, permissions, agent, blocker, proxy, blocker_checked: None, ai_key_hints };
         model.sync_blocker();
         model.sync_download_dir();
         model
@@ -208,6 +212,7 @@ impl Model {
             tile_layouts: self.tile_layouts.views(),
             site: self.site_view(),
             blocker: BlockerView { mode: self.settings.adblock_mode().name(), ready: self.blocker.ready() },
+            ai: crate::ai_service::view(&self.settings, &self.ai_key_hints),
             agent: AgentView { enabled: self.settings.agent_mode() && self.agent.is_some(), active: self.agent.as_ref().is_some_and(|a| a.active()) },
         };
         serde_json::to_string(&state).unwrap_or_else(|_| "{}".into())

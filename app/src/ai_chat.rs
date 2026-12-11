@@ -1,0 +1,374 @@
+//! The single door to a language model: `complete()`. Everything else in the app (assistant
+//! panel, summaries, tab organiser) builds a `ChatRequest` and calls it from a worker thread.
+//! It picks the protocol from the chosen provider, reads the key from the Credential Manager
+//! at the moment of the call and nowhere else, and never logs prompts or answers: `Message`
+//! hides its text in `Debug` and `AiError` carries no text from the wire.
+
+use serde_json::{json, Value};
+
+use crate::ai_http::{self, HttpError, Response};
+use crate::ai_provider::{Kind, Protocol, ProviderConfig};
+use crate::secret_store::{CredentialManager, Secret, SecretStore};
+
+const MAX_RESPONSE_BYTES: usize = 1024 * 1024;
+const ANTHROPIC_VERSION: &str = "2023-06-01";
+/// Most output tokens a caller may ask for.
+pub const MAX_TOKENS_CAP: u32 = 8192;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Role {
+    System,
+    User,
+    Assistant,
+}
+
+impl Role {
+    fn id(self) -> &'static str {
+        match self {
+            Self::System => "system",
+            Self::User => "user",
+            Self::Assistant => "assistant",
+        }
+    }
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct Message {
+    pub role: Role,
+    pub content: String,
+}
+
+impl std::fmt::Debug for Message {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "Message({:?}, <{} bytes hidden>)", self.role, self.content.len())
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChatRequest {
+    pub messages: Vec<Message>,
+    pub max_tokens: u32,
+}
+
+/// Why a call failed. No variant holds text from the request or the response.
+#[derive(Debug, PartialEq, Eq)]
+pub enum AiError {
+    /// No provider is chosen (the default).
+    NoProvider,
+    /// The provider needs an API key and none is saved.
+    MissingKey,
+    /// A key is saved but the address is plain HTTP: the key would travel in clear. Use HTTPS or
+    /// remove the key.
+    KeyNeedsHttps,
+    /// Plain HTTP to a name that does not resolve only to this computer; nothing was sent.
+    NotLocal,
+    /// The request has no user message or no model-visible content.
+    EmptyRequest,
+    Network,
+    /// The provider answered with this HTTP status (401 usually means a wrong key).
+    Status(u32),
+    /// The answer was not in the expected shape, or was too large.
+    BadResponse,
+}
+
+/// What the transport needs to send; the host comes from the provider.
+#[derive(Debug, PartialEq, Eq)]
+pub struct WireRequest {
+    pub path: String,
+    pub headers: Vec<(String, String)>,
+    pub body: Vec<u8>,
+}
+
+/// How a request reaches the provider. The real one is WinHTTP; tests use a local server.
+pub trait Transport {
+    fn post(&self, config: &ProviderConfig, wire: &WireRequest) -> Result<Response, HttpError>;
+}
+
+pub struct WinHttp;
+
+impl Transport for WinHttp {
+    fn post(&self, config: &ProviderConfig, wire: &WireRequest) -> Result<Response, HttpError> {
+        ai_http::post(&config.endpoint, &wire.path, &wire.headers, &wire.body, MAX_RESPONSE_BYTES)
+    }
+}
+
+fn api_path(base_path: &str, tail: &str) -> String {
+    let base = if base_path.ends_with("/v1") { base_path.to_string() } else { format!("{base_path}/v1") };
+    format!("{base}/{tail}")
+}
+
+fn message_json(m: &Message) -> Value {
+    json!({ "role": m.role.id(), "content": m.content })
+}
+
+fn openai_body(config: &ProviderConfig, req: &ChatRequest) -> Value {
+    let messages: Vec<Value> = req.messages.iter().map(message_json).collect();
+    json!({ "model": config.model, "messages": messages, "max_tokens": req.max_tokens, "stream": false })
+}
+
+fn anthropic_body(config: &ProviderConfig, req: &ChatRequest) -> Value {
+    let system: Vec<&str> = req.messages.iter().filter(|m| m.role == Role::System).map(|m| m.content.as_str()).collect();
+    let chat: Vec<Value> = req.messages.iter().filter(|m| m.role != Role::System).map(message_json).collect();
+    let mut body = json!({ "model": config.model, "messages": chat, "max_tokens": req.max_tokens, "stream": false });
+    if !system.is_empty() {
+        body["system"] = Value::String(system.join("\n\n"));
+    }
+    body
+}
+
+/// The key that may go out with this request. A key is never attached to a request that is not
+/// HTTPS: over plain HTTP (loopback only) a saved key is an error, so it is never sent in clear
+/// and never silently dropped. Over HTTPS a provider that needs a key must have one.
+fn key_for<'a>(config: &ProviderConfig, key: Option<&'a Secret>) -> Result<Option<&'a Secret>, AiError> {
+    match (config.endpoint.https, key) {
+        (false, Some(_)) => Err(AiError::KeyNeedsHttps),
+        (false, None) => Ok(None),
+        (true, None) if config.kind.needs_key() => Err(AiError::MissingKey),
+        (true, key) => Ok(key),
+    }
+}
+
+/// Builds the HTTP request for `config`. Pure: no network, no key lookup.
+pub fn build_request(config: &ProviderConfig, key: Option<&Secret>, req: &ChatRequest) -> Result<WireRequest, AiError> {
+    if !req.messages.iter().any(|m| m.role == Role::User && !m.content.trim().is_empty()) {
+        return Err(AiError::EmptyRequest);
+    }
+    let key = key_for(config, key)?;
+    let req = ChatRequest { messages: req.messages.clone(), max_tokens: req.max_tokens.clamp(1, MAX_TOKENS_CAP) };
+    let mut headers = vec![("Content-Type".to_string(), "application/json".to_string())];
+    let (tail, body) = match config.kind.protocol() {
+        Protocol::OpenAi => {
+            if let Some(key) = key {
+                headers.push(("Authorization".into(), format!("Bearer {}", key.expose())));
+            }
+            ("chat/completions", openai_body(config, &req))
+        }
+        Protocol::Anthropic => {
+            headers.push(("anthropic-version".into(), ANTHROPIC_VERSION.into()));
+            if let Some(key) = key {
+                headers.push(("x-api-key".into(), key.expose().to_string()));
+            }
+            ("messages", anthropic_body(config, &req))
+        }
+    };
+    let body = serde_json::to_vec(&body).map_err(|_| AiError::BadResponse)?;
+    Ok(WireRequest { path: api_path(&config.endpoint.base_path, tail), headers, body })
+}
+
+fn openai_text(value: &Value) -> Option<String> {
+    Some(value.get("choices")?.get(0)?.get("message")?.get("content")?.as_str()?.to_string())
+}
+
+fn anthropic_text(value: &Value) -> Option<String> {
+    let blocks = value.get("content")?.as_array()?;
+    let parts: Vec<&str> = blocks.iter().filter(|b| b.get("type").and_then(Value::as_str) == Some("text")).filter_map(|b| b.get("text")?.as_str()).collect();
+    (!parts.is_empty()).then(|| parts.concat())
+}
+
+/// The model's text from a provider answer.
+pub fn parse_response(kind: Kind, response: &Response) -> Result<String, AiError> {
+    if !(200..300).contains(&response.status) {
+        return Err(AiError::Status(response.status));
+    }
+    let value: Value = serde_json::from_slice(&response.body).map_err(|_| AiError::BadResponse)?;
+    let text = match kind.protocol() {
+        Protocol::OpenAi => openai_text(&value),
+        Protocol::Anthropic => anthropic_text(&value),
+    };
+    text.filter(|t| !t.trim().is_empty()).ok_or(AiError::BadResponse)
+}
+
+/// `complete` with its two edges injected (key store and transport), for tests.
+pub fn complete_with(config: &ProviderConfig, store: &dyn SecretStore, transport: &dyn Transport, req: &ChatRequest) -> Result<String, AiError> {
+    // Local kinds never use a key, so none is read for them.
+    let key = if config.kind.needs_key() { store.get(config.kind.id()) } else { None };
+    let wire = build_request(config, key.as_ref(), req)?;
+    let response = transport.post(config, &wire).map_err(|e| if e == HttpError::NotLoopback { AiError::NotLocal } else { AiError::Network })?;
+    parse_response(config.kind, &response)
+}
+
+/// Sends `req` to the provider the user chose and returns the model's text. Blocking: call it
+/// from a worker thread, never the UI loop. `config` comes from `ai_provider::from_settings`.
+pub fn complete(config: &ProviderConfig, req: &ChatRequest) -> Result<String, AiError> {
+    complete_with(config, &CredentialManager, &WinHttp, req)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ai_provider::validate;
+    use crate::secret_store::MemoryStore;
+    use std::io::{Read, Write};
+    use std::net::TcpListener;
+    use std::sync::mpsc;
+
+    const KEY: &str = "sk-test-0123456789abcdef";
+
+    fn ask(text: &str) -> ChatRequest {
+        ChatRequest { messages: vec![Message { role: Role::System, content: "be brief".into() }, Message { role: Role::User, content: text.into() }], max_tokens: 64 }
+    }
+
+    /// A one-shot fake provider on loopback: returns what it received and answers with `reply`.
+    fn fake_server(status: &str, reply: &str) -> (u16, mpsc::Receiver<String>) {
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let port = listener.local_addr().unwrap().port();
+        let (tx, rx) = mpsc::channel();
+        let (status, reply) = (status.to_string(), reply.to_string());
+        std::thread::spawn(move || {
+            let (mut stream, _) = listener.accept().unwrap();
+            let mut raw = Vec::new();
+            let mut buf = [0u8; 4096];
+            loop {
+                let n = stream.read(&mut buf).unwrap();
+                raw.extend_from_slice(&buf[..n]);
+                let text = String::from_utf8_lossy(&raw).to_string();
+                if let Some(split) = text.find("\r\n\r\n") {
+                    let length = text.lines().find_map(|l| l.to_ascii_lowercase().strip_prefix("content-length:").map(|v| v.trim().parse::<usize>().unwrap())).unwrap_or(0);
+                    if raw.len() >= split + 4 + length {
+                        break;
+                    }
+                }
+            }
+            tx.send(String::from_utf8_lossy(&raw).to_string()).unwrap();
+            let answer = format!("HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{reply}", reply.len());
+            stream.write_all(answer.as_bytes()).unwrap();
+        });
+        (port, rx)
+    }
+
+    fn local(kind: &str, port: u16) -> ProviderConfig {
+        validate(kind, &format!("http://127.0.0.1:{port}"), "test-model").unwrap()
+    }
+
+    #[test]
+    fn openai_request_has_bearer_key_and_model() {
+        let config = validate("openai", "https://api.example.com", "gpt-x").unwrap();
+        let wire = build_request(&config, Some(&Secret::new(KEY).unwrap()), &ask("hi")).unwrap();
+        assert_eq!(wire.path, "/v1/chat/completions");
+        assert!(wire.headers.contains(&("Authorization".into(), format!("Bearer {KEY}"))));
+        let body: Value = serde_json::from_slice(&wire.body).unwrap();
+        assert_eq!((body["model"].as_str(), body["messages"].as_array().map(Vec::len)), (Some("gpt-x"), Some(2)));
+        assert!(!String::from_utf8_lossy(&wire.body).contains(KEY));
+    }
+
+    #[test]
+    fn a_base_url_ending_in_v1_is_not_doubled() {
+        let config = validate("openai", "https://openrouter.example.com/api/v1", "m").unwrap();
+        let wire = build_request(&config, Some(&Secret::new(KEY).unwrap()), &ask("hi")).unwrap();
+        assert_eq!(wire.path, "/api/v1/chat/completions");
+    }
+
+    #[test]
+    fn anthropic_request_moves_system_out_and_uses_x_api_key() {
+        let config = validate("anthropic", "", "claude-x").unwrap();
+        let wire = build_request(&config, Some(&Secret::new(KEY).unwrap()), &ask("hi")).unwrap();
+        assert_eq!(wire.path, "/v1/messages");
+        assert!(wire.headers.contains(&("x-api-key".into(), KEY.into())));
+        assert!(wire.headers.iter().any(|(k, _)| k == "anthropic-version"));
+        let body: Value = serde_json::from_slice(&wire.body).unwrap();
+        assert_eq!((body["system"].as_str(), body["messages"].as_array().map(Vec::len)), (Some("be brief"), Some(1)));
+    }
+
+    #[test]
+    fn local_providers_send_no_key() {
+        let config = validate("ollama", "", "llama3").unwrap();
+        let wire = build_request(&config, None, &ask("hi")).unwrap();
+        assert!(!wire.headers.iter().any(|(k, _)| k == "Authorization" || k == "x-api-key"));
+    }
+
+    #[test]
+    fn remote_providers_without_a_key_fail_before_any_network() {
+        let config = validate("openai", "https://api.example.com", "m").unwrap();
+        assert_eq!(build_request(&config, None, &ask("hi")), Err(AiError::MissingKey));
+    }
+
+    #[test]
+    fn empty_requests_and_big_token_asks_are_handled() {
+        let config = validate("ollama", "", "m").unwrap();
+        assert_eq!(build_request(&config, None, &ask("   ")), Err(AiError::EmptyRequest));
+        let mut big = ask("hi");
+        big.max_tokens = u32::MAX;
+        let body: Value = serde_json::from_slice(&build_request(&config, None, &big).unwrap().body).unwrap();
+        assert_eq!(body["max_tokens"], MAX_TOKENS_CAP);
+    }
+
+    #[test]
+    fn debug_output_hides_prompts_and_keys() {
+        let text = format!("{:?}", ask("my private question"));
+        assert!(!text.contains("private"), "{text}");
+        let wire_err = format!("{:?}", parse_response(Kind::OpenAi, &Response { status: 500, body: b"secret echo".to_vec() }));
+        assert!(!wire_err.contains("echo"));
+    }
+
+    #[test]
+    fn parses_both_protocols_and_rejects_bad_answers() {
+        let ok = |body: &str| Response { status: 200, body: body.as_bytes().to_vec() };
+        assert_eq!(parse_response(Kind::OpenAi, &ok(r#"{"choices":[{"message":{"content":"yo"}}]}"#)), Ok("yo".into()));
+        assert_eq!(parse_response(Kind::Anthropic, &ok(r#"{"content":[{"type":"text","text":"a"},{"type":"text","text":"b"}]}"#)), Ok("ab".into()));
+        assert_eq!(parse_response(Kind::OpenAi, &ok("not json")), Err(AiError::BadResponse));
+        assert_eq!(parse_response(Kind::OpenAi, &ok(r#"{"choices":[]}"#)), Err(AiError::BadResponse));
+        assert_eq!(parse_response(Kind::OpenAi, &Response { status: 401, body: vec![] }), Err(AiError::Status(401)));
+    }
+
+    #[test]
+    fn local_server_round_trip_without_a_key() {
+        let (port, seen) = fake_server("200 OK", r#"{"choices":[{"message":{"content":"pong"}}]}"#);
+        let answer = complete_with(&local("ollama", port), &MemoryStore::default(), &WinHttp, &ask("ping")).unwrap();
+        assert_eq!(answer, "pong");
+        let raw = seen.recv().unwrap();
+        assert!(raw.starts_with("POST /v1/chat/completions"), "{raw}");
+        assert!(!raw.to_ascii_lowercase().contains("authorization"));
+        assert!(raw.contains("\"ping\""));
+    }
+
+    #[test]
+    fn a_key_is_never_sent_over_plain_http() {
+        let (port, seen) = fake_server("200 OK", r#"{"choices":[{"message":{"content":"ok"}}]}"#);
+        let store = MemoryStore::default();
+        store.set("openai", &Secret::new(KEY).unwrap()).unwrap();
+        let config = validate("openai", &format!("http://127.0.0.1:{port}"), "m").unwrap();
+        assert_eq!(complete_with(&config, &store, &WinHttp, &ask("hi")), Err(AiError::KeyNeedsHttps));
+        assert!(seen.recv_timeout(std::time::Duration::from_millis(300)).is_err(), "nothing may reach the server");
+        assert_eq!(build_request(&config, Some(&Secret::new(KEY).unwrap()), &ask("hi")), Err(AiError::KeyNeedsHttps));
+    }
+
+    #[test]
+    fn plain_http_without_a_saved_key_sends_no_auth_header() {
+        let (port, seen) = fake_server("200 OK", r#"{"choices":[{"message":{"content":"ok"}}]}"#);
+        let config = validate("openai", &format!("http://localhost:{port}"), "m").unwrap();
+        assert_eq!(complete_with(&config, &MemoryStore::default(), &WinHttp, &ask("hi")).unwrap(), "ok");
+        assert!(!seen.recv().unwrap().to_ascii_lowercase().contains("authorization"));
+    }
+
+    #[test]
+    fn local_kinds_ignore_a_saved_key() {
+        let (port, seen) = fake_server("200 OK", r#"{"choices":[{"message":{"content":"ok"}}]}"#);
+        let store = MemoryStore::default();
+        store.set("ollama", &Secret::new(KEY).unwrap()).unwrap();
+        assert_eq!(complete_with(&local("ollama", port), &store, &WinHttp, &ask("hi")).unwrap(), "ok");
+        assert!(!seen.recv().unwrap().contains(KEY));
+    }
+
+    #[test]
+    fn a_remote_name_over_plain_http_is_refused_before_any_network() {
+        let mut config = validate("ollama", "", "m").unwrap();
+        config.endpoint.host = "localhost.evil.com".into();
+        assert_eq!(complete_with(&config, &MemoryStore::default(), &WinHttp, &ask("hi")), Err(AiError::NotLocal));
+        config.endpoint.host = "203.0.113.9".into();
+        assert_eq!(complete_with(&config, &MemoryStore::default(), &WinHttp, &ask("hi")), Err(AiError::NotLocal));
+    }
+
+    #[test]
+    fn provider_errors_become_a_status_without_the_body() {
+        let (port, _seen) = fake_server("401 Unauthorized", r#"{"error":"bad key sk-echoed"}"#);
+        let result = complete_with(&local("lmstudio", port), &MemoryStore::default(), &WinHttp, &ask("hi"));
+        assert_eq!(result, Err(AiError::Status(401)));
+    }
+
+    #[test]
+    fn a_dead_port_is_a_network_error() {
+        let port = TcpListener::bind("127.0.0.1:0").unwrap().local_addr().unwrap().port();
+        let result = complete_with(&local("ollama", port), &MemoryStore::default(), &WinHttp, &ask("hi"));
+        assert_eq!(result, Err(AiError::Network));
+    }
+}

@@ -131,6 +131,8 @@ pub struct State<'a> {
     pub memory: Memory,
     pub settings: &'a Value,
     pub agent: AgentView,
+    /// The AI model choice; never holds a key, only masks like "••••1234".
+    pub ai: crate::ai_service::AiView,
     pub blocker: BlockerView,
     pub web_panels: &'a [WebPanel],
     /// Id of the web panel open in the side panel.
