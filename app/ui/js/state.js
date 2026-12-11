@@ -20,6 +20,7 @@
   };
 
   const store = (() => { try { return window.localStorage; } catch (e) { return null; } })();
+  /* The "tandem." key prefix is the product's old name, kept so saved UI preferences survive the rename. */
   const saved = (k, d) => { try { return JSON.parse(store.getItem("tandem." + k)) ?? d; } catch (e) { return d; } };
   const persist = (k, v) => { try { store.setItem("tandem." + k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } };
 

@@ -21,8 +21,8 @@
       tab(9, "godri://start", "Nova aba", "internal", {}),
       tab(10, "https://www.mercadolivre.com.br/", "Monitor ultrawide 34 polegadas curvo 165Hz com um título muito comprido para testar a elipse", "chromium", { group: "Mercado", hibernated: true }),
       tab(11, "https://www.amazon.com.br/", "Amazon.com.br", "chromium", { group: "Mercado" }),
-      tab(12, "https://linear.app/tandem/active", "Linear - Sprint 42", "chromium", { workspace: "Trabalho", pinned: true }),
-      tab(13, "https://www.figma.com/file/x", "Tandem UI - Figma", "chromium", { workspace: "Trabalho", group: "Design" }),
+      tab(12, "https://linear.app/godri/active", "Linear - Sprint 42", "chromium", { workspace: "Trabalho", pinned: true }),
+      tab(13, "https://www.figma.com/file/x", "Godri UI - Figma", "chromium", { workspace: "Trabalho", group: "Design" }),
       tab(14, "https://docs.google.com/document/d/x", "Roadmap Q1 - Documentos Google", "chromium", { workspace: "Trabalho" }),
       tab(15, "https://dribbble.com/shots", "Dribbble - Discover the World's Top Designers", "servo", { workspace: "Trabalho", group: "Design" }),
       tab(16, "https://app.slack.com/client", "Slack | #browser", "chromium", { workspace: "Trabalho", hibernated: true }),
@@ -64,7 +64,7 @@
       { id: 1, name: "Pesquisa da faculdade", time: now - 90000, tabs: 6, workspaces: ["Geral", "Estudos"] },
     ],
     downloads: [
-      { id: 1, url: "https://example.com/tandem-0.3.zip", file: "C:\\Users\\exemplo\\Downloads\\tandem-0.3.zip", state: "done" },
+      { id: 1, url: "https://example.com/godri-0.3.zip", file: "C:\\Users\\exemplo\\Downloads\\godri-0.3.zip", state: "done" },
       { id: 2, url: "https://example.com/video-grande.mp4", file: "C:\\Users\\exemplo\\Downloads\\video-grande-com-nome-longo.mp4", state: "running" },
       { id: 3, url: "https://example.com/relatorio.pdf", file: "C:\\Users\\exemplo\\Downloads\\relatorio.pdf", state: "failed" },
       { id: 4, url: "https://example.com/fonte.ttf", file: "C:\\Users\\exemplo\\Downloads\\fonte.ttf", state: "done" },
@@ -90,7 +90,7 @@
     ["https://github.com/servo/servo", "servo/servo: The Servo Browser Engine"], ["https://www.rust-lang.org/", "Rust Programming Language"],
     ["https://doc.rust-lang.org/book/", "The Rust Programming Language - Book"], ["https://news.ycombinator.com/", "Hacker News"],
     ["https://developer.mozilla.org/en-US/docs/Web/CSS", "CSS: Cascading Style Sheets | MDN"], ["https://www.youtube.com/watch?v=abc", "Lo-fi Rust coding mix - YouTube"],
-    ["https://crates.io/", "crates.io: Rust Package Registry"], ["https://web.dev/", "web.dev"], ["https://www.figma.com/file/x", "Tandem UI - Figma"],
+    ["https://crates.io/", "crates.io: Rust Package Registry"], ["https://web.dev/", "web.dev"], ["https://www.figma.com/file/x", "Godri UI - Figma"],
     ["https://en.wikipedia.org/wiki/Web_browser", "Web browser - Wikipedia"], ["https://www.mercadolivre.com.br/", "Mercado Livre"],
     ["https://dribbble.com/shots", "Dribbble"], ["https://example.com/", "Example Domain"], ["https://servo.org/", "Servo"],
   ].map((r, i) => ({ id: i + 1, url: r[0], title: r[1], time: now - i * 2400 - (i > 7 ? 86400 : 0) }));

@@ -1,6 +1,6 @@
 (function (T) {
   "use strict";
-  /* Original 16px line icons drawn for Tandem (1.5px round strokes, currentColor). Not derived from any third-party icon set. */
+  /* Original 16px line icons drawn for Godri (1.5px round strokes, currentColor). Not derived from any third-party icon set. */
   const P = {
     back: "M13 8H3M7.5 3.5L3 8l4.5 4.5",
     forward: "M3 8h10M8.5 3.5L13 8l-4.5 4.5",
