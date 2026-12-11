@@ -349,6 +349,12 @@
       t.reader = true;
       setTimeout(() => { emit(); window.godri.onReader(t.id, sampleArticle(t)); }, 40);
     },
+    translate(m) {
+      const t = find(m.id);
+      const reply = (r) => setTimeout(() => window.godri.onTranslate(Object.assign({ req: m.req }, r)), 300);
+      if (t && t.agent && !m.confirm) return reply({ status: "consent", tabs: [{ id: t.id, title: t.title }] });
+      reply({ status: "done", lang: m.lang, url: t ? t.url : "", title: "Título traduzido (simulado)", paragraphs: ["Primeiro parágrafo traduzido de forma simulada.", "Segundo parágrafo, também simulado."], truncated: false });
+    },
     feeds_get() { pushFeeds(); },
     feed_add(m) {
       if (!/^https:\/\/[^/]+\.[^/]+/.test(m.url)) return toast("Use o endereço de um feed que comece com https://");
@@ -454,7 +460,7 @@
   }
 
   /* Commands the core answers without a state push (IPC.md). */
-  const SILENT = new Set(["layout", "panel_layout", "tile_resize", "page_menu_close", "feeds_get", "feed_add", "feed_remove", "feed_refresh", "feed_read", "feed_detect"]);
+  const SILENT = new Set(["layout", "panel_layout", "tile_resize", "page_menu_close", "translate", "feeds_get", "feed_add", "feed_remove", "feed_refresh", "feed_read", "feed_detect"]);
 
   function handle(msg) {
     const fn = H[msg.cmd];

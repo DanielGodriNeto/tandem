@@ -193,6 +193,7 @@
     { id: "tile-save", label: "Salvar layout lado a lado…", icon: "layout", run: () => T.tiling.saveLayout() },
     { id: "palette", label: "Comandos rápidos", icon: "cmd", kbd: "Ctrl+K", alt: ["F2"], run: () => T.palette.open() },
     { id: "panel-assistant", label: "Assistente de IA", icon: "sparkle", run: () => togglePanel("assistant") },
+    { id: "translate", label: "Traduzir a página", icon: "globe", run: () => T.translate.start() },
     { id: "panel-feeds", label: "Feeds (RSS e Atom)", icon: "rss", run: () => openFeeds(false) },
     { id: "feed-subscribe", label: "Assinar o feed desta página", icon: "rss", run: () => openFeeds(true) },
     { id: "feed-refresh", label: "Atualizar os feeds", icon: "reload", run: () => T.feeds.refresh() },

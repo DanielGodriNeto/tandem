@@ -23,9 +23,10 @@
     el.site = h("button", { class: "ibtn sm site-btn", title: "Ações deste site", "aria-label": "Ações deste site", onClick: () => T.siteActions.menu(el.site) }, T.icon("sliders", 16));
     el.shot = ibtn("camera", "Capturar (Ctrl+Shift+S)", () => shotMenu(), "sm");
     el.reader = ibtn("reader", "Modo leitura (F9)", () => T.reader.toggle(), "sm");
+    el.translate = ibtn("globe", "Traduzir a página", () => T.translate.start(), "sm");
     el.star = ibtn("star", "Adicionar aos favoritos (Ctrl+D)", () => T.actions.toggleBookmark(), "sm");
     el.dd = h("div", { class: "sugg", role: "listbox", onMouseDown: (e) => e.preventDefault() });
-    el.omni = h("div", { class: "omni" }, el.sec, el.view, el.input, h("div", { class: "omni-end" }, el.zoom, el.badge, el.shield, el.site, el.shot, el.reader, el.star), el.dd);
+    el.omni = h("div", { class: "omni" }, el.sec, el.view, el.input, h("div", { class: "omni-end" }, el.zoom, el.badge, el.shield, el.site, el.shot, el.translate, el.reader, el.star), el.dd);
     el.progress = h("div", { class: "progress" }, h("i"));
     mount(tb, h("div", { class: "tb-group" }, el.panel, el.back, el.fwd, el.reload, el.home), el.omni, el.progress);
     T.suggest.setOnChange(repaintSuggestions);
@@ -264,6 +265,7 @@
     const reading = !!(t && t.reader);
     el.shot.style.display = internal ? "none" : "";
     el.reader.style.display = internal ? "none" : "";
+    el.translate.style.display = internal ? "none" : "";
     el.reader.classList.toggle("on", reading);
     el.reader.title = reading ? "Sair do modo leitura (F9)" : "Modo leitura (F9)";
     const z = t ? t.zoom || 1 : 1;

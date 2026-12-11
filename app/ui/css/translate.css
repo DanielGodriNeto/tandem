@@ -1,0 +1,5 @@
+.dlg:has(.tr-view){width:min(40rem,calc(100vw - 2rem));top:8vh}
+.tr-view{max-height:62vh;overflow-y:auto;display:grid;gap:.625rem;padding-right:.25rem}
+.tr-title{font:600 1.0625rem var(--font-display);color:var(--text);overflow-wrap:anywhere}
+.tr-p{margin:0;line-height:1.6;font-size:.9375rem;color:var(--text);overflow-wrap:anywhere}
+.tr-note{margin:0;font-size:.75rem;color:var(--text-3)}

@@ -32,6 +32,7 @@
       onThumb: (id, url) => T.thumbs.onThumb(id, url),
       onReader: (id, article) => T.reader.onReader(id, article),
       onAssistant: (res) => T.assistant.onAssistant(res),
+      onTranslate: (res) => T.translate.onTranslate(res),
       onFeeds: (d) => T.feeds.onFeeds(d),
       onFeedCandidates: (d) => T.feeds.onCandidates(d),
       onCapture: (url, mode) => T.capture.onCapture(url, mode),

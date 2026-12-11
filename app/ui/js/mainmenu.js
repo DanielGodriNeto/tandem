@@ -29,6 +29,7 @@
   function viewMenu(A, internal) {
     return [
       { label: "Modo leitura", icon: "reader", kbd: "F9", disabled: internal, onClick: () => T.reader.toggle() },
+      { label: "Traduzir a página", icon: "globe", disabled: internal, onClick: () => T.translate.start() },
       { sep: true },
       { label: "Aumentar zoom", icon: "zoom", kbd: "Ctrl++", disabled: internal, onClick: () => A.zoomBy(0.1) },
       { label: "Diminuir zoom", icon: "zoom", kbd: "Ctrl+-", disabled: internal, onClick: () => A.zoomBy(-0.1) },
