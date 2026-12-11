@@ -32,7 +32,7 @@ fn clean_word(text: &str) -> String {
     if word.is_empty() { "-".into() } else { word }
 }
 
-fn clean_host(host: &str) -> String {
+pub(crate) fn clean_host(host: &str) -> String {
     let kept: String = host
         .chars()
         .filter(|c| c.is_ascii_alphanumeric() || matches!(c, '.' | '-' | ':' | '[' | ']'))
@@ -64,7 +64,13 @@ fn civil_from_days(days: i64) -> (i64, i64, i64) {
 
 /// Appends one entry; failures are ignored, the log must never stop a command.
 pub fn append(entry: &Entry) {
-    let Some(path) = crate::store::path(FILE_NAME) else { return };
+    append_line(FILE_NAME, &entry.line());
+}
+
+/// Appends `line` to the data file `file_name`, rotating it past 1 MiB. The caller builds the
+/// line from clean parts only. Failures are ignored.
+pub fn append_line(file_name: &str, line: &str) {
+    let Some(path) = crate::store::path(file_name) else { return };
     if let Some(dir) = path.parent() {
         let _ = std::fs::create_dir_all(dir);
     }
@@ -75,7 +81,7 @@ pub fn append(entry: &Entry) {
     }
     let file = std::fs::OpenOptions::new().create(true).append(true).open(&path);
     if let Ok(mut file) = file {
-        let _ = writeln!(file, "{}", entry.line());
+        let _ = writeln!(file, "{line}");
     }
 }
 
