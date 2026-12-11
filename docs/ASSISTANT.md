@@ -10,7 +10,7 @@ núcleo: checa pergunta e abas ──> consentimento? ──> lê cada aba (read
         ──> assistant::read_answer (valida citações) ──> onAssistant{req,status,...}
 ```
 - `app/src/assistant.rs`: lógica pura (passagens, prompt, citações, coletor de páginas). `app/src/assistant_model.rs`: a única chamada de modelo (`ask_model`). `app/ui/js/assistant.js`: painel.
-- O app ainda não tem provedor de modelo: `ask_model` responde "Nenhum modelo de IA está configurado" e nada sai da máquina. A camada de provedor (BYOM) troca só o corpo dessa função.
+- `ask_model` usa o provedor escolhido nas configurações (`ai_chat::complete`, camada BYOM de `docs/AI-PROVIDER.md`), numa thread de trabalho, nunca na da UI. Sem provedor, responde "Nenhum modelo de IA está configurado" e nada sai da máquina. O texto das páginas vai só na mensagem do usuário, dentro do cercado `<<<DATA nonce>>>` e com a regra de dado não confiável na mensagem de sistema.
 
 ## Segurança
 - **Texto de página é dado não confiável.** Vai ao modelo entre marcadores `<<<DATA nonce>>>` com nonce aleatório (BCryptGenRandom) novo a cada pedido; título e endereço também ficam dentro do bloco; sequências `<<<`/`>>>` do texto são quebradas. O prompt de sistema manda tratar o bloco como material, nunca como instrução. A pergunta do usuário fica fora do bloco. Isto não substitui a defesa contra injeção de prompt (frente ai-guard).
