@@ -1,0 +1,100 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../css/tokens.css"><link rel="stylesheet" href="../css/base.css"><link rel="stylesheet" href="../css/panels.css"><link rel="stylesheet" href="../css/feeds.css">
+<script src="harness.js"></script></head>
+<body>
+<div id="host" style="width:320px"></div>
+<script src="../js/dom.js"></script>
+<script src="../js/icons.js"></script>
+<script src="../js/util.js"></script>
+<script>
+const sent = [];
+const opened = [];
+const toasts = [];
+T.ipc = { send: (cmd, f) => sent.push({ cmd, ...f }) };
+T.actions = { navigate: (url, tab) => opened.push({ url, tab }) };
+T.toast = { show: (t) => toasts.push(t) };
+T.dialog = { ask: async () => ({ url: "https://novo.example.com/feed" }), confirm: async () => true };
+</script>
+<script src="../js/feeds.js"></script>
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const $$ = (s, r = document) => Array.from(r.querySelectorAll(s));
+const last = () => sent[sent.length - 1];
+const tick = () => new Promise((r) => setTimeout(r, 0));
+const now = Math.floor(Date.now() / 1000);
+
+T_TEST(async () => {
+  const src = await (await fetch('../js/feeds.js')).text();
+  assert(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(/.test(src), 'feeds.js never builds HTML from strings');
+
+  const root = T.feeds.build();
+  $('#host').append(root);
+  assert($('.fd-empty'), 'empty state before any feed');
+
+  /* the core's data, with hostile text */
+  window.pwned = 0;
+  T.feeds.onFeeds({
+    feeds: [{ id: 1, title: 'Blog <b>A</b>', url: 'https://a.example.com/feed', unread: 2, failed: false }, { id: 2, title: 'Blog B', url: 'https://b.example.com/rss', unread: 0, failed: true }],
+    items: [
+      { feed: 1, key: 'k1', title: 'Olá <img src=x onerror="window.pwned=1">', url: 'https://a.example.com/1', time: now - 600, summary: '<scr' + 'ipt>window.pwned=2<' + '/script>texto', read: false },
+      { feed: 1, key: 'k2', title: 'Perigoso', url: 'javascript:window.pwned=3', time: now - 7200, summary: '', read: false },
+      { feed: 2, key: 'k3', title: 'Lido', url: 'https://b.example.com/3', time: now - 90000, summary: 'x', read: true },
+    ], unread: 2, busy: false });
+  await tick();
+  assert($$('.fd-item').length === 3, 'three items drawn');
+  assert(!$('.fd img') && !$('.fd script') && !$('.fd b'), 'markup in titles and summaries stays text');
+  assert(root.textContent.includes('<img src=x'), 'the markup is shown as plain text');
+  assert(window.pwned === 0, 'nothing ran');
+  assert($$('.fd-item.unread').length === 2, 'two unread');
+  assert(root.textContent.includes('10 min'), 'relative time shown');
+
+  /* open: marks read and navigates only for http(s) */
+  $$('.fd-item')[0].click();
+  assert(last().cmd === 'feed_read' && last().feed === 1 && last().key === 'k1', 'opening marks the item read');
+  assert(opened.length === 1 && opened[0].url === 'https://a.example.com/1', 'http(s) link opens');
+  $$('.fd-item')[1].click();
+  assert(opened.length === 1, 'a javascript: link never opens');
+  sent.length = 0;
+  $$('.fd-item')[2].click();
+  assert(!sent.length && opened.length === 2, 'a read item sends nothing');
+
+  /* filter */
+  const sel = $('.fd-filter');
+  assert(sel.options.length === 3 && sel.options[0].textContent.includes('(2)'), 'filter lists the feeds with unread counts');
+  sel.value = '2'; sel.dispatchEvent(new Event('change'));
+  assert($$('.fd-item').length === 1, 'filter by feed');
+  assert($('[data-act=remove]'), 'a chosen feed can be unsubscribed');
+  T.feeds.markAll();
+  assert(last().cmd === 'feed_read' && last().feed === 2 && !('key' in last()), 'mark all in the chosen feed');
+  $('[data-act=remove]').click();
+  await tick();
+  assert(last().cmd === 'feed_remove' && last().id === 2, 'unsubscribe sends feed_remove');
+  T.feeds.markAll();
+  assert(last().cmd === 'feed_read' && !('feed' in last()), 'after removing, mark everything');
+
+  /* address dialog */
+  $('[data-act=add]').click();
+  await tick();
+  assert(last().cmd === 'feed_add' && last().url === 'https://novo.example.com/feed', 'subscribe by address');
+
+  /* detection */
+  $('[data-act=detect]').click();
+  assert(last().cmd === 'feed_detect', 'detect asks the core');
+  T.feeds.onCandidates({ feeds: [{ url: 'https://c.example.com/atom', title: 'C <i>x</i>', subscribed: false }] });
+  assert($('.fd-cand') && !$('.fd-cand i'), 'candidate shown as text');
+  $('[data-act=subscribe]').click();
+  assert(last().cmd === 'feed_add' && last().url === 'https://c.example.com/atom', 'subscribing a candidate');
+  $('[data-act=detect]').click();
+  T.feeds.onCandidates({ feeds: [] });
+  assert(toasts.some((t) => t.includes('não anuncia')), 'says when the page has no feed');
+  assert($('.fd-cands').hidden, 'candidates hidden when empty');
+
+  /* bad payloads are ignored */
+  T.feeds.onFeeds(null);
+  T.feeds.onFeeds({ feeds: 'x', items: [] });
+  assert($$('.fd-item').length === 3, 'a bad payload changes nothing');
+  assert(T.feeds.unread() === 2, 'unread count exposed for the rail badge');
+});
+</script>
+</body></html>

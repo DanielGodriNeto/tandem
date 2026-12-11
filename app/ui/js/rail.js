@@ -15,7 +15,10 @@
 
   function panelBtn(id) {
     const info = T.panels.info(id);
-    return railBtn({ tip: T.actions.tip(info.title, "panel-" + id), on: S.ui.panel === id, icon: T.icon(info.icon, 16), click: () => T.actions.togglePanel(id) });
+    const unread = id === "feeds" && T.feeds ? T.feeds.unread() : 0;
+    const badge = unread ? h("span", { class: "rail-badge" }, unread > 99 ? "99+" : String(unread)) : null;
+    const tip = T.actions.tip(info.title, "panel-" + id) + (unread ? " (" + unread + " não lidos)" : "");
+    return railBtn({ tip, on: S.ui.panel === id, icon: T.icon(info.icon, 16), badge, click: () => T.actions.togglePanel(id) });
   }
 
   function webBtn(p) {

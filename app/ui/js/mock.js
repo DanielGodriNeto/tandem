@@ -211,6 +211,14 @@
   let mockExtensions = [{ id: "ddkjiahejlhfcafbddmgiahcphecmpfh", name: "uBlock Origin Lite", enabled: true }];
   const toast = (t) => setTimeout(() => window.godri && window.godri.onToast(t), 0);
 
+  let feeds = [], feedItems = [], nextFeed = 1;
+  function pushFeeds() {
+    const items = feedItems.slice().sort((a, b) => b.time - a.time);
+    const unread = feedItems.filter((i) => !i.read).length;
+    const list = feeds.map((f) => Object.assign({}, f, { unread: feedItems.filter((i) => i.feed === f.id && !i.read).length }));
+    setTimeout(() => window.godri && window.godri.onFeeds({ feeds: list, items, unread, busy: false }), 0);
+  }
+
   const H = {
     ready() {},
     print() { if (!active() || active().engine !== "chromium") T.toast.show("Imprimir só funciona em abas Chromium abertas. Troque o motor da aba."); },
@@ -341,6 +349,27 @@
       t.reader = true;
       setTimeout(() => { emit(); window.godri.onReader(t.id, sampleArticle(t)); }, 40);
     },
+    feeds_get() { pushFeeds(); },
+    feed_add(m) {
+      if (!/^https:\/\/[^/]+\.[^/]+/.test(m.url)) return toast("Use o endereço de um feed que comece com https://");
+      if (!feeds.some((f) => f.url === m.url)) {
+        const id = nextFeed++;
+        feeds.push({ id, title: U.host(m.url), url: m.url, failed: false });
+        [1, 2, 3].forEach((n) => feedItems.push({ feed: id, key: id + "-" + n, title: "Novidade " + n + " de " + U.host(m.url), url: "https://" + U.host(m.url) + "/p/" + n, time: now - n * 3600, summary: "Resumo simulado do item " + n + ".", read: false }));
+      }
+      pushFeeds();
+    },
+    feed_remove(m) { feeds = feeds.filter((f) => f.id !== m.id); feedItems = feedItems.filter((i) => i.feed !== m.id); pushFeeds(); },
+    feed_refresh() { if (feeds.length) pushFeeds(); else toast("Você ainda não assinou nenhum feed."); },
+    feed_read(m) {
+      feedItems.forEach((i) => { if ((m.feed == null || i.feed === m.feed) && (m.key == null || i.key === m.key)) i.read = true; });
+      pushFeeds();
+    },
+    feed_detect() {
+      const t = active();
+      const url = t && /^https?:\/\//.test(t.url) ? "https://" + U.host(t.url) + "/feed.xml" : null;
+      setTimeout(() => window.godri.onFeedCandidates({ feeds: url ? [{ url, title: "Feed de " + U.host(t.url), subscribed: feeds.some((f) => f.url === url) }] : [] }), 30);
+    },
     assistant_ask(m) {
       const reply = (r) => setTimeout(() => window.godri.onAssistant(Object.assign({ req: m.req }, r)), 400);
       const tabs = m.ids.map((id) => S.tabs.find((t) => t.id === id)).filter(Boolean);
@@ -425,7 +454,7 @@
   }
 
   /* Commands the core answers without a state push (IPC.md). */
-  const SILENT = new Set(["layout", "panel_layout", "tile_resize", "page_menu_close"]);
+  const SILENT = new Set(["layout", "panel_layout", "tile_resize", "page_menu_close", "feeds_get", "feed_add", "feed_remove", "feed_refresh", "feed_read", "feed_detect"]);
 
   function handle(msg) {
     const fn = H[msg.cmd];
