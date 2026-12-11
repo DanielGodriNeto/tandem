@@ -94,6 +94,15 @@ T_TEST(async () => {
   $('[data-act=consent-no]').click();
   assert(sent.length === n && !$('[data-act=consent-yes]', root), 'declining sends nothing');
   assert(!$('[data-act=send]').disabled, 'composer usable after declining');
+
+  /* a tab that never answers must not lock the panel: Limpar cancels the wait */
+  $('[data-act=summary]').click();
+  assert($('[data-act=send]').disabled, 'waiting again');
+  const stuck = last().req;
+  Array.from(root.querySelectorAll('button')).find((b) => b.textContent === 'Limpar').click();
+  assert(!$('[data-act=send]').disabled, 'Limpar frees the composer');
+  T.assistant.onAssistant({ req: stuck, status: 'done', text: 'tarde', citations: [], skipped: [] });
+  assert(!root.textContent.includes('tarde'), 'a late answer after cancel is ignored');
 });
 </script>
 </body></html>

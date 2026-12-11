@@ -37,7 +37,22 @@
     const msg = { req, mode, ids, question: mode === "ask" ? question : null };
     if (confirm) msg.confirm = confirm;
     send("assistant_ask", msg);
+    armTimeout(req);
     paint();
+  }
+
+  /* A tab that closes or crashes before it answers would leave the panel waiting forever. */
+  const WAIT_MS = 130000;
+  let waitTimer = null;
+  function armTimeout(req) {
+    clearTimeout(waitTimer);
+    waitTimer = setTimeout(() => {
+      if (!waiting || waiting.req !== req) return;
+      waiting = null;
+      consent = null;
+      add({ kind: "err", text: "Sem resposta. Tente de novo." });
+      paint();
+    }, WAIT_MS);
   }
 
   function submit() {
@@ -168,7 +183,7 @@
     input.addEventListener("keydown", (e) => { if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); submit(); } });
     sendBtn = h("button", { class: "btn primary sm", "data-act": "send", onClick: submit }, "Enviar");
     sumBtn = h("button", { class: "btn sm", "data-act": "summary", onClick: summarize }, T.icon("note", 14), "Resumir");
-    const clear = h("button", { class: "btn ghost sm", title: "Apagar a conversa", onClick: () => { if (!waiting) { thread = []; consent = null; paint(); } } }, "Limpar");
+    const clear = h("button", { class: "btn ghost sm", title: "Apagar a conversa", onClick: () => { clearTimeout(waitTimer); waiting = null; thread = []; consent = null; paint(); } }, "Limpar");
     root = h("div", { class: "as" },
       h("div", { class: "as-scope", role: "group", "aria-label": "O que o assistente lê" },
         h("button", { "data-act": "page", onClick: () => setScope(false) }, "Esta página"),
