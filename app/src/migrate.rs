@@ -175,6 +175,11 @@ fn run_webview_profile(log_dir: Option<&Path>) {
     }
     let Some((old, new)) = std::env::current_exe().ok().and_then(|exe| webview_profile_dirs(&exe)) else { return };
     let outcome = migrate_dir(&old, &new);
+    if outcome == Outcome::Failed {
+        // Without this WebView2 would create an empty new profile, and the next start would see
+        // both folders and never retry. Keep this run on the old profile; the next start retries.
+        std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", &old);
+    }
     if let Some(dir) = log_dir {
         log_result(dir, "webview", outcome);
     }
