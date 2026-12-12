@@ -10,6 +10,7 @@ pub mod mcp;
 pub mod pin;
 pub mod rate;
 pub mod research;
+pub mod session;
 pub mod process;
 
 #[cfg(test)]
