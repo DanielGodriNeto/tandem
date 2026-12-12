@@ -79,6 +79,7 @@
     app.dataset.tabpos = ["top", "bottom", "left", "right"].includes(s.tabPosition) ? s.tabPosition : "top";
     app.dataset.panelside = s.panelSide === "right" ? "right" : "left";
     app.classList.toggle("no-status", !s.showStatusBar);
+    app.classList.toggle("autohide", s.autoHideUi === true);
   }
 
   function watchSystem() {
