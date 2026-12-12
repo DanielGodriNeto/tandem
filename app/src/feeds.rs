@@ -9,7 +9,8 @@
 //! Network: HTTPS only, through `http_get` (system certificate checks, capped body). A feed
 //! address must be a public DNS name: no IP literals, no `localhost` or LAN-style names, no
 //! credentials, no custom port, so a subscription cannot be aimed at a device on the user's
-//! network. A redirect chain is followed by WinHTTP and is not re-checked for this.
+//! network. Redirects are followed by hand (at most `MAX_HOPS`) and every new address goes
+//! through the same check.
 
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
@@ -185,14 +186,35 @@ impl Failure {
 fn fetch(id: u32, url: &str) -> Fetched {
     let result = match check_url(url) {
         Err(_) => Err(Failure::Network),
-        Ok(target) => match http_get::get(&target.host, &target.path_and_query, feed_parse::MAX_INPUT) {
-            Ok(bytes) => feed_parse::parse(&bytes, &target.url).map_err(Failure::Parse),
-            Err(http_get::HttpError::Network) => Err(Failure::Network),
-            Err(http_get::HttpError::Status(code)) => Err(Failure::Status(code)),
-            Err(http_get::HttpError::TooBig) => Err(Failure::TooBig),
-        },
+        Ok(target) => fetch_target(target),
     };
     Fetched { id, result }
+}
+
+/// Redirects followed before giving up.
+const MAX_HOPS: usize = 5;
+
+fn fetch_target(mut target: Target) -> Result<feed_parse::Feed, Failure> {
+    for _ in 0..=MAX_HOPS {
+        match http_get::get_no_redirect(&target.host, &target.path_and_query, feed_parse::MAX_INPUT) {
+            Ok(bytes) => return feed_parse::parse(&bytes, &target.url).map_err(Failure::Parse),
+            Err(http_get::HttpError::Redirect(location)) => match next_hop(&target.url, &location) {
+                Some(next) => target = next,
+                None => return Err(Failure::Network),
+            },
+            Err(http_get::HttpError::Network) => return Err(Failure::Network),
+            Err(http_get::HttpError::Status(code)) => return Err(Failure::Status(code)),
+            Err(http_get::HttpError::TooBig) => return Err(Failure::TooBig),
+        }
+    }
+    Err(Failure::Network)
+}
+
+/// Where a redirect from `current` to `location` goes, only if the new address passes `check_url`
+/// (so a feed cannot bounce the browser to an IP, a local name or plain http).
+fn next_hop(current: &str, location: &str) -> Option<Target> {
+    let joined = Url::parse(current).ok()?.join(location.trim()).ok()?;
+    check_url(joined.as_str()).ok()
 }
 
 /// A feed to download in a refresh round.
@@ -452,6 +474,16 @@ mod tests {
         hub.next_id = 1;
         let id = hub.add("https://blog.example/feed.xml").unwrap();
         (hub, id)
+    }
+
+    #[test]
+    fn redirects_are_checked_like_subscriptions() {
+        let from = "https://a.example.com/feed.xml";
+        assert_eq!(next_hop(from, "/new.xml").unwrap().url, "https://a.example.com/new.xml");
+        assert_eq!(next_hop(from, "https://b.example.org/f").unwrap().host, "b.example.org");
+        for bad in ["https://192.168.0.1/f", "https://localhost/f", "https://intranet/f", "https://nas.local/f", "http://b.example.org/f", "https://u:p@b.example.org/f", "https://b.example.org:8443/f", "//127.0.0.1/f", "file:///c:/x"] {
+            assert!(next_hop(from, bad).is_none(), "{bad}");
+        }
     }
 
     #[test]
