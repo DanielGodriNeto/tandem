@@ -1,6 +1,6 @@
 # Obscura e o modo stealth
 
-Este documento registra uma decisão de design. A implementação ainda não existe.
+Este documento registra a decisão de design e o estado da implementação (seção "Estado").
 
 ## Contexto
 
@@ -59,6 +59,31 @@ O subagente lida com a internet inteira. Por isso ele é o alvo principal de inj
 
 ## Estado
 
-Decisão tomada em 2026-12-10. Não implementada.
+Decisão tomada em 2026-12-10. Implementada em 2026-12-11 (branch `feat/obscura`, módulo `app/src/obscura/`).
 
-A implementação vem depois do merge da frente ai-guard.
+### Como obter o binário (o Godri nunca baixa nada)
+
+1. Baixe você mesmo `obscura-x86_64-windows-stealth.zip` da versão 0.2.9 em https://github.com/h4ckf0r0day/obscura/releases (licença Apache-2.0).
+2. Confira que o SHA-256 do zip é `be01f311fa7cd534d1d3eee4233868f856d3d24238d9f44f4a5c6a0a09b61646` (o valor que a API do GitHub publicou para esse arquivo).
+3. Rode `scripts\obscura-pin.ps1 -Zip <caminho do zip>`. O script confere o hash do zip, extrai para `%LOCALAPPDATA%\Godri\obscura` e grava o SHA-256 de cada `.exe` e `.dll` em `app/src/obscura/pin.json`.
+4. Faça commit do `pin.json` e recompile o Godri. Sem esses hashes o Godri recusa rodar o Obscura (estado `unpinned` no painel).
+5. Para usar outra pasta, ponha o caminho de `obscura.exe` em `obscuraPath` no `settings.json`. Só vale um caminho absoluto em disco local cujo arquivo se chama `obscura.exe`.
+
+### Como funciona
+
+- **Binário fixado:** `pin.rs` confere todos os arquivos listados no `pin.json` e os mantém abertos (sem permitir troca ou exclusão) enquanto o auxiliar roda. Diferença de hash: nada executa.
+- **Auxiliar:** `process.rs` inicia `obscura mcp --http --host 127.0.0.1 --port <aleatória>` sem janela, com ambiente limpo (sem variáveis herdadas), token de acesso aleatório e perfil temporário `godri-obscura-<hex>`. Um Job Object com kill-on-close mata o processo se o Godri morrer. O perfil é apagado ao fim da tarefa e restos antigos são varridos.
+- **Escolha do MCP:** o Obscura oferece muitas ferramentas (clique, formulário, `evaluate`, cookies, storage). O cliente (`mcp.rs`) só sabe chamar `browser_navigate` e `browser_markdown`: o enum `Tool` é a lista inteira. `web_search` do Obscura não é usada (exige serviço de terceiros); `search` abre a página HTML do DuckDuckGo.
+- **Agente:** `research.rs` expõe ao modelo só `search`, `fetch`, `read` e `final`, como JSON em texto. O parser é a lista de permitidos: qualquer outra palavra (click, fill, eval, download, cookies, login...) é recusada e nada executa; três recusas seguidas encerram a tarefa. Um `fetch` só abre endereço que está na tarefa ou em resultado anterior (impede que a página induza o modelo a montar um endereço que vaza dados). Endereços locais, privados, com credenciais ou fora de http(s) são recusados. Limites: 10 passos, 8 páginas, 6000 caracteres por trecho.
+- **Texto da página** vai ao modelo dentro do delimitador de dado não confiável (`agent::guard`).
+- **CAPTCHA:** frases típicas de verificação humana encerram a tarefa na hora e o usuário é avisado.
+- **Velocidade:** 3 s no mínimo entre pedidos ao mesmo domínio registrável (`rate.rs`).
+- **Auditoria:** `obscura-audit.log` guarda só hora e host; "limpar histórico" e "limpar ao fechar" o apagam.
+- **Interruptor:** `consent.rs`, arquivo próprio `obscura-consent.json`. Desligado por padrão; ligar exige marcar o aceite da versão atual do texto, e mudar o texto (`NOTICE_VERSION`) pede de novo. Ligado, o Godri passa `--stealth` ao Obscura.
+- **Interface:** painel "Pesquisa" (`app/ui/js/obscura.js`) com o interruptor, o aviso, o campo da tarefa e o resultado como texto puro. Comandos `obscura_stealth` e `obscura_run`, retorno `onObscura` (docs/IPC.md).
+
+### Testes e o que não foi exercido
+
+Os testes usam um servidor MCP falso em loopback (`obscura/fake.rs`), porque o binário real não está disponível sem download. O binário real nunca rodou com o Godri: o protocolo MCP, os nomes das ferramentas e a forma das respostas vêm da documentação do Obscura 0.2.9 e precisam de um teste de ponta a ponta quando o binário estiver instalado.
+
+Riscos que sobram: defeito dentro da versão fixada do Obscura; redirecionamentos para outro host não aparecem no log (ele registra o host pedido); sites veem os endereços que o agente abre (mitigado pela regra de origem do `fetch`).

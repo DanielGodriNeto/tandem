@@ -67,6 +67,8 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
 | `ai_provider_clear` | | back to the default: no AI model |
 | `ai_key_set` | `kind, key` | saves the key of `kind` in the Windows Credential Manager. It is never sent back; the toast is fixed text |
 | `ai_key_clear` | `kind` | deletes that key |
+| `obscura_stealth` | `on, accept_version?` | the global stealth switch of the research helper (off by default). Turning it on needs `accept_version` equal to `state.obscura.noticeVersion` (the box was ticked for that text); otherwise a toast asks for the acceptance. Turning it off needs nothing. See docs/OBSCURA-STEALTH.md |
+| `obscura_run` | `req, task` | starts a read-only research task (at most 2000 characters). One at a time. Silent (no state push); the answer is `onObscura` |
 | `permission_answer` | `id, allow, remember?` | answers the site permission prompt `id` (`state.permissionPrompt`). Without an answer, within 45 s, or when the tab closes, the request is denied. `remember` is honoured only for http(s) origins |
 | `permission_revoke` | `origin, kind?` | forgets a remembered decision; without `kind`, all of the origin's. An unknown `kind` is ignored |
 | `permission_revoke_all` | | forgets every remembered site permission |
@@ -110,6 +112,7 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
 - `window.godri.onSuggest(seq, phrases)` — answer to `suggest_query`: at most 6 phrases, possibly none (timeout, error). The UI drops answers whose `seq` is not the last one.
 - `window.godri.onFind({n, ok})` — answer to `find`: `n` matches in the page text, `ok` true when one was selected.
 - `window.godri.onAssistant({req, status, ...})` — answer to `assistant_ask` (same `req`; the UI drops other numbers). `status` is `done` (`text`, `citations: [{n, tab, title, url}]`, `skipped: [tab ids with no readable text]`), `consent` (`tabs: [{id, title}]` waiting for the user's yes) or `error` (`message`). `text` is plain text with `[n]` markers; the UI draws it with `textContent` and turns `[n]` into a button only when citation `n` exists and its `url` is http(s). A citation `url` is the page address plus a `#:~:text=` fragment of the quoted passage.
+- `window.godri.onObscura({req, status, ...})` — answer to `obscura_run` (same `req`). `status` is `done` (`text`, plain text written by the model from web pages: the UI draws it with text nodes only), `captcha` (`message`: a site asked for a CAPTCHA and the task stopped) or `error` (`message`). `state.obscura` is `{stealth, needsNotice, noticeVersion, noticeText, binary}` with `binary` one of `ready`, `missing` or `unpinned`.
 - `window.godri.onReader(id, article)` — article for the reader view of tab `id`: `{title, byline, site, lang, minutes, blocks}`, blocks being `{t:"h2"|"h3"|"p"|"li"|"quote"|"pre", x}` or `{t:"img", src, alt}` (https only). Without an article the core sends a toast and no `onReader`. The UI draws it with `textContent` only.
 
 ```jsonc

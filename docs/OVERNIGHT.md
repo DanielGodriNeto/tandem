@@ -207,3 +207,10 @@ Em série, por disputarem `tabs.rs`, `settings.js` ou `webview2_ext.rs`: M2, P4.
 - Revisão independente (contexto limpo, lente de segurança): nenhum achado médio. Três baixos corrigidos: caixas na fila depois de "Parar IA", página que muda de local enquanto a caixa está aberta (agora relê a página após o sim e devolve `page_changed`) e caracteres invisíveis fora da lista de escape.
 - Testes: 686 passam no main, 0 falham, 3 ignorados; cada commit de código passou isolado; testes de UI de configurações passam. Varredura de segredos: nada. O app não foi aberto.
 - Riscos: a renderização da MessageBox com ~1.200 caracteres não foi vista na tela. Um script aprovado continua com poder amplo sobre a página: a segurança agora depende de o usuário ler o código.
+
+### 2026-12-12: feat/obscura (Obscura como auxiliar da pesquisa só leitura) entrou no main
+- Entrou: módulo `app/src/obscura/`: fixação do binário por SHA-256 (`pin.rs`, `pin.json`, `scripts/obscura-pin.ps1`), auxiliar oculto só em loopback com perfil temporário e Job Object (`process.rs`), cliente MCP que só chama `browser_navigate` e `browser_markdown` (`mcp.rs`), interruptor de stealth com aviso versionado (`consent.rs`), limite por domínio e log de auditoria só com host e hora (`rate.rs`, `audit.rs`, apagado pelo "limpar histórico"), agente de pesquisa com as três ferramentas `search`/`fetch`/`read` (`research.rs`, `session.rs`) e o painel "Pesquisa" na interface.
+- O Godri não baixa nada. O usuário baixa o zip 0.2.9 (hash do zip no `pin.json`), roda `scripts\obscura-pin.ps1 -Zip ...`, faz commit do `pin.json` e recompila. Até lá o painel mostra "não encontrado" ou "sem hashes" e nada roda. Passos completos em `docs/OBSCURA-STEALTH.md`.
+- Testes: servidor MCP falso em loopback; o binário real nunca rodou. O app não foi aberto.
+- Riscos: protocolo real do Obscura não exercido; defeito possível na versão fixada; redirecionamento para outro host não aparece no log.
+
