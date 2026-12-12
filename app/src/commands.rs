@@ -148,6 +148,11 @@ pub enum UiCommand {
     /// Saves the API key of `kind` in the Credential Manager. It is never sent back.
     AiKeySet { kind: String, key: String },
     AiKeyClear { kind: String },
+    /// The global stealth switch for the research helper. Turning it on needs
+    /// `accept_version`, the version of the notice text the user ticked the box for.
+    ObscuraStealth { on: bool, accept_version: Option<u32> },
+    /// Starts a read-only research task; the answer comes back with `onObscura(json)` carrying `req`.
+    ObscuraRun { req: u64, task: String },
 }
 
 impl UiCommand {
@@ -158,7 +163,7 @@ impl UiCommand {
 
     /// Commands that change nothing the UI shows.
     pub fn is_silent(&self) -> bool {
-        matches!(self, Self::Layout { .. } | Self::Overlay { .. } | Self::PanelLayout { .. } | Self::TileResize { .. } | Self::PageMenuClose | Self::AssistantAsk { .. } | Self::Translate { .. } | Self::FeedsGet | Self::FeedAdd { .. } | Self::FeedRemove { .. } | Self::FeedRefresh | Self::FeedRead { .. } | Self::FeedDetect)
+        matches!(self, Self::Layout { .. } | Self::Overlay { .. } | Self::PanelLayout { .. } | Self::TileResize { .. } | Self::PageMenuClose | Self::AssistantAsk { .. } | Self::ObscuraRun { .. } | Self::Translate { .. } | Self::FeedsGet | Self::FeedAdd { .. } | Self::FeedRemove { .. } | Self::FeedRefresh | Self::FeedRead { .. } | Self::FeedDetect)
     }
 }
 
@@ -169,7 +174,8 @@ impl Model {
         match cmd {
             C::Ready => {}
             // Needs the event-loop proxy, so `Browser::on_model_command` takes it before this point.
-            C::AssistantAsk { .. } => {}
+            C::AssistantAsk { .. } | C::ObscuraRun { .. } => {}
+            C::ObscuraStealth { on, accept_version } => return self.obscura_stealth(on, accept_version, now),
             C::Translate { .. } => {}
             // The feeds live in `Browser`, which takes these first.
             C::FeedsGet | C::FeedAdd { .. } | C::FeedRemove { .. } | C::FeedRefresh | C::FeedRead { .. } | C::FeedDetect => {}
@@ -281,6 +287,17 @@ impl Model {
                 Some("Modelo de IA salvo.".into())
             }
             Err(error) => Some(ai_config_message(&error).into()),
+        }
+    }
+
+    fn obscura_stealth(&mut self, on: bool, accept_version: Option<u32>, now: i64) -> Option<String> {
+        let mut state = crate::obscura::consent::load();
+        match state.set(on, accept_version, now) {
+            Ok(()) => {
+                crate::obscura::consent::save(&state);
+                Some(if on { "Modo furtivo ligado para a pesquisa." } else { "Modo furtivo desligado." }.into())
+            }
+            Err(_) => Some("Aceite o aviso para ligar o modo furtivo.".into()),
         }
     }
 
@@ -543,6 +560,7 @@ impl Model {
             C::ReadingRemove { id } => lib.remove_reading(id).then_some(Dirty::Reading),
             C::HistoryClear => {
                 self.tabs.clear_reuse();
+                crate::obscura::audit::erase();
                 lib.clear_history().then_some(Dirty::History)
             }
             C::HistoryRemove { id } => {
@@ -719,6 +737,11 @@ mod tests {
         let ask = parse(r#"{"cmd":"assistant_ask","req":4,"mode":"ask","ids":[1,2],"question":"o que?","confirm":[2]}"#);
         assert!(matches!(&ask, Some(UiCommand::AssistantAsk { req: 4, mode: crate::assistant::Mode::Ask, ids, confirm: Some(c), .. }) if ids == &[1, 2] && c == &[2]));
         assert!(ask.is_some_and(|c| c.is_silent()));
+        assert!(matches!(parse(r#"{"cmd":"obscura_stealth","on":true,"accept_version":1}"#), Some(UiCommand::ObscuraStealth { on: true, accept_version: Some(1) })));
+        assert!(matches!(parse(r#"{"cmd":"obscura_stealth","on":false}"#), Some(UiCommand::ObscuraStealth { on: false, accept_version: None })));
+        let run = parse(r#"{"cmd":"obscura_run","req":3,"task":"achar x"}"#);
+        assert!(matches!(&run, Some(UiCommand::ObscuraRun { req: 3, task }) if task == "achar x"));
+        assert!(run.is_some_and(|c| c.is_silent()));
         assert!(parse(r#"{"cmd":"assistant_ask","req":1,"mode":"chat","ids":[]}"#).is_none());
         assert!(matches!(parse(r#"{"cmd":"translate","req":3,"id":5,"lang":"pt-BR"}"#), Some(UiCommand::Translate { req: 3, id: 5, confirm: None, .. })));
         assert!(parse(r#"{"cmd":"translate","req":3,"lang":"pt"}"#).is_none());

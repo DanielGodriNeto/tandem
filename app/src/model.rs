@@ -213,6 +213,7 @@ impl Model {
             site: self.site_view(),
             blocker: BlockerView { mode: self.settings.adblock_mode().name(), ready: self.blocker.ready() },
             ai: crate::ai_service::view(&self.settings, &self.ai_key_hints),
+            obscura: crate::obscura::view(self.settings.obscura_path()),
             agent: AgentView { enabled: self.settings.agent_mode() && self.agent.is_some(), active: self.agent.as_ref().is_some_and(|a| a.active()) },
         };
         serde_json::to_string(&state).unwrap_or_else(|_| "{}".into())

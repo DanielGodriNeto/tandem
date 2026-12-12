@@ -33,6 +33,7 @@
     closedCount: 0,
     workspaces: ["Geral", "Trabalho", "Agentes"],
     agent: { enabled: true, active: true },
+    obscura: { stealth: false, needsNotice: true, noticeVersion: 1, noticeText: "Aviso de exemplo (modo de teste).", binary: "ready" },
     blocker: { mode: "ads", ready: true },
     webPanels: [{ id: 1, title: "Chat", url: "https://chat.example.com/", zoom: 1, mobile: false }],
     webPanel: null,
@@ -348,6 +349,14 @@
       if (!t || t.engine !== "chromium") return toast("O modo leitura só funciona em abas Chromium com uma página aberta. Troque o motor da aba.");
       t.reader = true;
       setTimeout(() => { emit(); window.godri.onReader(t.id, sampleArticle(t)); }, 40);
+    },
+    obscura_stealth(m) {
+      if (m.on && S.obscura.needsNotice && m.accept_version !== S.obscura.noticeVersion) return toast("Aceite o aviso para ligar o modo furtivo.");
+      if (m.on) S.obscura.needsNotice = false;
+      S.obscura.stealth = !!m.on;
+    },
+    obscura_run(m) {
+      setTimeout(() => window.godri.onObscura({ req: m.req, status: "done", text: "Resultado simulado (modo de teste)." }), 400);
     },
     translate(m) {
       const t = find(m.id);

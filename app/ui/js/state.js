@@ -1,7 +1,7 @@
 (function (T) {
   "use strict";
   const U = T.util;
-  const PANEL_IDS = ["bookmarks", "downloads", "history", "notes", "reading", "feeds", "window", "assistant", "memory"];
+  const PANEL_IDS = ["bookmarks", "downloads", "history", "notes", "reading", "feeds", "window", "assistant", "research", "memory"];
 
   const DEFAULT_SETTINGS = {
     theme: "dark", themeStyle: "vivaldi", accent: "#4d7cfe", density: "comfortable", uiZoom: 1, defaultZoom: 1,

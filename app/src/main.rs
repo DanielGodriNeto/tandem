@@ -55,6 +55,7 @@ mod migrate;
 mod omnibox;
 mod model;
 mod net_proxy;
+mod obscura;
 mod page_menu;
 mod permissions;
 mod popup_layer;
@@ -148,6 +149,8 @@ pub enum UserEvent {
     AssistantPage(u64, u32, String, String),
     /// The assistant's reply for a request: request number and the JSON for `onAssistant`.
     AssistantAnswer(u64, String),
+    /// A research task ended: request number and the JSON for `onObscura`.
+    ObscuraDone(u64, String),
     /// A tab's text for a translation: request, tab id, the page URL asked, JSON text.
     TranslatePage(u64, u32, String, String),
     /// A translation ended: request number and the JSON for `onTranslate`.
@@ -256,6 +259,8 @@ struct Browser {
     gestures: gesture::Gate,
     /// Pages of the assistant question in progress.
     assistant: assistant::Collector,
+    /// A research task is running (one at a time).
+    obscura_busy: bool,
     feeds: feeds::Hub,
     /// The translation in progress: request, start time, language tag.
     translating: Option<(u64, i64, String)>,
@@ -333,7 +338,7 @@ impl Browser {
         popup_layer::spawn_press_poller(move || {
             let _ = poll_proxy.send_event(UserEvent::PopupPress);
         });
-        let mut browser = Self { window, ui, ui_hwnd, popup_px: Vec::new(), model, saved_session: String::new(), exiting: false, gestures: gesture::Gate::default(), assistant: assistant::Collector::default(), feeds: feeds::Hub::load(), translating: None, proxy };
+        let mut browser = Self { window, ui, ui_hwnd, popup_px: Vec::new(), model, saved_session: String::new(), exiting: false, gestures: gesture::Gate::default(), assistant: assistant::Collector::default(), obscura_busy: false, feeds: feeds::Hub::load(), translating: None, proxy };
         browser.lower_ui();
         startup_trace::mark("browser ready");
         browser
@@ -493,6 +498,34 @@ impl Browser {
         });
     }
 
+    /// Starts a research task on a worker thread (the helper start and the model calls block).
+    fn obscura_run(&mut self, req: u64, task: &str) {
+        let reply = |json: String| self.reply_obscura(&json);
+        let Some(task) = obscura::clean_task(task) else { return reply(obscura_error(req, "Escreva o que pesquisar.")) };
+        if self.obscura_busy {
+            return reply(obscura_error(req, "Espere a pesquisa anterior terminar."));
+        }
+        let Some(provider) = self.model.settings.ai_provider() else { return reply(obscura_error(req, "Escolha um modelo de IA nas configurações.")) };
+        self.obscura_busy = true;
+        let proxy = self.proxy.clone();
+        let path = self.model.settings.obscura_path().map(str::to_string);
+        let stealth = obscura::consent::load().effective();
+        std::thread::spawn(move || {
+            let mut ask = |request: &ai_chat::ChatRequest| ai_chat::complete(&provider, request);
+            let result = obscura::session::run_task(path.as_deref(), stealth, &task, &mut ask);
+            let _ = proxy.send_event(UserEvent::ObscuraDone(req, obscura::result_json(req, &result)));
+        });
+    }
+
+    fn obscura_done(&mut self, _req: u64, json: &str) {
+        self.obscura_busy = false;
+        self.reply_obscura(json);
+    }
+
+    fn reply_obscura(&self, json: &str) {
+        let _ = self.ui.evaluate_script(&format!("window.godri && window.godri.onObscura && window.godri.onObscura({json})"));
+    }
+
     /// The model call of `req` ended; shows the reply unless the request was dropped meanwhile.
     fn assistant_answer(&mut self, req: u64, json: &str) {
         let wanted = self.assistant.is_current(req);
@@ -622,6 +655,10 @@ impl Browser {
         }
         if let UiCommand::AssistantAsk { req, mode, ids, question, confirm } = cmd {
             self.assistant_ask(req, mode, &ids, question.as_deref(), &confirm.unwrap_or_default());
+            return;
+        }
+        if let UiCommand::ObscuraRun { req, task } = cmd {
+            self.obscura_run(req, &task);
             return;
         }
         if let UiCommand::Translate { req, id, lang, confirm } = cmd {
@@ -793,6 +830,7 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::Reader(id, url, json) => b.reader_ready(id, &url, &json),
             UserEvent::AssistantPage(req, id, url, json) => b.assistant_page(req, id, &url, &json),
             UserEvent::AssistantAnswer(req, json) => b.assistant_answer(req, &json),
+            UserEvent::ObscuraDone(req, json) => b.obscura_done(req, &json),
             UserEvent::TranslatePage(req, id, url, json) => b.translate_page(req, id, &url, &json),
             UserEvent::TranslateDone(req, json) => b.translate_done(req, &json),
             UserEvent::FeedsFetched(results) => b.feeds_fetched(results),
@@ -880,4 +918,9 @@ fn main() -> Result<(), Box<dyn Error>> {
     startup_trace::mark("event loop built");
     let mut app = App::Initial(event_loop.create_proxy());
     Ok(event_loop.run_app(&mut app)?)
+}
+
+/// An `onObscura` error for a task that never started.
+fn obscura_error(req: u64, message: &str) -> String {
+    serde_json::json!({"req": req, "status": "error", "message": message}).to_string()
 }

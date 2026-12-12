@@ -69,6 +69,11 @@ impl Settings {
         crate::ai_provider::from_settings(&self.0)
     }
 
+    /// The path the user gave for `obscura.exe`, if any. `obscura::pin::resolve_binary` decides if it is acceptable.
+    pub fn obscura_path(&self) -> Option<&str> {
+        self.0.get("obscuraPath").and_then(Value::as_str)
+    }
+
     pub fn value(&self) -> &Value {
         &self.0
     }
