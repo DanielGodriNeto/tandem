@@ -74,6 +74,7 @@
   /* ---------- panel definitions ---------- */
   const DEFS = {
     assistant: { title: "Assistente", icon: "sparkle", search: null, list: () => T.assistant.build() },
+    research: { title: "Pesquisa", icon: "search", search: null, list: () => T.obscura.build() },
     bookmarks: {
       title: "Favoritos", icon: "bookmark", search: "Buscar favoritos",
       actions: () => [act("plus", "Favoritar página atual", () => T.actions.toggleBookmark())],

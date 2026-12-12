@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../css/tokens.css"><link rel="stylesheet" href="../css/base.css"><link rel="stylesheet" href="../css/panels.css"><link rel="stylesheet" href="../css/assistant.css">
+<script src="harness.js"></script></head>
+<body>
+<div id="host" style="width:320px"></div>
+<script src="../js/dom.js"></script>
+<script src="../js/icons.js"></script>
+<script>
+const sent = [];
+let obscura = { stealth: false, needsNotice: true, noticeVersion: 3, noticeText: 'Aviso <img src=x onerror="window.pwned=1"> de teste', binary: 'ready' };
+T.ipc = { send: (cmd, f) => sent.push({ cmd, ...f }) };
+T.store = { get: () => ({ obscura }) };
+</script>
+<script src="../js/obscura.js"></script>
+<script>
+const $ = (s, r = document) => r.querySelector(s);
+const last = () => sent[sent.length - 1];
+
+T_TEST(async () => {
+  const src = await (await fetch('../js/obscura.js')).text();
+  assert(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(/.test(src), 'obscura.js never builds HTML from strings');
+  window.pwned = 0;
+  const root = T.obscura.build();
+  $('#host').append(root);
+
+  /* turning stealth on first shows the notice and sends nothing */
+  $('[data-act=stealth]').click();
+  assert(sent.length === 0, 'nothing sent before the notice is accepted');
+  assert($('[data-act=notice-ok]').disabled, 'accept is off until the box is ticked');
+  assert(!$('img', root) && window.pwned === 0, 'the notice text is plain text');
+  assert(root.textContent.includes('<img src=x onerror="window.pwned=1">'), 'the notice is shown literally');
+  $('.rs-accept input').click();
+  $('[data-act=notice-ok]').click();
+  assert(last().cmd === 'obscura_stealth' && last().on === true && last().accept_version === 3, 'accepting sends the notice version');
+
+  /* once accepted, the switch needs no notice; turning off is sent at once */
+  obscura = { ...obscura, needsNotice: false, stealth: true };
+  T.obscura.repaint();
+  $('[data-act=stealth]').click();
+  assert(last().on === false && !last().accept_version, 'off is sent without a version');
+
+  /* a task, and a result that stays text */
+  $('.as-input').value = '   ';
+  const before = sent.length;
+  $('[data-act=run]').click();
+  assert(sent.length === before, 'an empty task is not sent');
+  $('.as-input').value = 'achar o preço';
+  $('[data-act=run]').click();
+  assert(last().cmd === 'obscura_run' && last().task === 'achar o preço', 'task sent');
+  const req = last().req;
+  assert($('[data-act=run]').disabled, 'run is off while waiting');
+  T.obscura.onObscura({ req: req - 1, status: 'done', text: 'velho' });
+  assert(!root.textContent.includes('velho'), 'a stale answer is dropped');
+  T.obscura.onObscura({ req, status: 'done', text: 'Resposta <b>forte</b> <img src=x onerror="window.pwned=1">\n\nOutro parágrafo' });
+  await new Promise((r) => setTimeout(r, 50));
+  assert(!$('b', root) && !$('img', root) && window.pwned === 0, 'no element comes from the result');
+  assert(root.textContent.includes('<b>forte</b>'), 'result shown literally');
+  assert(!$('[data-act=run]').disabled, 'run is back');
+
+  /* a captcha is shown as a note, an error as an alert */
+  $('[data-act=run]').click();
+  T.obscura.onObscura({ req: last().req, status: 'captcha', message: 'O site a.example pediu um CAPTCHA.' });
+  assert($('.as-msg.note', root) && root.textContent.includes('CAPTCHA'), 'captcha shown');
+
+  /* without the binary, running is off and the help text shows */
+  obscura = { ...obscura, binary: 'missing' };
+  T.obscura.repaint();
+  assert($('[data-act=run]').disabled, 'run is off without the binary');
+  assert(root.textContent.includes('obscura-pin.ps1'), 'help tells how to get it');
+});
+</script>
+</body></html>
