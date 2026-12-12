@@ -31,6 +31,10 @@ mod ext_install;
 mod ext_manifest;
 mod ext_profile;
 mod extensions;
+mod feeds;
+mod feeds_host;
+mod translate_host;
+mod feed_parse;
 mod factory;
 mod filter_lists;
 mod find;
@@ -82,6 +86,7 @@ mod store;
 mod suggest;
 mod tab_meta;
 mod tabs;
+mod translate;
 mod tile;
 mod tile_layouts;
 mod webpanels;
@@ -146,6 +151,14 @@ pub enum UserEvent {
     AssistantAnswer(u64, String),
     /// A research task ended: request number and the JSON for `onObscura`.
     ObscuraDone(u64, String),
+    /// A tab's text for a translation: request, tab id, the page URL asked, JSON text.
+    TranslatePage(u64, u32, String, String),
+    /// A translation ended: request number and the JSON for `onTranslate`.
+    TranslateDone(u64, String),
+    /// A feed refresh round finished (worker thread).
+    FeedsFetched(Vec<feeds::Fetched>),
+    /// The feeds a page announces: JSON text from the detection script, and the page URL asked.
+    FeedCandidates(String, String),
     /// A command from an AI agent on the pipe (docs/AI-MODE.md).
     Agent(agent::AgentJob),
     /// A PNG of the active page (`None` when the capture failed); `true` when the UI will crop it.
@@ -248,6 +261,9 @@ struct Browser {
     assistant: assistant::Collector,
     /// A research task is running (one at a time).
     obscura_busy: bool,
+    feeds: feeds::Hub,
+    /// The translation in progress: request, start time, language tag.
+    translating: Option<(u64, i64, String)>,
     proxy: EventLoopProxy<UserEvent>,
 }
 
@@ -322,7 +338,7 @@ impl Browser {
         popup_layer::spawn_press_poller(move || {
             let _ = poll_proxy.send_event(UserEvent::PopupPress);
         });
-        let mut browser = Self { window, ui, ui_hwnd, popup_px: Vec::new(), model, saved_session: String::new(), exiting: false, gestures: gesture::Gate::default(), assistant: assistant::Collector::default(), obscura_busy: false, proxy };
+        let mut browser = Self { window, ui, ui_hwnd, popup_px: Vec::new(), model, saved_session: String::new(), exiting: false, gestures: gesture::Gate::default(), assistant: assistant::Collector::default(), obscura_busy: false, feeds: feeds::Hub::load(), translating: None, proxy };
         browser.lower_ui();
         startup_trace::mark("browser ready");
         browser
@@ -645,6 +661,13 @@ impl Browser {
             self.obscura_run(req, &task);
             return;
         }
+        if let UiCommand::Translate { req, id, lang, confirm } = cmd {
+            self.translate_ask(req, id, &lang, confirm.unwrap_or(false));
+            return;
+        }
+        if self.feed_command(&cmd) {
+            return;
+        }
         let silent = cmd.is_silent();
         let toast = self.model.dispatch(cmd, unix_now());
         self.lower_ui();
@@ -783,6 +806,7 @@ impl ApplicationHandler<UserEvent> for App {
             }
             UserEvent::StateChanged => b.push_state(),
             UserEvent::Tick => {
+                b.feeds_tick();
                 b.model.tick();
                 b.push_state();
             }
@@ -807,6 +831,10 @@ impl ApplicationHandler<UserEvent> for App {
             UserEvent::AssistantPage(req, id, url, json) => b.assistant_page(req, id, &url, &json),
             UserEvent::AssistantAnswer(req, json) => b.assistant_answer(req, &json),
             UserEvent::ObscuraDone(req, json) => b.obscura_done(req, &json),
+            UserEvent::TranslatePage(req, id, url, json) => b.translate_page(req, id, &url, &json),
+            UserEvent::TranslateDone(req, json) => b.translate_done(req, &json),
+            UserEvent::FeedsFetched(results) => b.feeds_fetched(results),
+            UserEvent::FeedCandidates(url, json) => b.feed_candidates(&url, &json),
             UserEvent::Shot(delivery, png) => b.shot_ready(delivery, png),
             UserEvent::Key(press) => b.page_key(&press),
             UserEvent::TileFocus(id) => {

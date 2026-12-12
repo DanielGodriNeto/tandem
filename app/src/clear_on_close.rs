@@ -190,7 +190,7 @@ const RESEARCH_LOG_OLD: &str = "obscura-audit.log.1";
 pub fn erase_files_in(dir: &Path, plan: &Plan) -> bool {
     let mut names: Vec<&str> = Vec::new();
     if plan.history {
-        names.extend(["history.json", crate::reuse::FILE_NAME, crate::session::FILE, crate::rules::FILE, AGENT_LOG, AGENT_LOG_OLD, RESEARCH_LOG, RESEARCH_LOG_OLD]);
+        names.extend(["history.json", crate::feeds::ITEMS_FILE, crate::reuse::FILE_NAME, crate::session::FILE, crate::rules::FILE, AGENT_LOG, AGENT_LOG_OLD, RESEARCH_LOG, RESEARCH_LOG_OLD]);
     }
     if plan.permissions {
         names.push(crate::permissions::FILE);
@@ -253,8 +253,8 @@ mod tests {
         assert_ne!(kinds & COREWEBVIEW2_BROWSING_DATA_KINDS_COOKIES.0, 0);
     }
 
-    const ALL_FILES: [&str; 12] = [
-        "history.json", "site-reuse.json", "session.json", "engine-rules.json", "permissions.json", "bookmarks.json", "notes.json", "reading.json", "sessions.json", "tilelayouts.json", "webpanels.json", "site_prefs.json",
+    const ALL_FILES: [&str; 14] = [
+        "history.json", "feed-items.json", "feeds.json", "site-reuse.json", "session.json", "engine-rules.json", "permissions.json", "bookmarks.json", "notes.json", "reading.json", "sessions.json", "tilelayouts.json", "webpanels.json", "site_prefs.json",
     ];
 
     /// A data folder with every file (and a `.corrupt` and `.tmp` copy of each) present.
@@ -281,10 +281,10 @@ mod tests {
         let dir = full_folder("history");
         erase_files_in(&dir, &Plan { history: true, ..Plan::default() });
         let kept = left(&dir);
-        for gone in ["history.json", "site-reuse.json", "session.json", "engine-rules.json", "agent.log", "obscura-audit.log"] {
+        for gone in ["history.json", "feed-items.json", "site-reuse.json", "session.json", "engine-rules.json", "agent.log", "obscura-audit.log"] {
             assert!(!kept.iter().any(|n| n.starts_with(gone)), "{gone} must go, with its .tmp and .corrupt");
         }
-        for stay in ["permissions.json", "bookmarks.json", "notes.json", "reading.json", "sessions.json", "tilelayouts.json", "webpanels.json", "site_prefs.json", "groups.json", "settings.json"] {
+        for stay in ["feeds.json", "permissions.json", "bookmarks.json", "notes.json", "reading.json", "sessions.json", "tilelayouts.json", "webpanels.json", "site_prefs.json", "groups.json", "settings.json"] {
             assert!(kept.contains(&stay.to_string()), "{stay} must stay");
         }
         std::fs::remove_dir_all(&dir).unwrap();

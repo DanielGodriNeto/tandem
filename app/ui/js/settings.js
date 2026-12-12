@@ -3,7 +3,7 @@
   const { h, mount } = T.dom, S = T.store, U = T.util;
   const send = (c, f) => T.ipc.send(c, f);
   const PRESETS = [["#e8743b", "Brasa"], ["#d9a441", "Âmbar"], ["#8fb36a", "Musgo"], ["#4fa3a5", "Maré"], ["#6f9fd8", "Céu"], ["#c9788a", "Rosa"], ["#c27a5a", "Argila"]];
-  const PANEL_NAMES = { bookmarks: "Favoritos", downloads: "Downloads", history: "Histórico", notes: "Notas", reading: "Lista de leitura", window: "Janela", memory: "Memória" };
+  const PANEL_NAMES = { bookmarks: "Favoritos", downloads: "Downloads", history: "Histórico", notes: "Notas", reading: "Lista de leitura", feeds: "Feeds", assistant: "Assistente", window: "Janela", memory: "Memória" };
   let root = null, navList, main, search, lastKey = "", query = "";
 
   /* ---------- value plumbing ---------- */
@@ -93,6 +93,37 @@
     return wrap;
   }
 
+  /* One button per layout preset; the one matching the current settings is pressed. */
+  function presetsCtl() {
+    const wrap = h("div", { class: "presets" });
+    const paint = () => wrap.querySelectorAll(".preset-btn").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.id === T.presets.current())));
+    T.presets.list.forEach((p) => wrap.appendChild(h("button", { class: "btn preset-btn", dataset: { id: p.id }, title: p.desc, onClick: () => { T.presets.apply(p.id); paint(); } }, p.label)));
+    paint();
+    return wrap;
+  }
+
+  /* Command chains: the saved ones, then a form that builds a new one step by step. Names are text nodes. */
+  function chainsCtl() {
+    const savedList = h("div", { class: "chain-list" });
+    const steps = [];
+    const stepBox = h("div", { class: "chain-steps" });
+    const name = h("input", { class: "field", maxlength: T.chains.MAX_NAME, placeholder: "Nome da cadeia", "aria-label": "Nome da cadeia" });
+    const pick = h("select", { class: "field", "aria-label": "Ação" }, T.chains.choices().map((c) => h("option", { value: c.id }, c.label)));
+    const paintSteps = () => mount(stepBox, steps.map((id, i) => h("span", { class: "chain-step" }, (i + 1) + ". " + T.chains.labelOf(id))));
+    const paintSaved = () => mount(savedList, T.chains.list().map((c, i) => h("div", { class: "chain-item" },
+      h("b", null, c.name), h("span", { class: "chain-desc" }, c.steps.map(T.chains.labelOf).join(" → ")),
+      h("button", { class: "btn chain-del", "aria-label": "Remover " + c.name, onClick: () => { T.chains.remove(i); paintSaved(); } }, "Remover"))));
+    const add = h("button", { class: "btn chain-add", onClick: () => { if (pick.value && steps.length < T.chains.MAX_STEPS) { steps.push(pick.value); paintSteps(); } } }, "Adicionar passo");
+    const saveBtn = h("button", { class: "btn chain-save", onClick: () => {
+      if (!name.value.trim() || !steps.length) return T.toast.show("Dê um nome e adicione ao menos um passo");
+      T.chains.add({ name: name.value, steps: steps.slice() });
+      steps.length = 0; name.value = "";
+      paintSteps(); paintSaved();
+    } }, "Salvar cadeia");
+    paintSaved();
+    return h("div", { class: "chains" }, savedList, h("div", { class: "chain-form" }, name, pick, add, stepBox, saveBtn));
+  }
+
   function accentCtl() {
     const wrap = h("div", { class: "swatches" });
     const paint = () => wrap.querySelectorAll(".swatch").forEach((b) => b.setAttribute("aria-pressed", String(!!b.dataset.c && b.dataset.c === get("accent"))));
@@ -144,6 +175,39 @@
       T.toast.show("Configurações importadas (" + r.count + " itens)");
     } }, "Importar");
     return h("div", { class: "list-ed" }, h("div", { class: "ed" }, copy), box, h("div", { class: "ed" }, apply));
+  }
+
+  /* Toolbar editor: show/hide and reorder the buttons inside the address field. */
+  function toolbarCtl() {
+    const wrap = h("div", { class: "tbed", style: { display: "flex", flexDirection: "column", gap: ".25rem" } });
+    const paint = () => {
+      const names = T.addressbar.BUTTONS;
+      const order = T.addressbar.orderOf(S.settings());
+      const hidden = S.settings().toolbarHidden || [];
+      wrap.replaceChildren(...order.map((id, i) => h("div", { class: "tbed-row", "data-id": id, style: { display: "flex", gap: ".5rem", alignItems: "center" } },
+        h("label", { style: { display: "inline-flex", gap: ".5rem", alignItems: "center", minWidth: "12rem" } },
+          h("input", { type: "checkbox", checked: !hidden.includes(id), "aria-label": names[id], onChange: (e) => { toolbarSet(id, e.target.checked); paint(); } }), names[id]),
+        h("button", { class: "btn", "aria-label": "Subir " + names[id], disabled: i === 0, onClick: () => { toolbarMove(id, -1); paint(); } }, "↑"),
+        h("button", { class: "btn", "aria-label": "Descer " + names[id], disabled: i === order.length - 1, onClick: () => { toolbarMove(id, 1); paint(); } }, "↓"))));
+    };
+    paint();
+    return wrap;
+  }
+  function toolbarSet(id, visible) {
+    S.updateSettings((s) => {
+      const hidden = (s.toolbarHidden || []).filter((x) => x !== id);
+      if (!visible) hidden.push(id);
+      s.toolbarHidden = hidden;
+    });
+  }
+  function toolbarMove(id, dir) {
+    S.updateSettings((s) => {
+      const order = T.addressbar.orderOf(s);
+      const i = order.indexOf(id), j = i + dir;
+      if (i < 0 || j < 0 || j >= order.length) return;
+      [order[i], order[j]] = [order[j], order[i]];
+      s.toolbarOrder = order;
+    });
   }
 
   function scheduleCtl() {
@@ -226,7 +290,7 @@
         b.setAttribute("aria-checked", String(on));
         set("panels", S.PANEL_IDS.filter((p) => (p === id ? on : get("panels").includes(p))));
       });
-      return h("div", { class: "k", style: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: ".4375rem 0", borderBottom: "1px solid var(--line)" } }, h("span", { style: { display: "inline-flex", gap: ".625rem", alignItems: "center" } }, T.icon(({ bookmarks: "bookmark", downloads: "download", history: "history", notes: "note", reading: "reading", window: "window", memory: "memory" })[id], 16), PANEL_NAMES[id]), b);
+      return h("div", { class: "k", style: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: ".4375rem 0", borderBottom: "1px solid var(--line)" } }, h("span", { style: { display: "inline-flex", gap: ".625rem", alignItems: "center" } }, T.icon(({ bookmarks: "bookmark", downloads: "download", history: "history", notes: "note", reading: "reading", feeds: "rss", assistant: "sparkle", window: "window", memory: "memory" })[id], 16), PANEL_NAMES[id]), b);
     }));
   }
 
@@ -405,6 +469,7 @@
       R({ label: "Página inicial", desc: "Endereço aberto pelo botão de casa. Use godri://start para a página inicial do Godri.", type: "text", path: "homePage", placeholder: "godri://start" }),
     ] },
     { id: "aparencia", title: "Aparência", icon: "paint", lead: "Tema, cor de destaque e densidade da interface.", rows: [
+      R({ label: "Layout", desc: "Posição das abas, estilo das pilhas, densidade e barra de status de uma vez. Não muda tema nem cores.", type: "custom", col: true, kw: "layout preset predefinição abas lateral compacto foco", render: presetsCtl }),
       R({ label: "Tema", desc: "Sistema segue o modo do Windows.", type: "seg", path: "theme", options: [["dark", "Escuro"], ["light", "Claro"], ["system", "Sistema"]] }),
       R({ label: "Estilo do tema escuro", desc: "Vivaldi: cinzas lisos, sem bordas. Quente: marrons e laranja.", type: "seg", path: "themeStyle", options: [["vivaldi", "Vivaldi"], ["warm", "Quente"]] }),
       R({ label: "Agendar tema", desc: "Troca entre claro e escuro nos horários abaixo e ignora a escolha de tema acima.", type: "toggle", path: "themeSchedule.enabled" }),
@@ -415,6 +480,8 @@
       R({ label: "Densidade", desc: "Compacta reduz alturas de barras e listas.", type: "seg", path: "density", options: [["comfortable", "Confortável"], ["compact", "Compacta"]] }),
       R({ label: "Zoom da interface", desc: "Escala toda a interface, não as páginas.", type: "slider", path: "uiZoom", min: 80, max: 150, step: 5, to: (v) => Math.round(v * 100), from: (v) => v / 100, fmt: (v) => v + "%" }),
       R({ label: "Barra de status", desc: "Zoom, memória e relógio no rodapé.", type: "toggle", path: "showStatusBar" }),
+      R({ label: "Esconder a barra de ferramentas", desc: "Recolhe a barra a uma faixa fina quando o mouse sai dela. Ela volta ao passar o mouse, ao focar o endereço ou ao abrir um menu.", type: "toggle", path: "autoHideUi", kw: "auto esconder ocultar barra ferramentas hide" }),
+      R({ label: "Botões da barra", desc: "Mostre, esconda ou mude a ordem dos botões ao lado do endereço.", type: "custom", col: true, kw: "barra ferramentas botoes ordem esconder toolbar editor", render: toolbarCtl }),
     ] },
     { id: "abas", title: "Abas", icon: "tabs", lead: "Posição, comportamento e agrupamento automático.", rows: [
       R({ label: "Posição das abas", desc: "Em barra no topo ou embaixo, ou em lista vertical à esquerda ou à direita.", type: "seg", path: "tabPosition", options: [["top", "Topo"], ["bottom", "Embaixo"], ["left", "Esquerda"], ["right", "Direita"]] }),
@@ -489,6 +556,7 @@
     ] },
     { id: "atalhos", title: "Atalhos", icon: "keyboard", lead: "Funcionam enquanto o foco está na interface do Godri.", rows: [
       R({ label: "Atalhos de teclado", type: "custom", col: true, kw: "teclado keyboard shortcut", render: shortcutsCtl }),
+      R({ label: "Cadeias de comandos", desc: "Uma lista de ações que roda em ordem, a partir dos Comandos rápidos (Ctrl+K). No máximo 10 passos; limpar o histórico não entra.", type: "custom", col: true, kw: "cadeia comandos macro sequência chain", render: chainsCtl }),
     ] },
     { id: "sobre", title: "Sobre", icon: "info", lead: "", rows: [R({ label: "Godri", type: "custom", col: true, render: aboutCtl, kw: "versão sobre about" })] },
   ];

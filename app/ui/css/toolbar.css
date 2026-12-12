@@ -65,3 +65,7 @@
 .shield.off{color:var(--text-2)}
 .shield .count{position:absolute;right:-.125rem;top:-.125rem;min-width:.875rem;height:.875rem;padding:0 .1875rem;border-radius:.4375rem;background:var(--accent);color:var(--bg0);font:700 .5625rem/.875rem var(--font-mono);text-align:center}
 .shield .count:empty{display:none}
+.tb-off{display:none !important}
+/* Auto-hide: a thin strip until hovered, focused or a menu is open (the page below moves). */
+#app.autohide #toolbar:not(.peek){height:.375rem;padding:0;overflow:hidden;border-bottom-color:var(--accent-line)}
+#app.autohide #toolbar:not(.peek)>*{visibility:hidden}

@@ -53,6 +53,13 @@
     T.panels.render();
   }
 
+  /* The panel opens even when the user hid its rail button earlier (it was added after their settings were saved). */
+  function openFeeds(detect) {
+    if (!S.settings().panels.includes("feeds")) S.updateSettings((s) => { s.panels = S.PANEL_IDS.filter((p) => p === "feeds" || s.panels.includes(p)); });
+    if (S.ui.panel !== "feeds") { S.setUi({ panel: "feeds" }, "panel"); T.panels.render(); }
+    if (detect) T.feeds.detect();
+  }
+
   function swapEngine(id) {
     const t = id != null ? S.get().tabs.find((x) => x.id === id) : active();
     if (!t || t.engine === "internal") return T.toast.show("Páginas internas não têm motor");
@@ -186,6 +193,11 @@
     { id: "tile-save", label: "Salvar layout lado a lado…", icon: "layout", run: () => T.tiling.saveLayout() },
     { id: "palette", label: "Comandos rápidos", icon: "cmd", kbd: "Ctrl+K", alt: ["F2"], run: () => T.palette.open() },
     { id: "panel-assistant", label: "Assistente de IA", icon: "sparkle", run: () => togglePanel("assistant") },
+    { id: "summarize-tabs", label: "Resumir abas abertas…", icon: "sparkle", run: () => { S.setUi({ panel: "assistant" }, "panel"); T.assistant.startMulti(); T.panels.render(); } },
+    { id: "translate", label: "Traduzir a página", icon: "globe", run: () => T.translate.start() },
+    { id: "panel-feeds", label: "Feeds (RSS e Atom)", icon: "rss", run: () => openFeeds(false) },
+    { id: "feed-subscribe", label: "Assinar o feed desta página", icon: "rss", run: () => openFeeds(true) },
+    { id: "feed-refresh", label: "Atualizar os feeds", icon: "reload", run: () => T.feeds.refresh() },
     { id: "panel-bookmarks", label: "Painel de favoritos", icon: "bookmark", kbd: "Ctrl+B", run: () => togglePanel("bookmarks") },
     { id: "panel-history", label: "Painel de histórico", icon: "history", kbd: "Ctrl+H", run: () => togglePanel("history") },
     { id: "panel-downloads", label: "Painel de downloads", icon: "download", kbd: "Ctrl+J", run: () => togglePanel("downloads") },
@@ -206,6 +218,7 @@
     { id: "new-workspace", label: "Novo espaço de trabalho", icon: "layers", run: newWorkspace },
     { id: "history-clear", label: "Limpar histórico", icon: "trash", run: () => T.panels.clearHistory() },
   ];
+  T.presets.list.forEach((p) => A.push({ id: "layout-" + p.id, label: "Layout: " + p.label, icon: "layout", run: () => T.presets.apply(p.id) }));
   if (T.ipc.isMock) A.push({ id: "mock-flood", label: "[mock] Criar 40 abas", icon: "tabs", run: () => T.mock.flood(40) });
 
   T.actions = {

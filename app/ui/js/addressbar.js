@@ -6,6 +6,39 @@
   let rows = [], sel = 0, release = null;
   let typed = "", seq = 0, noInline = false, inlined = false, coreItems = [];
 
+  /* Buttons inside the address field that the user can hide or reorder. */
+  const BUTTONS = { shield: "Bloqueador", site: "Ações do site", shot: "Captura", translate: "Traduzir", reader: "Modo leitura" };
+  const DEFAULT_ORDER = Object.keys(BUTTONS);
+  function orderOf(s) {
+    const saved = Array.isArray(s.toolbarOrder) ? s.toolbarOrder.filter((id, i, a) => DEFAULT_ORDER.includes(id) && a.indexOf(id) === i) : [];
+    return saved.concat(DEFAULT_ORDER.filter((id) => !saved.includes(id)));
+  }
+  function applyToolbar() {
+    const s = S.settings(), hidden = Array.isArray(s.toolbarHidden) ? s.toolbarHidden : [];
+    const order = orderOf(s);
+    order.forEach((id) => el.end.insertBefore(el[id], el.star));
+    order.forEach((id) => el[id].classList.toggle("tb-off", hidden.includes(id)));
+  }
+
+  /* Auto-hide: the bar shrinks to a thin strip until the pointer is over it, focus is inside it, or a menu is open. */
+  const PEEK_DELAY = 400;
+  let peekTimer = 0;
+  function peekToolbar(on) {
+    const tb = document.getElementById("toolbar");
+    clearTimeout(peekTimer);
+    if (on) { tb.classList.add("peek"); return; }
+    peekTimer = setTimeout(() => {
+      if (tb.matches(":hover") || tb.contains(document.activeElement) || document.querySelector(".menu, .sugg.on")) return;
+      tb.classList.remove("peek");
+    }, PEEK_DELAY);
+  }
+  function wirePeek(tb) {
+    tb.addEventListener("mouseenter", () => peekToolbar(true));
+    tb.addEventListener("mouseleave", () => peekToolbar(false));
+    tb.addEventListener("focusin", () => peekToolbar(true));
+    tb.addEventListener("focusout", () => peekToolbar(false));
+  }
+
   /* ---------- static structure (built once so focus survives state updates) ---------- */
   function build() {
     const tb = document.getElementById("toolbar");
@@ -23,10 +56,12 @@
     el.site = h("button", { class: "ibtn sm site-btn", title: "Ações deste site", "aria-label": "Ações deste site", onClick: () => T.siteActions.menu(el.site) }, T.icon("sliders", 16));
     el.shot = ibtn("camera", "Capturar (Ctrl+Shift+S)", () => shotMenu(), "sm");
     el.reader = ibtn("reader", "Modo leitura (F9)", () => T.reader.toggle(), "sm");
+    el.translate = ibtn("globe", "Traduzir a página", () => T.translate.start(), "sm");
     el.star = ibtn("star", "Adicionar aos favoritos (Ctrl+D)", () => T.actions.toggleBookmark(), "sm");
     el.dd = h("div", { class: "sugg", role: "listbox", onMouseDown: (e) => e.preventDefault() });
-    el.omni = h("div", { class: "omni" }, el.sec, el.view, el.input, h("div", { class: "omni-end" }, el.zoom, el.badge, el.shield, el.site, el.shot, el.reader, el.star), el.dd);
+    el.omni = h("div", { class: "omni" }, el.sec, el.view, el.input, el.end = h("div", { class: "omni-end" }, el.zoom, el.badge, el.shield, el.site, el.shot, el.translate, el.reader, el.star), el.dd);
     el.progress = h("div", { class: "progress" }, h("i"));
+    wirePeek(tb);
     mount(tb, h("div", { class: "tb-group" }, el.panel, el.back, el.fwd, el.reload, el.home), el.omni, el.progress);
     T.suggest.setOnChange(repaintSuggestions);
     wire();
@@ -78,6 +113,7 @@
     const text = el.input.value.trim();
     el.input.blur();
     if (row && row.tab != null) return T.actions.selectTab(row.tab);
+    if (row && row.copy != null) return U.copyText(row.copy).then(() => T.toast.show("Resultado copiado"), () => T.toast.show("Não foi possível copiar"));
     const target = row && row.url ? row.url : text;
     if (row && row.site) S.bumpTyped(row.url);
     else if (U.looksLikeUrl(target)) S.bumpTyped(/^[a-z][a-z0-9+.-]*:\/\//i.test(target) ? target : "https://" + target);
@@ -107,7 +143,13 @@
     return items.filter((i) => i.url !== first.url).map((i) => ({ icon: i.bookmark ? "star" : "history", title: i.title, sub: shortUrl(i.url), url: i.url, site: true, bookmark: i.bookmark, hid: i.historyId }));
   }
 
-  const buildRows = (q, inline) => { const first = firstRow(q, inline); return [first].concat(tabRows(q), T.suggest.rows(q, first), siteRows(coreItems, first)); };
+  /* A calculation goes on top; Enter copies its result. The normal first row follows it. */
+  function calcRows(q) {
+    const result = T.calc.evaluate(q);
+    return result === null ? [] : [{ icon: "bolt", title: "= " + result, sub: "Calculadora · Enter copia o resultado", copy: result }];
+  }
+
+  const buildRows = (q, inline) => { const first = firstRow(q, inline); return calcRows(q).concat([first], tabRows(q), T.suggest.rows(q, first), siteRows(coreItems, first)); };
 
   /* Counts the pick for the core's ranking: the row's address, or the site the completed host belongs to. */
   function reportTyped(row) {
@@ -257,6 +299,7 @@
     const reading = !!(t && t.reader);
     el.shot.style.display = internal ? "none" : "";
     el.reader.style.display = internal ? "none" : "";
+    el.translate.style.display = internal ? "none" : "";
     el.reader.classList.toggle("on", reading);
     el.reader.title = reading ? "Sair do modo leitura (F9)" : "Modo leitura (F9)";
     const z = t ? t.zoom || 1 : 1;
@@ -266,6 +309,7 @@
     el.reload.replaceChildren(T.icon(loading ? "close" : "reload", NAV_ICON));
     el.reload.title = loading ? "Parar" : "Recarregar (F5)";
     el.progress.classList.toggle("on", loading);
+    applyToolbar();
     el.home.style.display = S.settings().showHomeButton ? "" : "none";
     const panelTip = T.actions.tip("Painel lateral", "toggle-panel");
     el.panel.title = panelTip;
@@ -319,5 +363,5 @@
 
   const mainMenu = (anchor) => T.mainmenu.open(anchor);
 
-  T.addressbar = { build, render, focus, mainMenu, onAnswer, isFocused: () => document.activeElement === el.input, closeSuggestions: closeDD, isOpen: () => el.dd.classList.contains("on") };
+  T.addressbar = { BUTTONS, orderOf, peekToolbar, build, render, focus, mainMenu, onAnswer, isFocused: () => document.activeElement === el.input, closeSuggestions: closeDD, isOpen: () => el.dd.classList.contains("on") };
 })((window.T = window.T || {}));

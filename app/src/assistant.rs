@@ -66,7 +66,7 @@ pub fn page_from_article(tab: u32, url: &str, article: &Article) -> Option<Page>
 }
 
 /// One line of plain text: control characters and runs of blanks collapse into one space.
-fn tidy(text: &str, max: usize) -> String {
+pub fn tidy(text: &str, max: usize) -> String {
     let flat: String = text.chars().map(|c| if c.is_control() { ' ' } else { c }).collect();
     let flat = flat.split_whitespace().collect::<Vec<_>>().join(" ");
     flat.replace("<<<", "< <").replace(">>>", "> >").chars().take(max).collect()

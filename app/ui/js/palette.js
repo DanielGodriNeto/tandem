@@ -15,7 +15,8 @@
     const cats = T.settingsPage.categories().map((c) => ({ group: "Configurações", icon: c.icon, title: c.title, sub: "Configurações", run: () => { A.openInternal("godri://settings", c.id); T.settingsPage.goto(c.id); } }));
     const bms = st.bookmarks.map((b) => ({ group: "Favoritos", icon: "star", title: b.title, sub: U.host(b.url), run: () => A.navigate(b.url) }));
     const hist = st.history.slice(0, 120).map((x) => ({ group: "Histórico", icon: "history", title: x.title || x.url, sub: U.host(x.url), run: () => A.navigate(x.url) }));
-    return [].concat(tabs, acts, cats, bms, hist);
+    const chains = T.chains.list().map((c) => ({ group: "Cadeias", icon: "bolt", title: c.name, sub: c.steps.length + (c.steps.length === 1 ? " passo" : " passos"), run: () => T.chains.run(c) }));
+    return [].concat(tabs, acts, chains, cats, bms, hist);
   }
 
   /* ---------- matching ---------- */
@@ -109,13 +110,13 @@
   }
 
   function defaults(all) {
-    return all.filter((r) => r.group.startsWith("Abas") || r.group === "Ações")
+    return all.filter((r) => r.group.startsWith("Abas") || r.group === "Ações" || r.group === "Cadeias")
       .map((r) => ({ r, s: recentBonus(r) }))
       .sort((a, b) => b.s - a.s).slice(0, 30).map((x) => x.r);
   }
 
   function bonus(r) {
-    return (r.group === "Ações" ? 4 : 0) + (r.active ? -3 : 0) + recentBonus(r);
+    return (r.group === "Ações" || r.group === "Cadeias" ? 4 : 0) + (r.active ? -3 : 0) + recentBonus(r);
   }
 
   function rank(q) {

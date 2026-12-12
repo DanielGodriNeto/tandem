@@ -173,6 +173,14 @@
 
   function setScope(m) { multi = m; paint(); }
 
+  /* "Resumir abas abertas": the workspace's web tabs are picked and the scope is "Várias abas". Nothing is sent
+     until the user presses "Resumir"; tabs from an agent are left unpicked (they would ask for consent). */
+  function startMulti() {
+    multi = true;
+    picked = new Set(workspaceTabs().filter((t) => !t.agent).slice(0, MAX_TABS).map((t) => t.id));
+    if (root) paint();
+  }
+
   function build() {
     if (root) { paint(); return root; }
     ctxEl = h("div", { class: "as-ctx" });
@@ -194,5 +202,5 @@
     return root;
   }
 
-  T.assistant = { build, onAssistant };
+  T.assistant = { build, onAssistant, startMulti };
 })((window.T = window.T || {}));
