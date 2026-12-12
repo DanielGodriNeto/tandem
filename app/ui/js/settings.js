@@ -3,7 +3,7 @@
   const { h, mount } = T.dom, S = T.store, U = T.util;
   const send = (c, f) => T.ipc.send(c, f);
   const PRESETS = [["#e8743b", "Brasa"], ["#d9a441", "Âmbar"], ["#8fb36a", "Musgo"], ["#4fa3a5", "Maré"], ["#6f9fd8", "Céu"], ["#c9788a", "Rosa"], ["#c27a5a", "Argila"]];
-  const PANEL_NAMES = { bookmarks: "Favoritos", downloads: "Downloads", history: "Histórico", notes: "Notas", reading: "Lista de leitura", window: "Janela", memory: "Memória" };
+  const PANEL_NAMES = { bookmarks: "Favoritos", downloads: "Downloads", history: "Histórico", notes: "Notas", reading: "Lista de leitura", feeds: "Feeds", assistant: "Assistente", window: "Janela", memory: "Memória" };
   let root = null, navList, main, search, lastKey = "", query = "";
 
   /* ---------- value plumbing ---------- */
@@ -177,6 +177,39 @@
     return h("div", { class: "list-ed" }, h("div", { class: "ed" }, copy), box, h("div", { class: "ed" }, apply));
   }
 
+  /* Toolbar editor: show/hide and reorder the buttons inside the address field. */
+  function toolbarCtl() {
+    const wrap = h("div", { class: "tbed", style: { display: "flex", flexDirection: "column", gap: ".25rem" } });
+    const paint = () => {
+      const names = T.addressbar.BUTTONS;
+      const order = T.addressbar.orderOf(S.settings());
+      const hidden = S.settings().toolbarHidden || [];
+      wrap.replaceChildren(...order.map((id, i) => h("div", { class: "tbed-row", "data-id": id, style: { display: "flex", gap: ".5rem", alignItems: "center" } },
+        h("label", { style: { display: "inline-flex", gap: ".5rem", alignItems: "center", minWidth: "12rem" } },
+          h("input", { type: "checkbox", checked: !hidden.includes(id), "aria-label": names[id], onChange: (e) => { toolbarSet(id, e.target.checked); paint(); } }), names[id]),
+        h("button", { class: "btn", "aria-label": "Subir " + names[id], disabled: i === 0, onClick: () => { toolbarMove(id, -1); paint(); } }, "↑"),
+        h("button", { class: "btn", "aria-label": "Descer " + names[id], disabled: i === order.length - 1, onClick: () => { toolbarMove(id, 1); paint(); } }, "↓"))));
+    };
+    paint();
+    return wrap;
+  }
+  function toolbarSet(id, visible) {
+    S.updateSettings((s) => {
+      const hidden = (s.toolbarHidden || []).filter((x) => x !== id);
+      if (!visible) hidden.push(id);
+      s.toolbarHidden = hidden;
+    });
+  }
+  function toolbarMove(id, dir) {
+    S.updateSettings((s) => {
+      const order = T.addressbar.orderOf(s);
+      const i = order.indexOf(id), j = i + dir;
+      if (i < 0 || j < 0 || j >= order.length) return;
+      [order[i], order[j]] = [order[j], order[i]];
+      s.toolbarOrder = order;
+    });
+  }
+
   function scheduleCtl() {
     const time = (path, label) => {
       const i = h("input", { class: "field", type: "time", value: get(path), "aria-label": label, style: { width: "7rem" } });
@@ -257,7 +290,7 @@
         b.setAttribute("aria-checked", String(on));
         set("panels", S.PANEL_IDS.filter((p) => (p === id ? on : get("panels").includes(p))));
       });
-      return h("div", { class: "k", style: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: ".4375rem 0", borderBottom: "1px solid var(--line)" } }, h("span", { style: { display: "inline-flex", gap: ".625rem", alignItems: "center" } }, T.icon(({ bookmarks: "bookmark", downloads: "download", history: "history", notes: "note", reading: "reading", window: "window", memory: "memory" })[id], 16), PANEL_NAMES[id]), b);
+      return h("div", { class: "k", style: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: ".4375rem 0", borderBottom: "1px solid var(--line)" } }, h("span", { style: { display: "inline-flex", gap: ".625rem", alignItems: "center" } }, T.icon(({ bookmarks: "bookmark", downloads: "download", history: "history", notes: "note", reading: "reading", feeds: "rss", assistant: "sparkle", window: "window", memory: "memory" })[id], 16), PANEL_NAMES[id]), b);
     }));
   }
 
@@ -447,6 +480,8 @@
       R({ label: "Densidade", desc: "Compacta reduz alturas de barras e listas.", type: "seg", path: "density", options: [["comfortable", "Confortável"], ["compact", "Compacta"]] }),
       R({ label: "Zoom da interface", desc: "Escala toda a interface, não as páginas.", type: "slider", path: "uiZoom", min: 80, max: 150, step: 5, to: (v) => Math.round(v * 100), from: (v) => v / 100, fmt: (v) => v + "%" }),
       R({ label: "Barra de status", desc: "Zoom, memória e relógio no rodapé.", type: "toggle", path: "showStatusBar" }),
+      R({ label: "Esconder a barra de ferramentas", desc: "Recolhe a barra a uma faixa fina quando o mouse sai dela. Ela volta ao passar o mouse, ao focar o endereço ou ao abrir um menu.", type: "toggle", path: "autoHideUi", kw: "auto esconder ocultar barra ferramentas hide" }),
+      R({ label: "Botões da barra", desc: "Mostre, esconda ou mude a ordem dos botões ao lado do endereço.", type: "custom", col: true, kw: "barra ferramentas botoes ordem esconder toolbar editor", render: toolbarCtl }),
     ] },
     { id: "abas", title: "Abas", icon: "tabs", lead: "Posição, comportamento e agrupamento automático.", rows: [
       R({ label: "Posição das abas", desc: "Em barra no topo ou embaixo, ou em lista vertical à esquerda ou à direita.", type: "seg", path: "tabPosition", options: [["top", "Topo"], ["bottom", "Embaixo"], ["left", "Esquerda"], ["right", "Direita"]] }),

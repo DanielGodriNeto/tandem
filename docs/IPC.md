@@ -84,6 +84,13 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
 | `omnibox_typed` | `url` | the user picked this address from the address bar; adds one to the `typedCount` of its newest history entry (frecency bonus) |
 | `omnibox_query` | `text, seq` | silent (no state push). The core answers at once with `onOmnibox(seq, answer)`, from the bookmarks and the history, ranked by frecency (see below) |
 | `assistant_ask` | `req, mode, ids, question?, confirm?` | question for the assistant panel. `mode` is `summary` or `ask` (`ask` needs a `question`, at most 2000 characters); `ids` are 1 to 6 tabs (repeats dropped). Each web page in a Chromium tab is read with the reader script and sent to the model as untrusted data. Agent tabs (and private tabs, when they exist) are never read unless their id is in `confirm`; without it the core answers `status: "consent"`. One model call at a time. Silent (no state push); the answer is `onAssistant`. See `docs/ASSISTANT.md` |
+| `feeds_get` | | asks for the feed list and unread items; the answer is `onFeeds`. Silent |
+| `feed_add` | `url` | subscribes to a feed. Only https, public DNS names (no IP, no local names); at most 30 feeds. The page or the feed is fetched by the core, with size and item limits and no DTD or external entities. Silent; the answer is `onFeeds` |
+| `feed_remove` | `id` | drops a feed and its cached items. Silent |
+| `feed_refresh` | | refreshes every feed now (also runs every 30 minutes). Silent |
+| `feed_read` | `feed, key` | marks one item read (`key` is the item key from `onFeeds`). Silent |
+| `feed_detect` | | looks for `<link rel=alternate>` feeds in the active tab; the answer is `onFeedCandidates`. Silent |
+| `translate` | `req, id, lang, confirm?` | translates the readable text of tab `id` into `lang` (a short whitelist of language tags) with the configured AI provider. Page text goes as untrusted data in a fenced block. Agent or private tabs need `confirm: true`, otherwise the core answers `status: "consent"`. With no provider the answer is a clear `error` and nothing is sent. The page is not changed; the answer is `onTranslate`. Silent |
 | `download_open` | `id` | open the file's folder |
 | `group_rename` | `from, to` | |
 
@@ -110,6 +117,9 @@ disk with no `window.ipc`: then it runs on built-in mock state (for design QA).
 - `window.godri.onSuggest(seq, phrases)` — answer to `suggest_query`: at most 6 phrases, possibly none (timeout, error). The UI drops answers whose `seq` is not the last one.
 - `window.godri.onFind({n, ok})` — answer to `find`: `n` matches in the page text, `ok` true when one was selected.
 - `window.godri.onAssistant({req, status, ...})` — answer to `assistant_ask` (same `req`; the UI drops other numbers). `status` is `done` (`text`, `citations: [{n, tab, title, url}]`, `skipped: [tab ids with no readable text]`), `consent` (`tabs: [{id, title}]` waiting for the user's yes) or `error` (`message`). `text` is plain text with `[n]` markers; the UI draws it with `textContent` and turns `[n]` into a button only when citation `n` exists and its `url` is http(s). A citation `url` is the page address plus a `#:~:text=` fragment of the quoted passage.
+- `window.godri.onFeeds({feeds, items, unread, busy})` — `feeds: [{id, title, url, unread, failed}]`, `items: [{feed, key, title, url, time, summary, read}]`. `summary` is plain text (markup stripped by the core); the UI draws it with `textContent`. The cache is erased with "limpar histórico"; subscriptions stay.
+- `window.godri.onFeedCandidates({feeds: [{url, title, subscribed}]})` — answer to `feed_detect`.
+- `window.godri.onTranslate({req, status, ...})` — answer to `translate`. `status` is `done` (`lang`, `url`, `title`, `paragraphs`, `truncated`), `consent` (`tabs`) or `error` (`message`). The UI shows the text in a reading dialog with `textContent`; the page DOM is not rewritten.
 - `window.godri.onReader(id, article)` — article for the reader view of tab `id`: `{title, byline, site, lang, minutes, blocks}`, blocks being `{t:"h2"|"h3"|"p"|"li"|"quote"|"pre", x}` or `{t:"img", src, alt}` (https only). Without an article the core sends a toast and no `onReader`. The UI draws it with `textContent` only.
 
 ```jsonc

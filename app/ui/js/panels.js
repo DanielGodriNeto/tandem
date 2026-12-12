@@ -74,6 +74,14 @@
   /* ---------- panel definitions ---------- */
   const DEFS = {
     assistant: { title: "Assistente", icon: "sparkle", search: null, list: () => T.assistant.build() },
+    feeds: {
+      title: "Feeds", icon: "rss", search: null,
+      actions: () => [
+        act("reload", "Atualizar os feeds", () => T.feeds.refresh()),
+        act("check", "Marcar como lido", () => T.feeds.markAll()),
+      ],
+      list: () => T.feeds.build(),
+    },
     bookmarks: {
       title: "Favoritos", icon: "bookmark", search: "Buscar favoritos",
       actions: () => [act("plus", "Favoritar página atual", () => T.actions.toggleBookmark())],

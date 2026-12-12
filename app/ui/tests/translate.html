@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8">
+<link rel="stylesheet" href="../css/tokens.css"><link rel="stylesheet" href="../css/base.css"><link rel="stylesheet" href="../css/overlays.css"><link rel="stylesheet" href="../css/translate.css">
+<script src="harness.js"></script></head>
+<body>
+<div id="host"></div>
+<script src="../js/dom.js"></script>
+<script src="../js/icons.js"></script>
+<script src="../js/util.js"></script>
+<script>
+const sent = [];
+const toasts = [];
+const views = [];
+let consentAnswer = true;
+let tabs = [{ id: 1, url: "https://a.example.com/", title: "Página A", active: true }];
+T.ipc = { send: (cmd, f) => sent.push({ cmd, ...f }) };
+T.store = { get: () => ({ tabs }), activeTab: () => tabs.find((t) => t.active) };
+T.toast = { show: (t) => toasts.push(t) };
+T.dialog = {
+  confirm: async () => consentAnswer,
+  open: (title, body) => { views.push({ title, body }); document.getElementById("host").replaceChildren(body); return () => body.remove(); },
+};
+</script>
+<script src="../js/translate.js"></script>
+<script>
+const last = () => sent[sent.length - 1];
+const tick = () => new Promise((r) => setTimeout(r, 0));
+
+T_TEST(async () => {
+  const src = await (await fetch('../js/translate.js')).text();
+  assert(!/innerHTML|outerHTML|insertAdjacentHTML|document\.write|eval\(/.test(src), 'translate.js never builds HTML from strings');
+
+  /* nothing is sent for a page that is not on the web */
+  tabs = [{ id: 1, url: "godri://start", title: "Nova aba", active: true }];
+  T.translate.start();
+  assert(!sent.length && toasts.length === 1, 'an internal page sends nothing');
+
+  /* a normal request */
+  tabs = [{ id: 1, url: "https://a.example.com/", title: "Página A", active: true }];
+  T.translate.start();
+  assert(last().cmd === 'translate' && last().id === 1 && typeof last().lang === 'string' && last().lang.length > 1, 'sends the tab id and the system language');
+  assert(!('confirm' in last()), 'no consent claimed on its own');
+  const req = last().req;
+  T.translate.start();
+  assert(sent.length === 1, 'a second click while waiting sends nothing');
+
+  /* a stale answer is ignored */
+  T.translate.onTranslate({ req: req + 5, status: 'done', paragraphs: ['velho'], title: '' });
+  assert(!views.length, 'stale answer ignored');
+
+  /* the translation is text, never markup */
+  window.pwned = 0;
+  T.translate.onTranslate({ req, status: 'done', lang: 'pt-BR', title: 'Olá <img src=x onerror="window.pwned=1">', paragraphs: ['Um <b>dois</b>', '<scr' + 'ipt>window.pwned=2<' + '/script>'], truncated: true });
+  await tick();
+  const view = views[views.length - 1].body;
+  assert(view.querySelectorAll('.tr-p').length === 2, 'two paragraphs shown');
+  assert(!view.querySelector('img, b, script'), 'markup from the model stays text');
+  assert(view.textContent.includes('<b>dois</b>'), 'shown as plain text');
+  assert(window.pwned === 0, 'nothing ran');
+  assert(view.textContent.includes('só o começo'), 'says when the page was cut');
+  assert(!T.translate.busy(), 'free again after the answer');
+
+  /* an error is shown as a message */
+  T.translate.start();
+  const req2 = last().req;
+  T.translate.onTranslate({ req: req2, status: 'error', message: 'Nenhum modelo de IA está configurado.' });
+  assert(toasts[toasts.length - 1].includes('configurado'), 'the core message reaches the user');
+
+  /* consent for an agent tab: yes sends again with confirm */
+  T.translate.start();
+  const req3 = last().req;
+  T.translate.onTranslate({ req: req3, status: 'consent', tabs: [{ id: 1, title: 'Agente' }] });
+  await tick(); await tick();
+  assert(last().cmd === 'translate' && last().confirm === true && last().req !== req3, 'a yes sends again with confirm');
+  T.translate.onTranslate({ req: last().req, status: 'error', message: 'x' });
+
+  /* consent: no sends nothing */
+  consentAnswer = false;
+  T.translate.start();
+  const count = sent.length;
+  T.translate.onTranslate({ req: last().req, status: 'consent', tabs: [{ id: 1, title: 'Agente' }] });
+  await tick(); await tick();
+  assert(sent.length === count, 'a no sends nothing more');
+  assert(toasts[toasts.length - 1].includes('Nada foi enviado'), 'says nothing was sent');
+});
+</script>
+</body></html>
