@@ -46,6 +46,9 @@ pub enum McpError {
     BadReply,
     /// The tool ran and reported an error (a page that did not load, for example).
     Tool,
+    /// The helper answered a request that carried no token: it does not enforce the token, so
+    /// any local program could drive it. Godri refuses to use it.
+    Unprotected,
 }
 
 pub struct HttpMcp {
@@ -67,7 +70,7 @@ impl HttpMcp {
             }
             if TcpStream::connect_timeout(&client.addr, CONNECT_TIMEOUT).is_ok() {
                 match client.initialize() {
-                    Ok(()) => return Ok(client),
+                    Ok(()) => return client.require_token().map(|()| client),
                     Err(McpError::Status(401 | 403)) => return Err(McpError::Status(401)),
                     Err(_) => {}
                 }
@@ -76,6 +79,16 @@ impl HttpMcp {
                 return Err(McpError::NotReady);
             }
             std::thread::sleep(Duration::from_millis(100));
+        }
+    }
+
+    /// A request without the token must be refused. If the helper ignores `OBSCURA_MCP_TOKEN`,
+    /// its tools (clicks, scripts, cookies) would be open to every local program.
+    fn require_token(&self) -> Result<(), McpError> {
+        let body = json!({"jsonrpc": "2.0", "id": 0, "method": "initialize", "params": {"protocolVersion": PROTOCOL_VERSION, "capabilities": {}, "clientInfo": {"name": "godri", "version": "0"}}}).to_string();
+        match self.post(&body, true, false) {
+            Err(McpError::Status(401 | 403)) => Ok(()),
+            _ => Err(McpError::Unprotected),
         }
     }
 
@@ -101,7 +114,7 @@ impl HttpMcp {
         let id = self.next_id;
         self.next_id += 1;
         let body = json!({"jsonrpc": "2.0", "id": id, "method": method, "params": params}).to_string();
-        let reply = self.post(&body, true)?;
+        let reply = self.post(&body, true, true)?;
         let value = parse_reply_body(&reply.body)?;
         if value.get("id") != Some(&json!(id)) || value.get("error").is_some() {
             return Err(McpError::BadReply);
@@ -115,19 +128,19 @@ impl HttpMcp {
     /// A notification has no id and no answer worth reading.
     fn notify(&mut self, method: &str) {
         let body = json!({"jsonrpc": "2.0", "method": method}).to_string();
-        let _ = self.post(&body, false);
+        let _ = self.post(&body, false, true);
     }
 
-    fn post(&self, body: &str, read_body: bool) -> Result<Reply, McpError> {
+    fn post(&self, body: &str, read_body: bool, with_token: bool) -> Result<Reply, McpError> {
         let mut stream = TcpStream::connect_timeout(&self.addr, CONNECT_TIMEOUT).map_err(|_| McpError::Transport)?;
         let timeout = if read_body { CALL_TIMEOUT } else { Duration::from_secs(2) };
         let _ = stream.set_read_timeout(Some(timeout));
         let _ = stream.set_write_timeout(Some(CALL_TIMEOUT));
         let session = self.session.as_ref().map(|s| format!("Mcp-Session-Id: {s}\r\n")).unwrap_or_default();
+        let auth = if with_token { format!("Authorization: Bearer {}\r\n", self.token) } else { String::new() };
         let head = format!(
-            "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:{}\r\nAuthorization: Bearer {}\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nMcp-Protocol-Version: {PROTOCOL_VERSION}\r\n{session}Content-Length: {}\r\nConnection: close\r\n\r\n",
+            "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1:{}\r\n{auth}Content-Type: application/json\r\nAccept: application/json, text/event-stream\r\nMcp-Protocol-Version: {PROTOCOL_VERSION}\r\n{session}Content-Length: {}\r\nConnection: close\r\n\r\n",
             self.addr.port(),
-            self.token,
             body.len()
         );
         stream.write_all(head.as_bytes()).and_then(|_| stream.write_all(body.as_bytes())).map_err(|_| McpError::Transport)?;
@@ -264,6 +277,13 @@ mod tests {
         let started = Instant::now();
         assert!(matches!(HttpMcp::connect(port, TOKEN, Duration::from_millis(300), || true), Err(McpError::NotReady)));
         assert!(started.elapsed() < Duration::from_secs(3));
+    }
+
+    #[test]
+    fn a_helper_that_ignores_the_token_is_refused() {
+        let fake = FakeObscura::start("", &[]);
+        let result = HttpMcp::connect(fake.port(), TOKEN, Duration::from_secs(5), || true);
+        assert!(matches!(result, Err(McpError::Unprotected)));
     }
 
     #[test]

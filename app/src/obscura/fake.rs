@@ -24,7 +24,7 @@ pub struct FakeObscura {
 }
 
 impl FakeObscura {
-    /// Starts the server. `pages` maps a full URL to the markdown the fake returns for it.
+    /// Starts the server. An empty `token` makes it accept anyone (a helper that ignores the token). `pages` maps a full URL to the markdown the fake returns for it.
     pub fn start(token: &str, pages: &[(&str, &str)]) -> Self {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let port = listener.local_addr().unwrap().port();
@@ -99,7 +99,7 @@ fn serve(stream: TcpStream, token: &str, pages: &[(String, String)], current: &m
     if !request_line.starts_with("POST /mcp ") {
         return respond(&mut out, 404, "", None);
     }
-    if auth != format!("Bearer {token}") {
+    if !token.is_empty() && auth != format!("Bearer {token}") {
         return respond(&mut out, 401, "{\"error\":\"unauthorized\"}", None);
     }
     let Ok(request) = serde_json::from_slice::<Value>(&body) else { return respond(&mut out, 400, "{}", None) };
