@@ -542,6 +542,7 @@ impl Model {
             C::ReadingRemove { id } => lib.remove_reading(id).then_some(Dirty::Reading),
             C::HistoryClear => {
                 self.tabs.clear_reuse();
+                crate::obscura::audit::erase();
                 lib.clear_history().then_some(Dirty::History)
             }
             C::HistoryRemove { id } => {
